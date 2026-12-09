@@ -5,6 +5,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using HtmlAgilityPack;
 using LaunchLess.Desktop.Services;
 
@@ -134,7 +135,7 @@ internal static class SteamHtmlDescriptionRenderer
                 case "img":
                 {
                     flushParagraph();
-                    var src = node.GetAttributeValue("src", "");
+                    var src = WebUtility.HtmlDecode(node.GetAttributeValue("src", ""));
                     if (!string.IsNullOrWhiteSpace(src))
                         host.Children.Add(CreateInlineMediaCard(src, surfaceBrush, ct));
                     break;
@@ -142,10 +143,9 @@ internal static class SteamHtmlDescriptionRenderer
                 case "video":
                 {
                     flushParagraph();
-                    var poster = node.GetAttributeValue("poster", "");
+                    var poster = WebUtility.HtmlDecode(node.GetAttributeValue("poster", ""));
                     var sources = node.Elements("source")
-                        .Select(s => s.GetAttributeValue("src", ""))
-                        .Concat([node.GetAttributeValue("src", "")])
+                        .Select(s => WebUtility.HtmlDecode(s.GetAttributeValue("src", "")))
                         .Where(s => !string.IsNullOrWhiteSpace(s))
                         .Distinct(StringComparer.Ordinal)
                         .ToArray();
@@ -302,7 +302,8 @@ internal static class SteamHtmlDescriptionRenderer
             Child = image
         };
 
-        if (imageUrl.Contains(".gif", StringComparison.OrdinalIgnoreCase))
+        if (Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri)
+            && uri.AbsolutePath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
         {
             _ = LoadAnimatedGifOrStaticAsync(image, frame, imageUrl, ct);
         }
@@ -329,20 +330,14 @@ internal static class SteamHtmlDescriptionRenderer
 
         if (!string.IsNullOrWhiteSpace(videoUrl))
         {
-            try
+            var surface = new VideoSurface
             {
-                var surface = new VideoSurface
-                {
-                    MuteAndLoop = true,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    VerticalAlignment = VerticalAlignment.Stretch
-                };
-                surface.SetMuted(true);
-                surface.SetSource(videoUrl);
-                surface.DetachedFromVisualTree += (_, _) => surface.SetSource(null);
-                grid.Children.Add(surface);
-            }
-            catch { }
+                MuteAndLoop = true
+            };
+            surface.SetMuted(true);
+            surface.SetSource(videoUrl);
+            surface.PlaybackFailed += _ => surface.IsVisible = false;
+            grid.Children.Add(surface);
         }
 
         return new Border
@@ -353,7 +348,7 @@ internal static class SteamHtmlDescriptionRenderer
             Margin = new Thickness(0, 6, 0, 10),
             MaxWidth = 640,
             Height = 360,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Child = grid
         };
     }
@@ -376,24 +371,32 @@ internal static class SteamHtmlDescriptionRenderer
                     target.Source = anim.Frames[0].Bitmap;
                     var frameIndex = 0;
                     var timer = new DispatcherTimer { Interval = anim.Frames[0].Delay < TimeSpan.FromMilliseconds(40) ? TimeSpan.FromMilliseconds(40) : anim.Frames[0].Delay };
+                    void ReleaseAnimation()
+                    {
+                        timer.Stop();
+                        if (target.Source is null) return;
+                        target.Source = null;
+                        anim.Dispose();
+                    }
                     timer.Tick += (_, _) =>
                     {
-                        if (ct.IsCancellationRequested || !target.IsEffectivelyVisible)
+                        if (ct.IsCancellationRequested)
                         {
-                            timer.Stop();
+                            ReleaseAnimation();
                             return;
                         }
+                        if (!target.IsEffectivelyVisible) return;
                         frameIndex = (frameIndex + 1) % anim.Frames.Count;
                         target.Source = anim.Frames[frameIndex].Bitmap;
                         var delay = anim.Frames[frameIndex].Delay;
                         timer.Interval = delay < TimeSpan.FromMilliseconds(40) ? TimeSpan.FromMilliseconds(40) : delay;
                     };
-                    target.DetachedFromVisualTree += (_, _) =>
+                    target.DetachedFromVisualTree += (_, _) => ReleaseAnimation();
+                    if (target.IsAttachedToVisualTree()) timer.Start();
+                    else target.AttachedToVisualTree += (_, _) =>
                     {
-                        timer.Stop();
-                        anim.Dispose();
+                        if (!ct.IsCancellationRequested && target.Source is not null) timer.Start();
                     };
-                    timer.Start();
                 });
                 return;
             }

@@ -9,6 +9,7 @@ using LaunchLess.Core.Services.Metadata;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.AccountLibraries;
 using LaunchLess.Desktop.Services.Media;
 using LaunchLess.Desktop.Services.Metadata;
 
@@ -348,6 +349,9 @@ public sealed class CoreMediaGalleryService : IDisposable
     private readonly MediaPolicyService _policy;
     private readonly MediaFileStore _fileStore;
     private readonly SteamStoreAppSearchService _steamSearch;
+    private readonly GogArtworkClient _gogArtwork;
+    private readonly Func<string, CancellationToken, Task<uint?>>? _steamTitleSearch;
+    private readonly Func<string, CancellationToken, Task<GogProductArtwork?>>? _gogArtworkLookup;
     private readonly CoreSteamScreenshotProvider _steamScreenshots;
     private readonly EpicStoreScreenshotProvider _epicScreenshots;
     private readonly BattleNetScreenshotProvider _battleNetScreenshots;
@@ -357,13 +361,20 @@ public sealed class CoreMediaGalleryService : IDisposable
     private readonly ConcurrentDictionary<long, SemaphoreSlim> _gameGates = new();
     private readonly ConcurrentDictionary<long, string?> _resolvedSteamAppIds = new();
 
-    public CoreMediaGalleryService(LibraryStore store, string profileRoot)
+    public CoreMediaGalleryService(
+        LibraryStore store,
+        string profileRoot,
+        Func<string, CancellationToken, Task<uint?>>? steamTitleSearch = null,
+        Func<string, CancellationToken, Task<GogProductArtwork?>>? gogArtworkLookup = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         var mediaRoot = Path.Combine(Path.GetFullPath(profileRoot), "Media");
         _policy = new MediaPolicyService(store);
         _fileStore = new MediaFileStore(new MediaStorageOptions(mediaRoot, 32L * 1024 * 1024, 1024L * 1024 * 1024));
         _steamSearch = new SteamStoreAppSearchService();
+        _gogArtwork = new GogArtworkClient();
+        _steamTitleSearch = steamTitleSearch;
+        _gogArtworkLookup = gogArtworkLookup;
         _steamScreenshots = new CoreSteamScreenshotProvider();
         _epicScreenshots = new EpicStoreScreenshotProvider();
         _battleNetScreenshots = new BattleNetScreenshotProvider();
@@ -374,15 +385,55 @@ public sealed class CoreMediaGalleryService : IDisposable
         };
         _downloadHttp.DefaultRequestHeaders.UserAgent.ParseAdd(ProductIdentity.UserAgent("MediaGallery"));
         _titleLogos = new CoreGameTitleLogoService(store, _policy, Path.Combine(mediaRoot, "Logos"),
-            (title, ct) => _steamSearch.FindAppIdByTitlesAsync([title], ct), _downloadHttp);
+            FindSteamAppIdByTitleAsync, _downloadHttp);
     }
+
+    public static bool NeedsBackgroundArtworkLookup(Game game) =>
+        game.ArtworkSource is null
+        && ((game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
+            || game.Copies.Any(copy => copy is { Store: "GOG", IsRetired: false } && GameArtworkResolver.StoreCover(copy) is null));
 
     public string? GetCachedTitleLogoPath(Game game) => _titleLogos.TryGetCached(game);
 
     public Task<string?> FindTitleLogoAsync(Game game, CancellationToken ct = default) =>
         _titleLogos.FindAsync(game, ct);
 
-    public async Task<string?> ResolveSteamAppIdAsync(Game game, CancellationToken ct = default)
+    private Task<uint?> FindSteamAppIdByTitleAsync(string title, CancellationToken ct) =>
+        _steamTitleSearch is not null
+            ? _steamTitleSearch(title, ct)
+            : _steamSearch.FindAppIdByTitlesAsync([title], ct);
+
+    public Task<string?> ResolveSteamArtworkAsync(Game game, GameCopy? copy = null, CancellationToken ct = default) =>
+        ResolveSteamAppIdCoreAsync(game, copy, enforcePolicy: true, ct);
+
+    public async Task<string?> ResolveGogArtworkAsync(GameCopy copy, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(copy);
+        if (copy is not { Store: "GOG", IsRetired: false } || GameArtworkResolver.StoreCover(copy) is not null)
+            return null;
+
+        await _policy.EnsureAllowedAsync(GameMediaKind.PromotionalScreenshot,
+            MediaNetworkOperation.CatalogQuery, MediaRequestTrigger.Selection, ct).ConfigureAwait(false);
+
+        var artwork = _gogArtworkLookup is not null
+            ? await _gogArtworkLookup(copy.ExternalId, ct).ConfigureAwait(false)
+            : await _gogArtwork.FetchArtworkAsync(copy.ExternalId, ct).ConfigureAwait(false);
+        if (artwork is null || (artwork.CoverUrl is null && artwork.BackgroundUrl is null))
+            return null;
+
+        await _store.SaveStoreArtworkUrlsAsync(copy.Id, "GOG", copy.ExternalId,
+            artwork.CoverUrl, artwork.BackgroundUrl, ct).ConfigureAwait(false);
+        return artwork.CoverUrl;
+    }
+
+    public Task<string?> ResolveSteamAppIdAsync(Game game, CancellationToken ct = default) =>
+        ResolveSteamAppIdCoreAsync(game, selectedCopy: null, enforcePolicy: false, ct);
+
+    private async Task<string?> ResolveSteamAppIdCoreAsync(
+        Game game,
+        GameCopy? selectedCopy,
+        bool enforcePolicy,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(game);
         var own = game.SourceCopies.FirstOrDefault(c => c is { Store: "Steam", IsRetired: false })?.ExternalId;
@@ -402,12 +453,38 @@ public sealed class CoreMediaGalleryService : IDisposable
             return existing.ExternalProductId;
         }
 
-        if (string.IsNullOrWhiteSpace(game.Title))
+        var candidateTitles = CollectSteamLookupTitles(game, selectedCopy);
+        if (candidateTitles.Count == 0 && !game.IsUserAdded)
             return null;
+
+        if (enforcePolicy)
+        {
+            await _policy.EnsureAllowedAsync(GameMediaKind.PromotionalScreenshot,
+                MediaNetworkOperation.CatalogQuery, MediaRequestTrigger.Selection, ct).ConfigureAwait(false);
+        }
 
         try
         {
-            var found = await _steamSearch.FindAppIdByTitlesAsync([game.Title], ct).ConfigureAwait(false);
+            uint? found = null;
+            if (game.IsUserAdded)
+                found = await _store.GetResolvedSteamAppIdAsync(game.Id, ct).ConfigureAwait(false);
+
+            if (found is null && candidateTitles.Count > 0)
+            {
+                if (_steamTitleSearch is not null)
+                {
+                    foreach (var title in candidateTitles)
+                    {
+                        found = await _steamTitleSearch(title, ct).ConfigureAwait(false);
+                        if (found is > 0) break;
+                    }
+                }
+                else
+                {
+                    found = await _steamSearch.FindAppIdByTitlesAsync(candidateTitles, ct).ConfigureAwait(false);
+                }
+            }
+
             if (found is > 0)
             {
                 var idText = found.Value.ToString(CultureInfo.InvariantCulture);
@@ -416,12 +493,39 @@ public sealed class CoreMediaGalleryService : IDisposable
                 catch { }
                 return idText;
             }
+
+            // Only cache absence when Steam lookup completed without a transport error.
+            _resolvedSteamAppIds[game.Id] = null;
+            return null;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch { }
+        catch
+        {
+            return null;
+        }
+    }
 
-        _resolvedSteamAppIds[game.Id] = null;
-        return null;
+    private static IReadOnlyList<string> CollectSteamLookupTitles(Game game, GameCopy? selectedCopy)
+    {
+        var titles = new List<string>(3);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Add(string? value)
+        {
+            var trimmed = value?.Trim();
+            if (!string.IsNullOrWhiteSpace(trimmed) && seen.Add(trimmed))
+                titles.Add(trimmed);
+        }
+
+        if (selectedCopy is { IsRetired: false })
+            Add(selectedCopy.SourceTitle);
+        foreach (var copy in game.Copies)
+        {
+            if (!copy.IsRetired)
+                Add(copy.SourceTitle);
+        }
+        Add(game.Title);
+        return titles;
     }
 
     public async Task<IReadOnlyList<GameMediaEntry>> GetCachedScreenshotsAsync(long gameId, CancellationToken ct = default)
@@ -631,6 +735,7 @@ public sealed class CoreMediaGalleryService : IDisposable
     {
         _steamScreenshots.Dispose();
         _steamSearch.Dispose();
+        _gogArtwork.Dispose();
         _epicScreenshots.Dispose();
         _xboxMedia.Dispose();
         _titleLogos.Dispose();

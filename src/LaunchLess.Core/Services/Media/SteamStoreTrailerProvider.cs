@@ -27,9 +27,11 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
         "cdn.akamai.steamstatic.com",
         "cdn.fastly.steamstatic.com",
         "cdn.cloudflare.steamstatic.com",
+        "cdn.steamstatic.com",
         "shared.akamai.steamstatic.com",
         "shared.fastly.steamstatic.com",
         "shared.cloudflare.steamstatic.com",
+        "shared.steamstatic.com",
         "steamcdn-a.akamaihd.net",
         "media.steampowered.com"
     ];
@@ -77,7 +79,7 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
         try { parsed = ParsePlayableTrailers(payload, appIdText); }
         catch (JsonException) { return Array.Empty<SteamPlayableTrailer>(); }
 
-        PlayableCache[appId] = parsed;
+        if (parsed.Count > 0) PlayableCache[appId] = parsed;
         return parsed;
     }
 
@@ -105,7 +107,7 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
         foreach (var movie in movies.EnumerateArray())
         {
             var mediaId = ReadMediaId(movie);
-            if (string.IsNullOrEmpty(mediaId) || !seen.Add(mediaId)) continue;
+            if (string.IsNullOrEmpty(mediaId) || seen.Contains(mediaId)) continue;
 
             var displayName = movie.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
                 ? name.GetString()?.Trim() : null;
@@ -140,6 +142,7 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
             }
             if (chosen.Uri is null) continue;
 
+            seen.Add(mediaId);
             result.Add(new SteamPlayableTrailer(mediaId, displayName, chosen.Uri, thumb, chosen.Format ?? "mp4"));
             if (result.Count == MaximumTrailers) break;
         }
@@ -207,14 +210,15 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
         foreach (var movie in movies.EnumerateArray())
         {
             var mediaId = ReadMediaId(movie);
+            if (string.IsNullOrEmpty(mediaId) || seen.Contains(mediaId)) continue;
             var displayName = movie.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
                 ? name.GetString()?.Trim() : null;
             var manifestText = movie.TryGetProperty("dash_h264", out var dash) && dash.ValueKind == JsonValueKind.String
                 ? dash.GetString() : null;
-            if (string.IsNullOrEmpty(mediaId) || !seen.Add(mediaId)
-                || !Uri.TryCreate(manifestText, UriKind.Absolute, out var manifest)
+            if (!Uri.TryCreate(manifestText, UriKind.Absolute, out var manifest)
                 || !IsApprovedManifestUri(manifest, appId)) continue;
 
+            seen.Add(mediaId);
             if (string.IsNullOrWhiteSpace(displayName)) displayName = $"Steam trailer {candidates.Count + 1}";
             if (displayName.Length > 160) displayName = displayName[..160];
             candidates.Add(new MediaCandidate(GameMediaKind.Trailer, "Steam", appId,
@@ -266,7 +270,7 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
 
     private static string? ReadMediaId(JsonElement movie)
     {
-        if (!movie.TryGetProperty("id", out var id)) return null;
+        if (movie.ValueKind != JsonValueKind.Object || !movie.TryGetProperty("id", out var id)) return null;
         var value = id.ValueKind switch
         {
             JsonValueKind.Number when id.TryGetInt64(out var number) && number > 0 => number.ToString(CultureInfo.InvariantCulture),

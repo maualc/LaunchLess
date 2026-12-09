@@ -654,6 +654,30 @@ internal static class AvaloniaAppearanceChecks
 
     private static async Task CheckAnimatedGifAndSteamLibraryCatalogAsync(string root)
     {
+        var host = new StackPanel();
+        SteamHtmlDescriptionRenderer.Render(host, """
+            <video><source src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/extras/demo.webm"></video>
+            """, null, CancellationToken.None);
+        host.Measure(new Size(620, double.PositiveInfinity));
+        host.Arrange(new Rect(0, 0, 620, 400));
+        Check(host.Children.SingleOrDefault() is Border { Child: Grid inlineVideo }
+            && inlineVideo.Children.SingleOrDefault() is VideoSurface { Bounds.Width: > 0 },
+            "A Steam description video without a poster fills the space available for playback.");
+
+        var nonSteamGame = new Game(99, "Assassin's Creed II", "Linux", "", "", "", null, "", false, false, 0, null, "",
+            [new GameCopy(1, 99, "Ubisoft", "ubi-ac2", "uplay://launch/4/0", "", "", 0, null, SourceTitle: "Assassin's Creed II")])
+        {
+            MediaSteamAppId = "33230"
+        };
+        var nonSteamCovers = AvaloniaArtworkCache.GetCoverCandidates(nonSteamGame);
+        var nonSteamHeroes = AvaloniaArtworkCache.GetHeroCandidates(nonSteamGame);
+        var nonSteamLogos = AvaloniaArtworkCache.GetLogoCandidates(nonSteamGame);
+        Check(nonSteamCovers.Any(u => u.Contains("/33230/library_600x900", StringComparison.Ordinal))
+            && nonSteamCovers.Any(u => u.Contains("shared.akamai.steamstatic.com/store_item_assets/steam/apps/33230/", StringComparison.Ordinal))
+            && nonSteamHeroes.Any(u => u.Contains("/33230/library_hero", StringComparison.Ordinal))
+            && nonSteamLogos.Any(u => u.Contains("/33230/logo", StringComparison.Ordinal)),
+            "Non-Steam games with MediaSteamAppId resolve Steam cover, hero, and logo candidates in Avalonia.");
+
         // 1. Multi-frame animated GIF decoding + AvaloniaAvatarHelper animated control with non-destructive crop
         var gifPath = Path.Combine(root, "anim.gif");
         WriteTwoFrameGif(gifPath);

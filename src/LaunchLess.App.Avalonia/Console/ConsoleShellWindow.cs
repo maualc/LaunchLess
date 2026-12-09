@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Net.Http;
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
@@ -21,6 +22,7 @@ using LaunchLess.Desktop.Services.Media;
 using LaunchLess.Desktop.Services.Metadata;
 using LaunchLess.Platform.Linux;
 using LaunchLess.Platform.Linux.Cef;
+using Microsoft.Data.Sqlite;
 
 namespace LaunchLess.App.Avalonia.ConsoleMode;
 
@@ -733,6 +735,7 @@ public sealed partial class ConsoleShellWindow : Window
         _gamepadTimer.Stop();
         _clockTimer.Stop();
         _heroCrossfadeTimer.Stop();
+        _steamArtworkTimer?.Stop();
         _entryAnimationControl.Dispose();
         DisposeHomeAnimationSystem();
 
@@ -994,6 +997,90 @@ public sealed partial class ConsoleShellWindow : Window
         UpdateHeaderClockAndStatus();
         UpdateHeroBackdropForSelectedGame();
         RenderActiveSection();
+        StartBackgroundSteamArtworkLookup();
+    }
+
+    private readonly HashSet<(long Id, string? StableId, string Title)> _searchedSteamArtwork = [];
+    private DispatcherTimer? _steamArtworkTimer;
+    private bool _loadingSteamArtwork;
+
+    private void StartBackgroundSteamArtworkLookup()
+    {
+        if (_closed || _coreServices?.MediaGallery is null) return;
+        if (_steamArtworkTimer is null)
+        {
+            _steamArtworkTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+            _steamArtworkTimer.Tick += SteamArtworkTimer_Tick;
+        }
+        _steamArtworkTimer.Stop();
+        _steamArtworkTimer.Start();
+    }
+
+    private async void SteamArtworkTimer_Tick(object? sender, EventArgs e)
+    {
+        _steamArtworkTimer?.Stop();
+        if (_closed || _loadingSteamArtwork || _lifetime.IsCancellationRequested || _coreServices?.MediaGallery is not { } gallery)
+            return;
+
+        const int batchSize = 8;
+        var games = _games
+            .DistinctBy(game => game.Id)
+            .Where(game => CoreMediaGalleryService.NeedsBackgroundArtworkLookup(game)
+                && !_searchedSteamArtwork.Contains((game.Id, game.StableId, game.Title)))
+            .Take(batchSize)
+            .ToArray();
+        if (games.Length == 0) return;
+
+        var token = _lifetime.Token;
+        var matched = false;
+        _loadingSteamArtwork = true;
+        try
+        {
+            var continueSearch = true;
+            foreach (var game in games)
+            {
+                try
+                {
+                    var found = false;
+                    if (game.CanUseSteamMediaFallback && game.MediaSteamAppId is null)
+                    {
+                        var copy = game.Copies.FirstOrDefault(c => !c.IsRetired && !string.IsNullOrWhiteSpace(c.SourceTitle));
+                        found = await gallery.ResolveSteamArtworkAsync(game, copy, token).ConfigureAwait(false) is not null;
+                    }
+                    if (!found && game.Copies.FirstOrDefault(c => c is { Store: "GOG", IsRetired: false }
+                        && GameArtworkResolver.StoreCover(c) is null) is { } gogCopy)
+                    {
+                        found = await gallery.ResolveGogArtworkAsync(gogCopy, token).ConfigureAwait(false) is not null;
+                    }
+                    matched |= found;
+                }
+                catch (Exception error) when (error is MediaPolicyDeniedException
+                    || error is OperationCanceledException and not { InnerException: TimeoutException })
+                {
+                    continueSearch = false;
+                    break;
+                }
+                catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException
+                    or InvalidOperationException or SqliteException or OperationCanceledException) { }
+                _searchedSteamArtwork.Add((game.Id, game.StableId, game.Title));
+            }
+
+            if (matched && !token.IsCancellationRequested && !_closed)
+            {
+                await Dispatcher.UIThread.InvokeAsync(async () =>
+                {
+                    if (!_closed && !token.IsCancellationRequested)
+                        await ReloadLibraryAsync();
+                });
+            }
+            if (continueSearch && !token.IsCancellationRequested && !_closed)
+                Dispatcher.UIThread.Post(StartBackgroundSteamArtworkLookup);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            _loadingSteamArtwork = false;
+        }
     }
 
     private void ApplyHomeCategoryFilter()

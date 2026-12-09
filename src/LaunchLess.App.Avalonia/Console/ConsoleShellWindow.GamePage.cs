@@ -1455,8 +1455,13 @@ public sealed partial class ConsoleShellWindow
 
             if (_coreServices?.MediaGallery is { } gallery)
             {
-                var loadedShots = await gallery.LoadScreenshotsAsync(game, primaryCopy, ct).ConfigureAwait(false);
-                AppendMediaEntries(loadedShots, screenshots);
+                try
+                {
+                    var loadedShots = await gallery.LoadScreenshotsAsync(game, primaryCopy, ct).ConfigureAwait(false);
+                    AppendMediaEntries(loadedShots, screenshots);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { }
             }
 
             var savedMedia = await _store.GetGameMediaPageAsync(game.Id, 0, 24, ct).ConfigureAwait(false);

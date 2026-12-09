@@ -1,7 +1,9 @@
+using LaunchLess.Core.Services.Media;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Epic;
 using LaunchLess.Desktop.Models.Offers;
+using LaunchLess.Desktop.Services.AccountLibraries;
 using LaunchLess.Desktop.Services.Achievements;
 using LaunchLess.Desktop.Services.Epic;
 using LaunchLess.Desktop.Services.Media;
@@ -13,6 +15,75 @@ internal static partial class Program
 {
     private static async Task RunMigratedCoreServicesChecksAsync()
     {
+        var playableTrailers = SteamStoreTrailerProvider.ParsePlayableTrailers("""
+            {"570":{"success":true,"data":{"movies":[
+              null,
+              {"id":256692021,"hls_h264":"https://example.com/trailer.m3u8"},
+              {"id":256692021,"name":"Launch trailer","hls_h264":"https://video.akamai.steamstatic.com/store_trailers/570/1/abcd/2/hls_264_master.m3u8",
+               "thumbnail":"https://shared.steamstatic.com/store_item_assets/steam/apps/256692021/movie.jpg"}
+            ]}}}
+            """u8.ToArray(), "570");
+        Check(playableTrailers is [{ Format: "hls", DisplayName: "Launch trailer", ThumbnailUri: not null }],
+            "Steam trailer import handles HLS and approved artwork after an invalid trailer entry.");
+
+        // Non-Steam background artwork resolution (Steam title fallback + GOG catalog fallback)
+        var artworkRoot = Directory.CreateTempSubdirectory("launchless-core-artwork-");
+        try
+        {
+            var artworkStore = new LibraryStore(Path.Combine(artworkRoot.FullName, "library.db"));
+            await artworkStore.InitializeAsync();
+            await artworkStore.ApplyAccountLibraryAsync(new AccountLibrarySnapshot(
+                "Ubisoft", "ubi-acct-1", "UbiUser",
+                [new AccountLibraryGame("ubi-ac2", "Assassin's Creed II", "uplay://launch/4/0")]));
+            await artworkStore.ApplyAccountLibraryAsync(new AccountLibrarySnapshot(
+                "GOG", "gog-acct-1", "GogUser",
+                [new AccountLibraryGame("1440163901", "Unlisted GOG Exclusive", "goggalaxy://openGameView/1440163901")]));
+
+            var before = await artworkStore.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+            var ubiBefore = before.Single(g => g.Title == "Assassin's Creed II");
+            var gogBefore = before.Single(g => g.Title == "Unlisted GOG Exclusive");
+            Check(CoreMediaGalleryService.NeedsBackgroundArtworkLookup(ubiBefore)
+                && CoreMediaGalleryService.NeedsBackgroundArtworkLookup(gogBefore),
+                "Imported Ubisoft and GOG games without artwork are queued for background Steam/GOG lookup.");
+
+            using var gallery = new CoreMediaGalleryService(
+                artworkStore,
+                artworkRoot.FullName,
+                steamTitleSearch: (title, _) => Task.FromResult<uint?>(
+                    string.Equals(title, "Assassin's Creed II", StringComparison.OrdinalIgnoreCase) ? 33230u : null),
+                gogArtworkLookup: (externalId, _) => Task.FromResult<GogProductArtwork?>(
+                    externalId == "1440163901"
+                        ? new GogProductArtwork("https://images.gog-statics.com/cover.jpg", "https://images.gog-statics.com/bg.jpg")
+                        : null));
+
+            var resolvedUbi = await gallery.ResolveSteamArtworkAsync(ubiBefore, ubiBefore.Copies.FirstOrDefault());
+            Check(resolvedUbi == "33230", "ResolveSteamArtworkAsync resolves and persists Steam AppID for non-Steam Ubisoft games.");
+
+            var resolvedGogSteam = await gallery.ResolveSteamArtworkAsync(gogBefore, gogBefore.Copies.FirstOrDefault());
+            var resolvedGogCatalog = await gallery.ResolveGogArtworkAsync(gogBefore.Copies.Single());
+            Check(resolvedGogSteam is null && resolvedGogCatalog == "https://images.gog-statics.com/cover.jpg",
+                "ResolveGogArtworkAsync falls back to GOG catalog artwork when Steam has no match.");
+
+            var after = await artworkStore.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
+            var ubiAfter = after.Single(g => g.Title == "Assassin's Creed II");
+            var gogAfter = after.Single(g => g.Title == "Unlisted GOG Exclusive");
+            Check(ubiAfter.MediaSteamAppId == "33230"
+                && ubiAfter.ArtworkSource is not null
+                && ubiAfter.HeroArtworkSource is not null
+                && ubiAfter.LogoSource is not null
+                && !CoreMediaGalleryService.NeedsBackgroundArtworkLookup(ubiAfter),
+                "Persisted Steam AppID populates cover, hero, and logo artwork for non-Steam games.");
+            Check(gogAfter.ArtworkSource == "https://images.gog-statics.com/cover.jpg"
+                && gogAfter.HeroArtworkSource == "https://images.gog-statics.com/bg.jpg"
+                && !CoreMediaGalleryService.NeedsBackgroundArtworkLookup(gogAfter),
+                "Persisted GOG catalog artwork populates cover and background for GOG games.");
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            try { artworkRoot.Delete(recursive: true); } catch { }
+        }
+
         // 1. Built-in OfferPopularityCatalog embedded resource in LaunchLess.Core + OfferEditorialSelector
         var popularity = OfferPopularityCatalog.LoadBuiltIn();
         Check(popularity.Count >= 20, "OfferPopularityCatalog loads built-in entries from LaunchLess.Core.");

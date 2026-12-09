@@ -126,8 +126,11 @@ internal static class AvaloniaArtworkCache
             var lib = GameArtworkResolver.ForSteamApp(appId, "library_600x900.jpg");
             var hdr = GameArtworkResolver.ForSteamApp(appId, "header.jpg");
             if (!string.IsNullOrWhiteSpace(lib2x)) list.Add(lib2x);
+            list.Add($"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/library_600x900_2x.jpg");
             if (!string.IsNullOrWhiteSpace(lib)) list.Add(lib);
+            list.Add($"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/library_600x900.jpg");
             if (!string.IsNullOrWhiteSpace(hdr)) list.Add(hdr);
+            list.Add($"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/header.jpg");
         }
         return list.Distinct(StringComparer.Ordinal).ToArray();
     }
@@ -150,7 +153,10 @@ internal static class AvaloniaArtworkCache
             var hero = GameArtworkResolver.ForSteamApp(appId, "library_hero.jpg");
             var hdr = GameArtworkResolver.ForSteamApp(appId, "header.jpg");
             if (!string.IsNullOrWhiteSpace(hero)) list.Add(hero);
+            list.Add($"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/library_hero_2x.jpg");
+            list.Add($"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/library_hero.jpg");
             if (!string.IsNullOrWhiteSpace(hdr)) list.Add(hdr);
+            list.Add($"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/header.jpg");
         }
         return list.Distinct(StringComparer.Ordinal).ToArray();
     }

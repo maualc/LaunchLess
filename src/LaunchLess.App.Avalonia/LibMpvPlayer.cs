@@ -80,11 +80,10 @@ internal sealed class LibMpvPlayer : IDisposable
             SetOption("tls-verify", "yes");
             var isRemote = Uri.TryCreate(source, UriKind.Absolute, out var uri)
                 && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
-            // Allow HLS/DASH sub-manifests and redirects while restricting local files to file/crypto.
-            // Note: FFmpeg's av_dict_parse_string expects comma-separated values without square brackets.
+            // Quote the list for mpv so FFmpeg receives it as a single comma-separated value.
             SetOption("demuxer-lavf-o", isRemote
-                ? "protocol_whitelist=https,http,tls,tcp,crypto,data,file,subfile"
-                : "protocol_whitelist=file,crypto");
+                ? "protocol_whitelist=[https,http,tls,tcp,crypto,data]"
+                : "protocol_whitelist=[file,crypto]");
             if (isRemote)
             {
                 SetOption("user-agent", "LaunchLess/1.0 (+https://github.com/maualc/LaunchLess)", optional: true);

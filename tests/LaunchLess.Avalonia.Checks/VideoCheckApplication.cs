@@ -12,7 +12,9 @@ public sealed class VideoCheckApplication : Application
 
     public static int Check(string file)
     {
-        _fixture = Path.GetFullPath(file);
+        _fixture = Uri.TryCreate(file, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? uri.AbsoluteUri
+            : Path.GetFullPath(file);
         return AppBuilder.Configure<VideoCheckApplication>()
             .UsePlatformDetect()
             .With(new X11PlatformOptions { GlxRendererBlacklist = [] })
@@ -35,7 +37,7 @@ public sealed class VideoCheckApplication : Application
                 if (surface.IsPlaying)
                 {
                     timer.Stop();
-                    Console.WriteLine("PASS: libmpv decoded and rendered a local video in Avalonia.");
+                    Console.WriteLine("PASS: libmpv decoded and rendered video in Avalonia.");
                     lifetime.Shutdown();
                 }
                 else if (started.Elapsed > TimeSpan.FromSeconds(8))
