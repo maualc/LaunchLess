@@ -606,9 +606,72 @@ internal static class AvaloniaArtworkCache
         }
         catch
         {
+            // SkiaSharp on Linux does not bundle libavif; transcode cached .avif images once to .png via ffmpeg/avifdec.
+            if (filePath.EndsWith(".avif", StringComparison.OrdinalIgnoreCase)
+                && TryTranscodeAvifToPng(filePath, out var pngPath))
+            {
+                try
+                {
+                    using var pngStream = File.OpenRead(pngPath);
+                    bitmap = decodeWidth > 0 ? Bitmap.DecodeToWidth(pngStream, decodeWidth) : new Bitmap(pngStream);
+                    PutInMemory(cacheKey, bitmap);
+                    return true;
+                }
+                catch { }
+            }
             bitmap = null!;
             return false;
         }
+    }
+
+    private static bool TryTranscodeAvifToPng(string avifPath, out string pngPath)
+    {
+        pngPath = avifPath + ".png";
+        if (File.Exists(pngPath) && new FileInfo(pngPath).Length > 64)
+            return true;
+
+        var tmpPath = pngPath + "." + Guid.NewGuid().ToString("N") + ".tmp.png";
+        try
+        {
+            var candidates = new (string Tool, string[] Args)[]
+            {
+                ("ffmpeg", ["-y", "-v", "error", "-i", avifPath, "-frames:v", "1", tmpPath]),
+                ("avifdec", [avifPath, tmpPath]),
+                ("magick", [avifPath, tmpPath])
+            };
+            foreach (var (tool, args) in candidates)
+            {
+                try
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo(tool)
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardError = true,
+                        RedirectStandardOutput = true
+                    };
+                    foreach (var a in args) psi.ArgumentList.Add(a);
+                    using var proc = System.Diagnostics.Process.Start(psi);
+                    if (proc is null) continue;
+                    if (!proc.WaitForExit(8000))
+                    {
+                        try { proc.Kill(entireProcessTree: true); } catch { }
+                        continue;
+                    }
+                    if (proc.ExitCode == 0 && File.Exists(tmpPath) && new FileInfo(tmpPath).Length > 64)
+                    {
+                        File.Move(tmpPath, pngPath, overwrite: true);
+                        return true;
+                    }
+                }
+                catch { }
+            }
+        }
+        finally
+        {
+            if (File.Exists(tmpPath)) try { File.Delete(tmpPath); } catch { }
+        }
+        return false;
     }
 
     private static bool TryGetFromMemory(string key, out Bitmap bitmap)
@@ -687,8 +750,12 @@ internal static class AvaloniaArtworkCache
     private static string GetDiskCachePath(string url)
     {
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url))).ToLowerInvariant();
-        var ext = url.Contains(".png", StringComparison.OrdinalIgnoreCase) ? ".png"
+        var ext = url.Contains(".avif", StringComparison.OrdinalIgnoreCase) ? ".avif"
+            : url.Contains(".webp", StringComparison.OrdinalIgnoreCase) ? ".webp"
+            : url.Contains(".png", StringComparison.OrdinalIgnoreCase) ? ".png"
             : url.Contains(".gif", StringComparison.OrdinalIgnoreCase) ? ".gif"
+            : url.Contains(".mp4", StringComparison.OrdinalIgnoreCase) ? ".mp4"
+            : url.Contains(".webm", StringComparison.OrdinalIgnoreCase) ? ".webm"
             : ".jpg";
         return Path.Combine(DiskCacheDir, hash + ext);
     }

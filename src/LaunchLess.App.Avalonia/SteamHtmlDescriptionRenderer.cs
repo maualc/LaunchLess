@@ -152,8 +152,10 @@ internal static class SteamHtmlDescriptionRenderer
                     var preferredSrc = sources.FirstOrDefault(s => s.Contains(".mp4", StringComparison.OrdinalIgnoreCase))
                         ?? sources.FirstOrDefault(s => s.Contains(".webm", StringComparison.OrdinalIgnoreCase))
                         ?? sources.FirstOrDefault();
+                    var widthAttr = node.GetAttributeValue("width", 0);
+                    var heightAttr = node.GetAttributeValue("height", 0);
                     if (!string.IsNullOrWhiteSpace(preferredSrc) || !string.IsNullOrWhiteSpace(poster))
-                        host.Children.Add(CreateInlineVideoCard(preferredSrc, poster, surfaceBrush, ct));
+                        host.Children.Add(CreateInlineVideoCard(preferredSrc, poster, widthAttr, heightAttr, surfaceBrush, ct));
                     break;
                 }
                 case "hr":
@@ -318,39 +320,151 @@ internal static class SteamHtmlDescriptionRenderer
         return frame;
     }
 
-    private static Control CreateInlineVideoCard(string? videoUrl, string? posterUrl, IBrush surfaceBrush, CancellationToken ct)
+    private static Control CreateInlineVideoCard(
+        string? videoUrl,
+        string? posterUrl,
+        int widthHint,
+        int heightHint,
+        IBrush surfaceBrush,
+        CancellationToken ct)
     {
+        var targetWidth = widthHint is >= 160 and <= 640 ? widthHint : 640;
+        var targetHeight = widthHint > 0 && heightHint > 0
+            ? Math.Clamp((int)Math.Round(targetWidth * ((double)heightHint / widthHint)), 120, 400)
+            : 360;
+
         var grid = new Grid();
+        var fallbackImage = new Image
+        {
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        grid.Children.Add(fallbackImage);
+
+        var frame = new Border
+        {
+            Background = surfaceBrush,
+            CornerRadius = new CornerRadius(5),
+            ClipToBounds = true,
+            Margin = new Thickness(0, 6, 0, 10),
+            MaxWidth = targetWidth,
+            Height = targetHeight,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            IsVisible = false,
+            Child = grid
+        };
+
         if (!string.IsNullOrWhiteSpace(posterUrl))
         {
-            var poster = new Image { Stretch = Stretch.UniformToFill };
-            AvaloniaArtworkCache.LoadIntoImage(poster, [posterUrl], 720, null, ct);
-            grid.Children.Add(poster);
+            AvaloniaArtworkCache.LoadIntoImage(fallbackImage, [posterUrl], 720, loaded =>
+            {
+                if (loaded) frame.IsVisible = true;
+            }, ct);
         }
 
         if (!string.IsNullOrWhiteSpace(videoUrl))
         {
+            var fallbackTriggered = 0;
+            void TriggerGifFallback()
+            {
+                if (Interlocked.Exchange(ref fallbackTriggered, 1) != 0) return;
+                _ = LoadVideoAsAnimatedGifFallbackAsync(fallbackImage, frame, videoUrl, ct);
+            }
+
             var surface = new VideoSurface
             {
                 MuteAndLoop = true
             };
             surface.SetMuted(true);
             surface.SetSource(videoUrl);
-            surface.PlaybackFailed += _ => surface.IsVisible = false;
+            surface.FirstFrameRendered += () =>
+            {
+                frame.IsVisible = true;
+                fallbackImage.IsVisible = false;
+            };
+            surface.PlaybackFailed += _ =>
+            {
+                surface.IsVisible = false;
+                TriggerGifFallback();
+            };
             grid.Children.Add(surface);
+
+            // If libmpv did not render a frame within 4s (e.g. missing codec/network), fall back to ffmpeg GIF loop.
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(4000, ct).ConfigureAwait(false);
+                    if (ct.IsCancellationRequested) return;
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!surface.IsPlaying)
+                        {
+                            surface.IsVisible = false;
+                            TriggerGifFallback();
+                        }
+                    });
+                }
+                catch (OperationCanceledException) { }
+            }, ct);
         }
 
-        return new Border
+        return frame;
+    }
+
+    private static async Task LoadVideoAsAnimatedGifFallbackAsync(Image target, Border frame, string videoUrl, CancellationToken ct)
+    {
+        try
         {
-            Background = surfaceBrush,
-            CornerRadius = new CornerRadius(5),
-            ClipToBounds = true,
-            Margin = new Thickness(0, 6, 0, 10),
-            MaxWidth = 640,
-            Height = 360,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            Child = grid
-        };
+            var localVideo = await AvaloniaArtworkCache.EnsureDownloadedAsync(videoUrl, ct).ConfigureAwait(false);
+            if (localVideo is null || ct.IsCancellationRequested) return;
+
+            var gifPath = localVideo + ".loop.gif";
+            if (!File.Exists(gifPath) || new FileInfo(gifPath).Length < 256)
+            {
+                var tmpGif = gifPath + "." + Guid.NewGuid().ToString("N") + ".tmp.gif";
+                try
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo("ffmpeg")
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardError = true,
+                        RedirectStandardOutput = true
+                    };
+                    psi.ArgumentList.Add("-y");
+                    psi.ArgumentList.Add("-v");
+                    psi.ArgumentList.Add("error");
+                    psi.ArgumentList.Add("-t");
+                    psi.ArgumentList.Add("10");
+                    psi.ArgumentList.Add("-i");
+                    psi.ArgumentList.Add(localVideo);
+                    psi.ArgumentList.Add("-vf");
+                    psi.ArgumentList.Add("fps=12,scale=600:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer");
+                    psi.ArgumentList.Add("-loop");
+                    psi.ArgumentList.Add("0");
+                    psi.ArgumentList.Add(tmpGif);
+
+                    using var proc = System.Diagnostics.Process.Start(psi);
+                    if (proc is not null)
+                    {
+                        await proc.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+                        if (proc.ExitCode == 0 && File.Exists(tmpGif) && new FileInfo(tmpGif).Length >= 256)
+                            File.Move(tmpGif, gifPath, overwrite: true);
+                    }
+                }
+                catch { }
+                finally
+                {
+                    if (File.Exists(tmpGif)) try { File.Delete(tmpGif); } catch { }
+                }
+            }
+
+            if (ct.IsCancellationRequested || !File.Exists(gifPath)) return;
+            await LoadAnimatedGifFromLocalPathAsync(target, frame, gifPath, ct).ConfigureAwait(false);
+        }
+        catch { }
     }
 
     private static async Task LoadAnimatedGifOrStaticAsync(Image target, Border frame, string url, CancellationToken ct)
@@ -359,6 +473,15 @@ internal static class SteamHtmlDescriptionRenderer
         {
             var localPath = await AvaloniaArtworkCache.EnsureDownloadedAsync(url, ct).ConfigureAwait(false);
             if (localPath is null || ct.IsCancellationRequested) return;
+            await LoadAnimatedGifFromLocalPathAsync(target, frame, localPath, ct).ConfigureAwait(false);
+        }
+        catch { }
+    }
+
+    private static async Task LoadAnimatedGifFromLocalPathAsync(Image target, Border frame, string localPath, CancellationToken ct)
+    {
+        try
+        {
             var anim = await Task.Run(() => AvaloniaAnimatedGif.Decode(localPath, maxSize: 680), ct).ConfigureAwait(false);
             if (ct.IsCancellationRequested) { anim?.Dispose(); return; }
 
@@ -367,6 +490,7 @@ internal static class SteamHtmlDescriptionRenderer
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (ct.IsCancellationRequested) { anim.Dispose(); return; }
+                    target.IsVisible = true;
                     frame.IsVisible = true;
                     target.Source = anim.Frames[0].Bitmap;
                     var frameIndex = 0;
@@ -403,7 +527,14 @@ internal static class SteamHtmlDescriptionRenderer
 
             Dispatcher.UIThread.Post(() =>
             {
-                AvaloniaArtworkCache.LoadIntoImage(target, [localPath], 680, loaded => frame.IsVisible = loaded, ct);
+                AvaloniaArtworkCache.LoadIntoImage(target, [localPath], 680, loaded =>
+                {
+                    if (loaded)
+                    {
+                        target.IsVisible = true;
+                        frame.IsVisible = true;
+                    }
+                }, ct);
             });
         }
         catch { }
