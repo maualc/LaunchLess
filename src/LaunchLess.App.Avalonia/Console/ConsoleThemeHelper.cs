@@ -161,6 +161,8 @@ internal static class ConsoleThemeHelper
             BorderBrush = primary ? AccentBrush : LineBrush,
             BorderThickness = new Thickness(1),
             Foreground = fg,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Cursor = new Cursor(StandardCursorType.Hand)
         };
         if (primary) btn.Classes.Add("accent");
@@ -186,6 +188,8 @@ internal static class ConsoleThemeHelper
             Background = active ? SelectedBrush : RaisedBrush,
             BorderBrush = active ? AccentBrush : LineBrush,
             BorderThickness = new Thickness(1),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             Cursor = new Cursor(StandardCursorType.Hand)
         };
         btn.Click += (_, _) => onClick();
