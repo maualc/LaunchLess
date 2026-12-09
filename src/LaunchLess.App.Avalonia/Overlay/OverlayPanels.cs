@@ -954,10 +954,20 @@ public sealed class OverlayAchievementsPanel : UserControl
             else
             {
                 var summaries = await _store.GetAchievementCardSummariesAsync();
-                if (summaries.TryGetValue(_game.Id, out var summary) && summary.Total > 0)
+                var copyForSummary = ResolvePrimaryCopy();
+                var matchedSummary = copyForSummary is not null && summaries.TryGetValue(copyForSummary.Id, out var sPrimary) && sPrimary.Total > 0
+                    ? sPrimary
+                    : _game.SourceCopies
+                        .Where(c => !c.IsRetired && c.Id > 0 && summaries.TryGetValue(c.Id, out var sc) && sc.Total > 0)
+                        .Select(c => summaries[c.Id])
+                        .OrderByDescending(sc => sc.Percent)
+                        .ThenByDescending(sc => sc.Total)
+                        .FirstOrDefault();
+                if (matchedSummary.Total > 0)
                 {
-                    _progressBar.Value = summary.Percent;
-                    _summaryText.Text = $"{_game.Title}: {summary.Unlocked}/{summary.Total} unlocked ({summary.Percent:0}%)";
+                    var normPct = Math.Clamp(matchedSummary.Percent >= 0 ? matchedSummary.Percent : 100d * matchedSummary.Unlocked / matchedSummary.Total, 0d, 100d);
+                    _progressBar.Value = normPct;
+                    _summaryText.Text = $"{_game.Title}: {matchedSummary.Unlocked}/{matchedSummary.Total} unlocked ({normPct:0}%)";
                 }
                 else
                 {

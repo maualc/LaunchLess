@@ -1287,19 +1287,25 @@ public sealed partial class ConsoleShellWindow
             catch { }
         }
 
-        // 3. Steam Store trailer (via Steam copy OR title-resolved MediaSteamAppId)
+        // 3. Steam Store trailer (via Steam copy, title-resolved MediaSteamAppId, or exact Steam title lookup)
         try
         {
+            using var tp = new SteamStoreTrailerProvider();
             var steamIdText = game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId
                 ?? game.MediaSteamAppId
                 ?? (_coreServices?.MediaGallery is { } mg ? await mg.ResolveSteamAppIdAsync(game, ct).ConfigureAwait(false) : null);
-            if (uint.TryParse(steamIdText, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0)
+            uint appId = 0;
+            if (!uint.TryParse(steamIdText, NumberStyles.None, CultureInfo.InvariantCulture, out appId) || appId == 0)
             {
-                using var tp = new SteamStoreTrailerProvider();
-                var candidates = await tp.FindCandidatesForAppAsync(appId, ct).ConfigureAwait(false);
-                var preferred = candidates.FirstOrDefault(c => c.SourceUri is not null);
-                if (preferred?.SourceUri is not null)
-                    return preferred.SourceUri.AbsoluteUri;
+                if (!string.IsNullOrWhiteSpace(game.Title))
+                    appId = await tp.FindExactAppIdByTitleAsync(game.Title, ct).ConfigureAwait(false) ?? 0;
+            }
+            if (appId > 0)
+            {
+                var playable = await tp.FindPlayableTrailersForAppAsync(appId, ct).ConfigureAwait(false);
+                var preferred = playable.FirstOrDefault();
+                if (preferred is not null)
+                    return preferred.PlayableUri.AbsoluteUri;
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -2699,7 +2705,6 @@ public sealed partial class ConsoleShellWindow
         AddRailIcon(Loc.T("UiProfile", "Profile"), ConsoleThemeHelper.IconProfile, () => NavigateToSection((int)ConsoleSection.Profile));
         AddRailIcon(Loc.T("UiFriends", "Friends"), ConsoleThemeHelper.IconFriends, () => OpenHomeUtilitySubPage(HomeUtilityKind.Friends));
         AddRailIcon(Loc.T("UiConnections", "Connections"), ConsoleThemeHelper.IconConnections, () => NavigateToSection((int)ConsoleSection.Connections));
-        AddRailIcon(Loc.T("UiEmulation", "Emulation"), ConsoleThemeHelper.IconEmulation, () => NavigateToSection((int)ConsoleSection.Emulation));
         AddRailIcon(Loc.T("UiSettings", "Settings"), ConsoleThemeHelper.IconSettings, () => NavigateToSection((int)ConsoleSection.Settings));
         AddRailIcon("Device", ConsoleThemeHelper.IconDevice, () => ToggleQuickMenuFlyout("device"), isFlyout: true);
         AddRailIcon("Sound", ConsoleThemeHelper.IconSound, () => ToggleQuickMenuFlyout("sound"), isFlyout: true);

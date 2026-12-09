@@ -205,11 +205,12 @@ public sealed partial class ConsoleShellWindow
             _ => allGamesWithAch.OrderByDescending(x => x.Summary.Percent).ThenByDescending(x => x.Summary.Unlocked).ThenBy(x => x.Game.Title).ToArray()
         };
 
-        var totalUnlocked = _achievementSummaries.Values.Sum(v => v.Unlocked);
-        var totalAvailable = _achievementSummaries.Values.Sum(v => v.Total);
+        var totalUnlocked = allGamesWithAch.Sum(x => x.Summary.Unlocked);
+        var totalAvailable = allGamesWithAch.Sum(x => x.Summary.Total);
         var platinums = allGamesWithAch.Count(x => x.Summary.Total > 0 && x.Summary.Unlocked >= x.Summary.Total);
-        var goldCount = _consoleTrophies.Count(t => t.Achievement.RarityPercent is > 0 and < 10.0);
-        var silverCount = _consoleTrophies.Count(t => t.Achievement.RarityPercent is >= 10.0 and < 30.0);
+        var unlockedTrophies = _consoleTrophies.Where(t => t.Achievement.IsUnlocked).ToArray();
+        var goldCount = unlockedTrophies.Count(t => t.Achievement.RarityPercent is > 0 and < 10.0);
+        var silverCount = unlockedTrophies.Count(t => t.Achievement.RarityPercent is >= 10.0 and < 30.0);
         var bronzeCount = Math.Max(0, totalUnlocked - goldCount - silverCount);
 
         var sortModes = new (string Id, string Label)[] { ("percent", "Sort: Completion"), ("title", "Sort: Title"), ("store", "Sort: Store") };
@@ -392,7 +393,7 @@ public sealed partial class ConsoleShellWindow
             AddGrade("Bronze", bronzeCount.ToString(CultureInfo.InvariantCulture), ConsoleThemeHelper.BronzeBrush);
 
             var rarestGrid = new UniformGrid { Columns = 4 };
-            var rarest = _consoleTrophies
+            var rarest = unlockedTrophies
                 .Where(t => t.Achievement.RarityPercent is > 0)
                 .OrderBy(t => t.Achievement.RarityPercent)
                 .Take(12)
@@ -402,9 +403,11 @@ public sealed partial class ConsoleShellWindow
                 var captured = r;
                 var ach = captured.Achievement;
                 var gameName = _games.FirstOrDefault(g => g.Id == captured.GameId)?.Title ?? "";
+                var fallbackIcon = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 28, ConsoleThemeHelper.GoldBrush, 1.6);
                 var iconImg = new Image { Stretch = Stretch.UniformToFill };
-                if (!string.IsNullOrWhiteSpace(ach.IconUrl))
-                    AvaloniaArtworkCache.LoadIntoImage(iconImg, [ach.IconUrl], 112, null, _lifetime.Token);
+                var iconSources = BuildAchievementIconSources(ach.IconUrl);
+                if (iconSources.Length > 0)
+                    AvaloniaArtworkCache.LoadIntoImage(iconImg, iconSources, 112, ok => { if (ok) fallbackIcon.IsVisible = false; }, _lifetime.Token);
                 var tile = new Border
                 {
                     Margin = new Thickness(0, 0, 8, 8),
@@ -425,7 +428,7 @@ public sealed partial class ConsoleShellWindow
                                 Height = 72,
                                 ClipToBounds = true,
                                 Background = ConsoleThemeHelper.RaisedBrush,
-                                Child = new Grid { Children = { ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 28, ConsoleThemeHelper.GoldBrush, 1.6), iconImg } }
+                                Child = new Grid { Children = { fallbackIcon, iconImg } }
                             },
                             new TextBlock
                             {
@@ -511,8 +514,39 @@ public sealed partial class ConsoleShellWindow
         }, iconData: ConsoleThemeHelper.IconBack, minHeight: 44, fontSize: 15);
 
         var rowsHost = new StackPanel { Spacing = 8 };
-        var summaryText = new TextBlock { FontSize = 16, Foreground = ConsoleThemeHelper.MutedBrush };
+        rowsHost.Children.Add(ConsoleThemeHelper.MakeSectionSurface(new TextBlock
+        {
+            Text = "Loading achievements…",
+            FontSize = 16,
+            Foreground = ConsoleThemeHelper.MutedBrush
+        }));
+        var summaryText = new TextBlock { Text = "Loading…", FontSize = 16, Foreground = ConsoleThemeHelper.MutedBrush };
         var progressBar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6, Foreground = ConsoleThemeHelper.AccentBrush, Background = ConsoleThemeHelper.RaisedBrush };
+
+        var syncGameBtn = ConsoleThemeHelper.MakeConsoleButton("Sync", () =>
+        {
+            _ = Task.Run(async () =>
+            {
+                if (_coreServices?.AchievementSync is not { } sync) return;
+                var targetCopy = ResolveAchievementCopy(game);
+                if (targetCopy is null) return;
+                try { await sync.SyncAsync(targetCopy, _lifetime.Token, forceRefresh: true).ConfigureAwait(false); }
+                catch { }
+                try
+                {
+                    var copySummaries = await _store.GetAchievementCardSummariesAsync(_lifetime.Token).ConfigureAwait(false);
+                    var consoleTrophies = await _store.GetConsoleTrophiesAsync(_lifetime.Token).ConfigureAwait(false);
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (_closed) return;
+                        _achievementSummaries = BuildGameAchievementSummaries(_games, copySummaries);
+                        _consoleTrophies = consoleTrophies;
+                        if (_achievementsDetailGame?.Id == game.Id) RenderActiveSection();
+                    });
+                }
+                catch { }
+            }, _lifetime.Token);
+        }, iconData: ConsoleThemeHelper.IconRefresh, minHeight: 40, fontSize: 14);
 
         var filterBar = new WrapPanel
         {
@@ -530,7 +564,8 @@ public sealed partial class ConsoleShellWindow
                     iconData: ConsoleThemeHelper.IconSearch, minHeight: 40, fontSize: 14),
                 ConsoleThemeHelper.MakeChipButton("All", _perGameAchFilter == "all", () => { _perGameAchFilter = "all"; RenderActiveSection(); }, fontSize: 14, minHeight: 40),
                 ConsoleThemeHelper.MakeChipButton("Unlocked", _perGameAchFilter == "unlocked", () => { _perGameAchFilter = "unlocked"; RenderActiveSection(); }, fontSize: 14, minHeight: 40),
-                ConsoleThemeHelper.MakeChipButton("Locked", _perGameAchFilter == "locked", () => { _perGameAchFilter = "locked"; RenderActiveSection(); }, fontSize: 14, minHeight: 40)
+                ConsoleThemeHelper.MakeChipButton("Locked", _perGameAchFilter == "locked", () => { _perGameAchFilter = "locked"; RenderActiveSection(); }, fontSize: 14, minHeight: 40),
+                syncGameBtn
             }
         };
 
@@ -538,7 +573,7 @@ public sealed partial class ConsoleShellWindow
         {
             try
             {
-                var all = await LoadAllAchievementsForGameAsync(game, _lifetime.Token).ConfigureAwait(false);
+                var (all, statusMessage) = await LoadAllAchievementsWithStatusForGameAsync(game, preferredCopy: null, _lifetime.Token).ConfigureAwait(false);
                 var unlockedCount = all.Count(a => a.IsUnlocked);
                 var pct = all.Count > 0 ? unlockedCount * 100.0 / all.Count : 0;
                 var filtered = all.Where(a =>
@@ -553,7 +588,11 @@ public sealed partial class ConsoleShellWindow
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (_closed || _achievementsDetailGame?.Id != game.Id) return;
-                    summaryText.Text = $"{unlockedCount} / {all.Count} unlocked ({pct:0}%)  ·  {game.PrimaryStoreLabel}";
+                    if (all.Count > 0)
+                        _achievementSummaries[game.Id] = (unlockedCount, all.Count, pct);
+                    summaryText.Text = all.Count > 0
+                        ? $"{unlockedCount} / {all.Count} unlocked ({pct:0}%)  ·  {game.PrimaryStoreLabel}"
+                        : (string.IsNullOrWhiteSpace(statusMessage) ? $"No achievements synced yet  ·  {game.PrimaryStoreLabel}" : $"{statusMessage}  ·  {game.PrimaryStoreLabel}");
                     progressBar.Value = pct;
                     rowsHost.Children.Clear();
 
@@ -561,9 +600,12 @@ public sealed partial class ConsoleShellWindow
                     {
                         rowsHost.Children.Add(ConsoleThemeHelper.MakeSectionSurface(new TextBlock
                         {
-                            Text = "No achievements match this filter.",
+                            Text = all.Count == 0
+                                ? (string.IsNullOrWhiteSpace(statusMessage) ? "No achievements synced yet for this game. Select Sync above." : statusMessage)
+                                : "No achievements match this filter.",
                             FontSize = 16,
-                            Foreground = ConsoleThemeHelper.MutedBrush
+                            Foreground = ConsoleThemeHelper.MutedBrush,
+                            TextWrapping = TextWrapping.Wrap
                         }));
                         return;
                     }
@@ -571,10 +613,11 @@ public sealed partial class ConsoleShellWindow
                     foreach (var a in filtered)
                     {
                         var captured = a;
+                        var fallbackIcon = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 24, captured.IsUnlocked ? ConsoleThemeHelper.GoldBrush : ConsoleThemeHelper.MutedBrush, 1.6);
                         var iconImg = new Image { Stretch = Stretch.UniformToFill, Opacity = captured.IsUnlocked ? 1.0 : 0.42 };
-                        var iconSrc = captured.IconUrl;
-                        if (!string.IsNullOrWhiteSpace(iconSrc))
-                            AvaloniaArtworkCache.LoadIntoImage(iconImg, [iconSrc], 96, null, _lifetime.Token);
+                        var iconSources = BuildAchievementIconSources(captured.IconUrl);
+                        if (iconSources.Length > 0)
+                            AvaloniaArtworkCache.LoadIntoImage(iconImg, iconSources, 96, ok => { if (ok) fallbackIcon.IsVisible = false; }, _lifetime.Token);
 
                         var row = new Grid
                         {
@@ -582,7 +625,7 @@ public sealed partial class ConsoleShellWindow
                             ColumnSpacing = 14,
                             Children =
                             {
-                                new Border { Width = 56, Height = 56, CornerRadius = new CornerRadius(3), ClipToBounds = true, Background = ConsoleThemeHelper.RaisedBrush, Child = iconImg },
+                                new Border { Width = 56, Height = 56, CornerRadius = new CornerRadius(3), ClipToBounds = true, Background = ConsoleThemeHelper.RaisedBrush, Child = new Grid { Children = { fallbackIcon, iconImg } } },
                                 new StackPanel
                                 {
                                     [Grid.ColumnProperty] = 1,
@@ -669,12 +712,23 @@ public sealed partial class ConsoleShellWindow
         RenderActiveSection();
         try
         {
-            foreach (var game in _games.Take(30))
+            var targets = _games
+                .Select(ResolveAchievementCopy)
+                .Where(c => c is not null)
+                .Cast<GameCopy>()
+                .ToArray();
+            var done = 0;
+            foreach (var copy in targets)
             {
-                var copy = game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Id > 0);
-                if (copy is null) continue;
-                try { await sync.SyncAsync(copy, _lifetime.Token, forceRefresh: false); }
+                if (_closed || _lifetime.IsCancellationRequested) break;
+                try { await sync.SyncAsync(copy, _lifetime.Token, forceRefresh: true); }
                 catch { }
+                done++;
+                if (done % 5 == 0 || done == targets.Length)
+                {
+                    _trophiesStatusText = $"Syncing achievements ({done} / {targets.Length})…";
+                    Dispatcher.UIThread.Post(() => { if (!_closed && ActiveSection == ConsoleSection.Trophies) RenderActiveSection(); });
+                }
             }
             await ReloadLibraryAsync();
             _trophiesStatusText = "Achievements updated.";
@@ -1512,7 +1566,7 @@ public sealed partial class ConsoleShellWindow
                 {
                     [Grid.ColumnProperty] = 2,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Child = ConsoleThemeHelper.MakeConsoleButton("Open Emulation", () => NavigateToSection((int)ConsoleSection.Emulation), minHeight: 44, fontSize: 15)
+                    Child = ConsoleThemeHelper.MakeConsoleButton("Manage in Desktop", RequestExitToDesktop, minHeight: 44, fontSize: 15)
                 }
             }
         }, new Thickness(18, 14), cornerRadius: 10);

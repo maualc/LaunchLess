@@ -10,6 +10,7 @@ using LaunchLess.App.Avalonia.Controls;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Offers;
+using LaunchLess.Core.Services.Achievements;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Media;
 using LaunchLess.Desktop.Services.Metadata;
@@ -875,10 +876,13 @@ public sealed partial class ConsoleShellWindow
         // ============================================================
         // BAND 3: Achievements Summary Card (Focusable card opens Per-Game Achievements!)
         // ============================================================
+        var achPct = achSummary.Total > 0
+            ? Math.Clamp(achSummary.Percent >= 0 ? achSummary.Percent : 100d * achSummary.Unlocked / achSummary.Total, 0, 100)
+            : 0d;
         var achSummaryText = new TextBlock
         {
             Text = achSummary.Total > 0
-                ? $"{achSummary.Unlocked} / {achSummary.Total} unlocked ({achSummary.Percent:0}%)"
+                ? $"{achSummary.Unlocked} / {achSummary.Total} unlocked ({achPct:0}%)"
                 : "No achievements synced yet.",
             FontSize = 16,
             Foreground = ConsoleThemeHelper.MutedBrush,
@@ -888,7 +892,7 @@ public sealed partial class ConsoleShellWindow
         {
             Minimum = 0,
             Maximum = 100,
-            Value = achSummary.Percent,
+            Value = achPct,
             Height = 6,
             Foreground = ConsoleThemeHelper.AccentBrush,
             Background = ConsoleThemeHelper.RaisedBrush
@@ -1146,6 +1150,25 @@ public sealed partial class ConsoleShellWindow
             };
         }
 
+        // Rich Steam Information Band (headings, paragraphs, inline GIFs & WebM/MP4 videos)
+        var richInfoHost = new StackPanel { Spacing = 6 };
+        var richInfoHeading = new TextBlock
+        {
+            Text = Loc.T("UiInformation", "Information"),
+            FontSize = 23,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ConsoleThemeHelper.TextBrush
+        };
+        var richInfoCard = ConsoleThemeHelper.MakeSectionSurface(richInfoHost, new Thickness(22, 18), cornerRadius: 4);
+        richInfoCard.MaxWidth = 920;
+        richInfoCard.HorizontalAlignment = HorizontalAlignment.Left;
+        var richInfoSection = new StackPanel
+        {
+            Spacing = 12,
+            IsVisible = false,
+            Children = { richInfoHeading, richInfoCard }
+        };
+
         // Register bands in vertical navigation order
         _gamePageBands.Add(actionsBand);
         _gamePageBands.Add(screenshotsBand);
@@ -1158,7 +1181,7 @@ public sealed partial class ConsoleShellWindow
         {
             Spacing = 28,
             Margin = new Thickness(0, 6, 12, 42),
-            Children = { leftHeroCol, mediaSection, band3Achievements, band4News }
+            Children = { leftHeroCol, mediaSection, richInfoSection, band3Achievements, band4News }
         };
         if (band5Related is not null) pageStack.Children.Add(band5Related);
         if (band6Offers is not null) pageStack.Children.Add(band6Offers);
@@ -1172,39 +1195,102 @@ public sealed partial class ConsoleShellWindow
         // Apply initial band focus ring immediately
         ApplyGamePageBandFocusVisuals(_gamePageBands.Where(b => b.Items.Count > 0).ToList(), scrollVertical: false);
 
-        // Kick off async media/trailer, live description, Steam game news, HLTB, and achievements highlights
+        // Kick off async media/trailer, rich Steam description (GIFs/videos), Steam game news, HLTB, and achievements highlights
         _ = LoadGamePageMediaAndTrailerAsync(
             game, selectedCopy, heroTrailer, identitySlot, cornerTrailerBox, trailerRevealedTitle,
             trailerMuteBtn, trailerFullBtn, mediaStrip, mediaSection, screenshotsBand, ct);
         _ = LoadGamePageAchievementsHighlightsAsync(game, selectedCopy, achSummaryText, achProgress, achHighlights, ct);
         _ = LoadGamePageSteamNewsAsync(game, newsStrip, band4News, newsBand, ct);
-        if (string.IsNullOrWhiteSpace(description))
-            _ = LoadGamePageLiveDescriptionAsync(game, descBlock, ct);
+        _ = LoadGamePageRichDescriptionAsync(game, description, descBlock, richInfoHost, richInfoSection, ct);
         if (cachedHltb is null && hltbFactValueBlock is null)
             _ = LoadGamePageHltbAsync(game, factsRow, ct);
 
         return _gamePageScroll;
     }
 
-    private async Task LoadGamePageLiveDescriptionAsync(Game game, TextBlock descBlock, CancellationToken ct)
+    private async Task LoadGamePageRichDescriptionAsync(
+        Game game,
+        string? savedPlain,
+        TextBlock descBlock,
+        StackPanel richInfoHost,
+        StackPanel richInfoSection,
+        CancellationToken ct)
     {
         if (_coreServices is not { } core) return;
-        var steamId = game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId ?? game.MediaSteamAppId;
-        if (!uint.TryParse(steamId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0) return;
+        var lang = LocalizationService.SteamLanguage;
+        var steamId = game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId
+            ?? game.MediaSteamAppId;
+
+        if (!string.IsNullOrWhiteSpace(steamId)
+            && core.DetailsCache.TryGetDescriptionHtml(steamId, lang, out var cachedHtml, out var isFresh)
+            && !string.IsNullOrWhiteSpace(cachedHtml))
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ct.IsCancellationRequested || _closed || _selectedGame?.Id != game.Id) return;
+                SteamHtmlDescriptionRenderer.Render(richInfoHost, cachedHtml, savedPlain, ct);
+                richInfoSection.IsVisible = richInfoHost.Children.Count > 0;
+            });
+            if (isFresh) return;
+        }
+
+        uint appId = 0;
+        if (!uint.TryParse(steamId, NumberStyles.None, CultureInfo.InvariantCulture, out appId) || appId == 0)
+        {
+            try
+            {
+                var resolved = await core.MediaGallery.ResolveSteamAppIdAsync(game, ct).ConfigureAwait(false);
+                if (!uint.TryParse(resolved, NumberStyles.None, CultureInfo.InvariantCulture, out appId) || appId == 0)
+                {
+                    using var tp = new SteamStoreTrailerProvider();
+                    appId = await tp.FindExactAppIdByTitleAsync(game.Title, ct).ConfigureAwait(false) ?? 0;
+                }
+                if (appId > 0) steamId = appId.ToString(CultureInfo.InvariantCulture);
+            }
+            catch (OperationCanceledException) { return; }
+            catch { return; }
+        }
+        if (appId == 0 || ct.IsCancellationRequested) return;
 
         try
         {
+            string? html = null;
+            string? plain = savedPlain;
             var details = await core.StoreDetails.GetSteamDetailsAsync(appId, ct).ConfigureAwait(false);
-            var text = details?.Fields.GetValueOrDefault(GameMetadataField.Description)?.Trim();
-            if (ct.IsCancellationRequested || string.IsNullOrWhiteSpace(text)) return;
+            if (details is not null)
+            {
+                if (!string.IsNullOrWhiteSpace(details.DescriptionHtml)) html = details.DescriptionHtml;
+                if (string.IsNullOrWhiteSpace(plain)) plain = details.Fields.GetValueOrDefault(GameMetadataField.Description)?.Trim();
+            }
+            if (string.IsNullOrWhiteSpace(html))
+            {
+                var storeMeta = await core.SteamWebApi.GetStoreMetadataAsync(appId, ct).ConfigureAwait(false);
+                if (storeMeta is not null && !string.IsNullOrWhiteSpace(storeMeta.DescriptionHtml))
+                    html = storeMeta.DescriptionHtml;
+            }
+            if (ct.IsCancellationRequested) return;
+
+            if (!string.IsNullOrWhiteSpace(html) && !string.IsNullOrWhiteSpace(steamId))
+                core.DetailsCache.SaveDescriptionHtml(steamId, lang, html);
+
+            if (string.IsNullOrWhiteSpace(html) && string.IsNullOrWhiteSpace(plain)) return;
 
             Dispatcher.UIThread.Post(() =>
             {
                 if (ct.IsCancellationRequested || _closed || _selectedGame?.Id != game.Id) return;
-                descBlock.Text = text;
-                if (_gamePageDescriptionScroll is not null) _gamePageDescriptionScroll.IsVisible = true;
+                if (string.IsNullOrWhiteSpace(descBlock.Text) && !string.IsNullOrWhiteSpace(plain))
+                {
+                    descBlock.Text = plain;
+                    if (_gamePageDescriptionScroll is not null) _gamePageDescriptionScroll.IsVisible = true;
+                }
+                if (!string.IsNullOrWhiteSpace(html))
+                {
+                    SteamHtmlDescriptionRenderer.Render(richInfoHost, html, plain, ct);
+                    richInfoSection.IsVisible = richInfoHost.Children.Count > 0;
+                }
             });
         }
+        catch (OperationCanceledException) { }
         catch { }
     }
 
@@ -1364,7 +1450,7 @@ public sealed partial class ConsoleShellWindow
     {
         try
         {
-            var trailers = new List<(string Label, string Source)>();
+            var trailers = new List<(string Label, string Source, string? Thumbnail)>();
             var screenshots = new List<(string Label, string Source, bool IsLocal)>();
 
             if (_coreServices?.MediaGallery is { } gallery)
@@ -1383,7 +1469,7 @@ public sealed partial class ConsoleShellWindow
                         ? asset.LocalPath
                         : asset.SourceUri?.AbsoluteUri;
                     if (!string.IsNullOrWhiteSpace(src) && !trailers.Any(t => string.Equals(t.Source, src, StringComparison.OrdinalIgnoreCase)))
-                        trailers.Add((!string.IsNullOrWhiteSpace(asset.LocalPath) ? Path.GetFileNameWithoutExtension(asset.LocalPath) : "Trailer", src));
+                        trailers.Add((!string.IsNullOrWhiteSpace(asset.LocalPath) ? Path.GetFileNameWithoutExtension(asset.LocalPath) : "Trailer", src, null));
                 }
                 else if (asset.Kind is GameMediaKind.PromotionalScreenshot or GameMediaKind.PersonalScreenshot)
                 {
@@ -1399,9 +1485,39 @@ public sealed partial class ConsoleShellWindow
                 }
             }
 
-            var trailerUrl = await ResolvePlayableTrailerForGameAsync(game, ct).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(trailerUrl) && !trailers.Any(t => string.Equals(t.Source, trailerUrl, StringComparison.OrdinalIgnoreCase)))
-                trailers.Insert(0, ("Official Trailer", trailerUrl));
+            // Import official Steam Store trailers (MP4 / WebM / HLS / DASH + poster thumbnails)
+            try
+            {
+                using var tp = new SteamStoreTrailerProvider();
+                var steamIdText = game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId
+                    ?? game.MediaSteamAppId
+                    ?? (_coreServices?.MediaGallery is { } mg ? await mg.ResolveSteamAppIdAsync(game, ct).ConfigureAwait(false) : null);
+                uint appId = 0;
+                if (!uint.TryParse(steamIdText, NumberStyles.None, CultureInfo.InvariantCulture, out appId) || appId == 0)
+                {
+                    if (!string.IsNullOrWhiteSpace(game.Title))
+                        appId = await tp.FindExactAppIdByTitleAsync(game.Title, ct).ConfigureAwait(false) ?? 0;
+                }
+                if (appId > 0)
+                {
+                    var steamTrailers = await tp.FindPlayableTrailersForAppAsync(appId, ct).ConfigureAwait(false);
+                    foreach (var st in steamTrailers.Take(3))
+                    {
+                        var src = st.PlayableUri.AbsoluteUri;
+                        if (!trailers.Any(t => string.Equals(t.Source, src, StringComparison.OrdinalIgnoreCase)))
+                            trailers.Add((st.DisplayName, src, st.ThumbnailUri?.AbsoluteUri));
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { }
+
+            if (trailers.Count == 0)
+            {
+                var trailerUrl = await ResolvePlayableTrailerForGameAsync(game, ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(trailerUrl))
+                    trailers.Insert(0, ("Official Trailer", trailerUrl, null));
+            }
 
             if (ct.IsCancellationRequested) return;
 
@@ -1437,39 +1553,60 @@ public sealed partial class ConsoleShellWindow
                 mediaStrip.Children.Clear();
                 screenshotsBand.Items.Clear();
 
-                foreach (var (label, src) in trailers.Take(3))
+                foreach (var (label, src, thumb) in trailers.Take(3))
                 {
                     var capturedSrc = src;
                     var capturedLabel = label;
+                    var cardGrid = new Grid();
+                    if (!string.IsNullOrWhiteSpace(thumb))
+                    {
+                        var poster = new Image { Stretch = Stretch.UniformToFill };
+                        AvaloniaArtworkCache.LoadIntoImage(poster, [thumb], 480, null, ct);
+                        cardGrid.Children.Add(poster);
+                        cardGrid.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)) });
+                    }
+                    cardGrid.Children.Add(new StackPanel
+                    {
+                        VerticalAlignment = VerticalAlignment.Center,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Spacing = 10,
+                        Margin = new Thickness(12),
+                        Children =
+                        {
+                            new Border
+                            {
+                                Width = 56,
+                                Height = 56,
+                                CornerRadius = new CornerRadius(28),
+                                Background = new SolidColorBrush(Color.FromArgb(185, 0, 0, 0)),
+                                BorderBrush = ConsoleThemeHelper.AccentBrush,
+                                BorderThickness = new Thickness(1.5),
+                                HorizontalAlignment = HorizontalAlignment.Center,
+                                Child = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconPlay, 22, Brushes.White, filled: true)
+                            },
+                            new TextBlock
+                            {
+                                Text = capturedLabel,
+                                FontSize = 14.5,
+                                FontWeight = FontWeight.SemiBold,
+                                Foreground = Brushes.White,
+                                TextAlignment = TextAlignment.Center,
+                                TextTrimming = TextTrimming.CharacterEllipsis,
+                                MaxLines = 2
+                            }
+                        }
+                    });
                     var tCard = new Border
                     {
                         Width = 350,
                         Height = 197,
                         CornerRadius = new CornerRadius(4),
+                        ClipToBounds = true,
                         Background = ConsoleThemeHelper.SurfaceBrush,
                         BorderBrush = ConsoleThemeHelper.LineBrush,
                         BorderThickness = new Thickness(1),
                         Cursor = new Cursor(StandardCursorType.Hand),
-                        Child = new StackPanel
-                        {
-                            VerticalAlignment = VerticalAlignment.Center,
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                            Spacing = 10,
-                            Children =
-                            {
-                                new Border
-                                {
-                                    Width = 56,
-                                    Height = 56,
-                                    CornerRadius = new CornerRadius(28),
-                                    Background = new SolidColorBrush(Color.FromArgb(165, 0, 0, 0)),
-                                    BorderBrush = ConsoleThemeHelper.AccentBrush,
-                                    BorderThickness = new Thickness(1.5),
-                                    Child = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconPlay, 22, Brushes.White, filled: true)
-                                },
-                                new TextBlock { Text = capturedLabel, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush }
-                            }
-                        }
+                        Child = cardGrid
                     };
                     Action openVideo = () => ShowVideoLightbox($"{game.Title} — {capturedLabel}", capturedSrc);
                     tCard.PointerPressed += (_, _) => openVideo();
@@ -1514,17 +1651,30 @@ public sealed partial class ConsoleShellWindow
 
     private async Task<IReadOnlyList<GameAchievement>> LoadAllAchievementsForGameAsync(Game game, GameCopy? preferredCopy, CancellationToken ct)
     {
-        var copies = game.SourceCopies.Where(c => !c.IsRetired && c.Id > 0).ToArray();
+        var (achievements, _) = await LoadAllAchievementsWithStatusForGameAsync(game, preferredCopy, ct).ConfigureAwait(false);
+        return achievements;
+    }
+
+    private async Task<(IReadOnlyList<GameAchievement> Achievements, string Status)> LoadAllAchievementsWithStatusForGameAsync(Game game, GameCopy? preferredCopy, CancellationToken ct)
+    {
+        var copies = game.SourceCopies
+            .Where(c => !c.IsRetired && c.Id > 0)
+            .OrderByDescending(c => CoreAchievementProviders.SupportsStoreAchievements(c.Store) || string.Equals(c.Store, "Emulador", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
         var ordered = preferredCopy is { Id: > 0 }
             ? new[] { preferredCopy }.Concat(copies.Where(c => c.Id != preferredCopy.Id)).ToArray()
             : copies;
 
+        string lastStatus = "";
         foreach (var copy in ordered)
         {
-            var chunk = await _store.GetAchievementsAsync(copy.Id, ct).ConfigureAwait(false);
-            if (chunk.Count > 0) return chunk;
+            var view = await _store.GetAchievementViewAsync(copy.Id, ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(view.Status) && string.IsNullOrWhiteSpace(lastStatus))
+                lastStatus = view.Status;
+            if (view.Achievements.Count > 0)
+                return (view.Achievements, view.Status);
         }
-        return [];
+        return ([], lastStatus);
     }
 
     private async Task LoadGamePageAchievementsHighlightsAsync(
@@ -1537,17 +1687,33 @@ public sealed partial class ConsoleShellWindow
     {
         try
         {
-            var list = await LoadAllAchievementsForGameAsync(game, preferredCopy, ct).ConfigureAwait(false);
-            if (ct.IsCancellationRequested || list.Count == 0) return;
+            var (list, statusMessage) = await LoadAllAchievementsWithStatusForGameAsync(game, preferredCopy, ct).ConfigureAwait(false);
+            if (ct.IsCancellationRequested) return;
+            if (list.Count == 0)
+            {
+                if (!string.IsNullOrWhiteSpace(statusMessage))
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (ct.IsCancellationRequested || _closed) return;
+                        summaryText.Text = statusMessage;
+                    });
+                }
+                return;
+            }
 
             var unlocked = list.Where(a => a.IsUnlocked).ToArray();
             var pct = list.Count > 0 ? unlocked.Length * 100.0 / list.Count : 0;
             var recent = unlocked.OrderByDescending(a => a.UnlockedAtUtc ?? DateTimeOffset.MinValue).FirstOrDefault();
             var rarest = unlocked.Where(a => a.RarityPercent is > 0).OrderBy(a => a.RarityPercent).FirstOrDefault();
+            var nextLocked = unlocked.Length == 0
+                ? list.Where(a => !a.IsUnlocked).OrderByDescending(a => a.RarityPercent ?? 0).FirstOrDefault()
+                : null;
 
             Dispatcher.UIThread.Post(() =>
             {
                 if (ct.IsCancellationRequested || _closed) return;
+                _achievementSummaries[game.Id] = (unlocked.Length, list.Count, pct);
                 summaryText.Text = $"{unlocked.Length} / {list.Count} unlocked ({pct:0}%)";
                 progressBar.Value = pct;
                 highlightsHost.Children.Clear();
@@ -1555,10 +1721,11 @@ public sealed partial class ConsoleShellWindow
                 void AddHighlight(string tag, GameAchievement? a)
                 {
                     if (a is null) return;
-                    var img = new Image { Stretch = Stretch.UniformToFill };
-                    var iconSrc = a.IconUrl;
-                    if (!string.IsNullOrWhiteSpace(iconSrc))
-                        AvaloniaArtworkCache.LoadIntoImage(img, [iconSrc], 96, null, ct);
+                    var fallbackIcon = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 22, a.IsUnlocked ? ConsoleThemeHelper.GoldBrush : ConsoleThemeHelper.MutedBrush, 1.6);
+                    var img = new Image { Stretch = Stretch.UniformToFill, Opacity = a.IsUnlocked ? 1.0 : 0.55 };
+                    var iconSources = BuildAchievementIconSources(a.IconUrl);
+                    if (iconSources.Length > 0)
+                        AvaloniaArtworkCache.LoadIntoImage(img, iconSources, 96, ok => { if (ok) fallbackIcon.IsVisible = false; }, ct);
 
                     highlightsHost.Children.Add(new Border
                     {
@@ -1574,7 +1741,7 @@ public sealed partial class ConsoleShellWindow
                             ColumnSpacing = 12,
                             Children =
                             {
-                                new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(3), ClipToBounds = true, Background = ConsoleThemeHelper.SurfaceBrush, Child = img },
+                                new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(3), ClipToBounds = true, Background = ConsoleThemeHelper.SurfaceBrush, Child = new Grid { Children = { fallbackIcon, img } } },
                                 new StackPanel
                                 {
                                     [Grid.ColumnProperty] = 1,
@@ -1595,6 +1762,8 @@ public sealed partial class ConsoleShellWindow
                 AddHighlight("Most recent unlocked", recent);
                 if (rarest is not null && rarest.ExternalId != recent?.ExternalId)
                     AddHighlight("Rarest unlocked", rarest);
+                if (recent is null && nextLocked is not null)
+                    AddHighlight("Next achievement", nextLocked);
             });
         }
         catch (OperationCanceledException) { }
@@ -1609,12 +1778,16 @@ public sealed partial class ConsoleShellWindow
         WrapPanel highlightsHost,
         CancellationToken ct)
     {
-        if (_coreServices?.AchievementSync is not { } sync || primaryCopy is null) return;
+        var targetCopy = primaryCopy is { Id: > 0 } && (CoreAchievementProviders.SupportsStoreAchievements(primaryCopy.Store) || string.Equals(primaryCopy.Store, "Emulador", StringComparison.OrdinalIgnoreCase))
+            ? primaryCopy
+            : ResolveAchievementCopy(game);
+        if (_coreServices?.AchievementSync is not { } sync || targetCopy is null) return;
         summaryText.Text = "Syncing achievements…";
         try
         {
-            await sync.SyncAsync(primaryCopy, ct, forceRefresh: true);
-            await LoadGamePageAchievementsHighlightsAsync(game, primaryCopy, summaryText, progressBar, highlightsHost, ct);
+            await sync.SyncAsync(targetCopy, ct, forceRefresh: true);
+            await LoadGamePageAchievementsHighlightsAsync(game, targetCopy, summaryText, progressBar, highlightsHost, ct);
+            try { _consoleTrophies = await _store.GetConsoleTrophiesAsync(ct); } catch { }
         }
         catch (Exception ex)
         {

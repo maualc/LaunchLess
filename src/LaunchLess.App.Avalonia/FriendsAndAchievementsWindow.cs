@@ -948,21 +948,36 @@ public sealed class FriendsAndAchievementsWindow : Window
 
         foreach (var game in games)
         {
-            var copy = game.SourceCopies.FirstOrDefault(c => !c.IsRetired && CoreAchievementProviders.SupportsStoreAchievements(c.Store))
+            GameCopy? bestCopy = null;
+            (int Unlocked, int Total, double Percent) bestSummary = (0, 0, -1d);
+            foreach (var c in game.SourceCopies)
+            {
+                if (c.IsRetired || c.Id <= 0) continue;
+                if (!summaries.TryGetValue(c.Id, out var s) || s.Total <= 0) continue;
+                var normPct = Math.Clamp(s.Percent >= 0 ? s.Percent : 100d * s.Unlocked / s.Total, 0d, 100d);
+                if (bestCopy is null || normPct > bestSummary.Percent || (Math.Abs(normPct - bestSummary.Percent) < 0.001 && s.Total > bestSummary.Total))
+                {
+                    bestCopy = c;
+                    bestSummary = (s.Unlocked, s.Total, normPct);
+                }
+            }
+
+            var copy = bestCopy
+                ?? game.SourceCopies.FirstOrDefault(c => !c.IsRetired && CoreAchievementProviders.SupportsStoreAchievements(c.Store))
                 ?? game.SourceCopies.FirstOrDefault(c => !c.IsRetired);
             var provider = copy?.Store ?? "Steam";
 
-            if (summaries.TryGetValue(game.Id, out var summary) && summary.Total > 0)
+            if (bestCopy is not null && bestSummary.Total > 0)
             {
-                totalUnlocked += summary.Unlocked;
-                totalAchievements += summary.Total;
-                if (summary.Unlocked >= summary.Total) completedGames++;
+                totalUnlocked += bestSummary.Unlocked;
+                totalAchievements += bestSummary.Total;
+                if (bestSummary.Unlocked >= bestSummary.Total) completedGames++;
 
                 providerCounts.TryGetValue(provider, out var pc);
-                providerCounts[provider] = (pc.Unlocked + summary.Unlocked, pc.Total + summary.Total, pc.Games + 1);
-                rows.Add(new AchievementGameRow(game, copy, provider, summary.Unlocked, summary.Total, summary.Percent));
+                providerCounts[provider] = (pc.Unlocked + bestSummary.Unlocked, pc.Total + bestSummary.Total, pc.Games + 1);
+                rows.Add(new AchievementGameRow(game, copy, provider, bestSummary.Unlocked, bestSummary.Total, bestSummary.Percent));
             }
-            else if (copy is not null && CoreAchievementProviders.SupportsStoreAchievements(copy.Store))
+            else if (copy is not null && (CoreAchievementProviders.SupportsStoreAchievements(copy.Store) || string.Equals(copy.Store, "Emulador", StringComparison.OrdinalIgnoreCase)))
             {
                 rows.Add(new AchievementGameRow(game, copy, provider, 0, 0, 0));
             }

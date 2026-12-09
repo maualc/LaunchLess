@@ -10,11 +10,13 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using LaunchLess.App.Avalonia.Controls;
+using LaunchLess.Core.Services.Achievements;
 using LaunchLess.Core.Services.Media;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Offers;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Achievements;
 using LaunchLess.Desktop.Services.Media;
 using LaunchLess.Desktop.Services.Metadata;
 using LaunchLess.Platform.Linux;
@@ -47,7 +49,6 @@ public sealed partial class ConsoleShellWindow : Window
         Captures = 7,
         Profile = 8,
         Settings = 9,
-        Emulation = 10,
         Stores = 11,
         Browser = 12
     }
@@ -64,7 +65,6 @@ public sealed partial class ConsoleShellWindow : Window
         ConsoleSection.Captures,
         ConsoleSection.Profile,
         ConsoleSection.Settings,
-        ConsoleSection.Emulation,
         ConsoleSection.Stores,
         ConsoleSection.Browser
     ];
@@ -152,7 +152,7 @@ public sealed partial class ConsoleShellWindow : Window
     private IReadOnlyList<Game> _games = [];
     private IReadOnlyList<Game> _filteredGames = [];
     private IReadOnlyList<Game> _homeCarouselGames = [];
-    private IReadOnlyDictionary<long, (int Unlocked, int Total, double Percent)> _achievementSummaries = new Dictionary<long, (int Unlocked, int Total, double Percent)>();
+    private Dictionary<long, (int Unlocked, int Total, double Percent)> _achievementSummaries = new();
     private IReadOnlyList<ConsoleTrophyEntry> _consoleTrophies = [];
     private IReadOnlyDictionary<long, GameMetadataSnapshot> _metadataSnapshots = new Dictionary<long, GameMetadataSnapshot>();
     private IReadOnlyDictionary<long, GameHowLongToBeat> _hltbMap = new Dictionary<long, GameHowLongToBeat>();
@@ -295,14 +295,13 @@ public sealed partial class ConsoleShellWindow : Window
             }
         };
 
-        // Top navigation tabs matching Windows ControllerWindow (all 9 sections in exact Windows order):
-        // < Home | Library | Emulation | Achievements | Offers | Stores | Downloads | Media | Browser >
+        // Top navigation tabs:
+        // < Home | Library | Achievements | Offers | Stores | Downloads | Media | Browser >
         _tabBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 18, VerticalAlignment = VerticalAlignment.Center };
         (ConsoleSection Section, int SubTab, string Label, string IconPath)[] windowsNavSpec =
         [
             (ConsoleSection.Home, -1, Loc.T("UiHome", "Home"), ConsoleThemeHelper.IconHome),
             (ConsoleSection.Library, -1, Loc.T("UiLibrary", "Library"), ConsoleThemeHelper.IconLibrary),
-            (ConsoleSection.Emulation, -1, Loc.T("UiEmulation", "Emulation"), ConsoleThemeHelper.IconEmulation),
             (ConsoleSection.Trophies, -1, Loc.T("UiAchievements", "Achievements"), ConsoleThemeHelper.IconTrophy),
             (ConsoleSection.Offers, -1, Loc.T("UiOffers", "Offers"), ConsoleThemeHelper.IconOffers),
             (ConsoleSection.Stores, -1, Loc.T("UiStores", "Stores"), ConsoleThemeHelper.IconStores),
@@ -903,7 +902,11 @@ public sealed partial class ConsoleShellWindow : Window
         var ct = _lifetime.Token;
         _games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, ct);
 
-        try { _achievementSummaries = await _store.GetAchievementCardSummariesAsync(ct); }
+        try
+        {
+            var copySummaries = await _store.GetAchievementCardSummariesAsync(ct);
+            _achievementSummaries = BuildGameAchievementSummaries(_games, copySummaries);
+        }
         catch { _achievementSummaries = new Dictionary<long, (int Unlocked, int Total, double Percent)>(); }
 
         try { _consoleTrophies = await _store.GetConsoleTrophiesAsync(ct); }
@@ -1249,7 +1252,7 @@ public sealed partial class ConsoleShellWindow : Window
                 break;
             case GamepadNavigationAction.Play:
                 _uiSounds.Play(UiSound.Confirm);
-                if (ActiveSection is ConsoleSection.Home or ConsoleSection.Library or ConsoleSection.Emulation && _selectedGame is not null)
+                if (ActiveSection is ConsoleSection.Home or ConsoleSection.Library && _selectedGame is not null)
                     OpenGamePage(_selectedGame);
                 else if (ActiveSection == ConsoleSection.GamePage && _selectedGame is { } game)
                     InvokePlayGame(game);
@@ -1385,7 +1388,6 @@ public sealed partial class ConsoleShellWindow : Window
         {
             ConsoleSection.Home => _homeCarouselGames,
             ConsoleSection.Library => _filteredGames,
-            ConsoleSection.Emulation => GetEmulatedGamesForSelectedSystem(),
             _ => _games
         };
         if (list.Count == 0) return;
@@ -1414,7 +1416,6 @@ public sealed partial class ConsoleShellWindow : Window
             ConsoleSection.Browser => BuildBrowserView(),
             ConsoleSection.Profile => BuildProfileView(),
             ConsoleSection.Settings => BuildSettingsView(),
-            ConsoleSection.Emulation => BuildEmulationView(),
             _ => BuildPersistentHomeView()
         };
     }
@@ -2043,7 +2044,7 @@ public sealed partial class ConsoleShellWindow : Window
 
     private void UpdateHeroBackdropForSelectedGame()
     {
-        var showHero = ActiveSection is ConsoleSection.Home or ConsoleSection.GamePage or ConsoleSection.Emulation;
+        var showHero = ActiveSection is ConsoleSection.Home or ConsoleSection.GamePage;
         var game = showHero ? _selectedGame : null;
         var heroKey = game is not null ? $"game:{game.Id}" : null;
         if (string.Equals(_lastHeroSource, heroKey, StringComparison.Ordinal)) return;
@@ -2187,7 +2188,6 @@ public sealed partial class ConsoleShellWindow : Window
             ConsoleSection.Captures => "M3,3 H21 V21 H3 Z M7,17 L11,12 L14,15 L17,10 L21,16 M8,8 H8.1",
             ConsoleSection.Profile => "M12,12 A4.5,4.5 0 1 1 12,3 A4.5,4.5 0 1 1 12,12 Z M4,21 C4,16.5 7.5,14 12,14 C16.5,14 20,16.5 20,21",
             ConsoleSection.Settings => "M12,8.5 A3.5,3.5 0 1 0 12,15.5 A3.5,3.5 0 1 0 12,8.5 Z M3,12 H6 M18,12 H21 M12,3 V6 M12,18 V21",
-            ConsoleSection.Emulation => "M5,3 H19 L22,6 V21 H2 V6 Z M6,6 H18 V15 H6 Z M6,18 H18",
             _ => "M3,5 H21 V19 H3 Z M8,10 H16 M8,14 H13"
         };
         return new StackPanel
@@ -2429,7 +2429,6 @@ public sealed partial class ConsoleShellWindow : Window
                     case "friends": OpenHomeUtilitySubPage(HomeUtilityKind.Friends); break;
                     case "stores": NavigateToSection((int)ConsoleSection.Stores); break;
                     case "browser": NavigateToSection((int)ConsoleSection.Browser); break;
-                    case "emulation": NavigateToSection((int)ConsoleSection.Emulation); break;
                     case "quick-music": OpenQuickMusic(); break;
                     case "quick-menu": OpenConsoleQuickMenu(); break;
                     case "settings": NavigateToSection((int)ConsoleSection.Settings); break;
@@ -2491,12 +2490,14 @@ public sealed partial class ConsoleShellWindow : Window
             BorderThickness = new Thickness(1),
             HorizontalAlignment = HorizontalAlignment.Center
         };
+        var fallbackTrophy = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 52, ConsoleThemeHelper.GoldBrush, 1.6);
         var img = new Image { Stretch = Stretch.UniformToFill };
-        if (!string.IsNullOrWhiteSpace(ach.IconUrl))
-            AvaloniaArtworkCache.LoadIntoImage(img, [ach.IconUrl], 192, null, _lifetime.Token);
+        var iconSources = BuildAchievementIconSources(ach.IconUrl);
+        if (iconSources.Length > 0)
+            AvaloniaArtworkCache.LoadIntoImage(img, iconSources, 192, ok => { if (ok) fallbackTrophy.IsVisible = false; }, _lifetime.Token);
         artBox.Child = new Grid
         {
-            Children = { ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 52, ConsoleThemeHelper.GoldBrush, 1.6), img }
+            Children = { fallbackTrophy, img }
         };
 
         var rarityText = ach.RarityPercent is > 0
@@ -2558,6 +2559,50 @@ public sealed partial class ConsoleShellWindow : Window
 
         _rareTrophyOverlay.IsVisible = true;
         _uiSounds.Play(UiSound.OpenPanel);
+    }
+
+    private static Dictionary<long, (int Unlocked, int Total, double Percent)> BuildGameAchievementSummaries(
+        IReadOnlyList<Game> games,
+        IReadOnlyDictionary<long, (int Unlocked, int Total, double Percent)> copySummaries)
+    {
+        var result = new Dictionary<long, (int Unlocked, int Total, double Percent)>();
+        foreach (var game in games)
+        {
+            (int Unlocked, int Total, double Percent)? best = null;
+            foreach (var copy in game.SourceCopies)
+            {
+                if (copy.IsRetired || copy.Id <= 0) continue;
+                if (!copySummaries.TryGetValue(copy.Id, out var summary) || summary.Total <= 0) continue;
+                var pct = Math.Clamp(summary.Percent >= 0 ? summary.Percent : 100d * summary.Unlocked / summary.Total, 0d, 100d);
+                var normalized = (summary.Unlocked, summary.Total, Percent: pct);
+                if (best is null
+                    || normalized.Percent > best.Value.Percent
+                    || (Math.Abs(normalized.Percent - best.Value.Percent) < 0.001 && normalized.Total > best.Value.Total)
+                    || (normalized.Total == best.Value.Total && normalized.Unlocked > best.Value.Unlocked))
+                {
+                    best = normalized;
+                }
+            }
+            if (best is { Total: > 0 } chosen)
+                result[game.Id] = chosen;
+        }
+        return result;
+    }
+
+    private static GameCopy? ResolveAchievementCopy(Game game)
+    {
+        return game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Id > 0 && CoreAchievementProviders.SupportsStoreAchievements(c.Store))
+            ?? game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Id > 0 && string.Equals(c.Store, "Emulador", StringComparison.OrdinalIgnoreCase))
+            ?? game.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Id > 0);
+    }
+
+    private string[] BuildAchievementIconSources(string? iconUrl)
+    {
+        if (string.IsNullOrWhiteSpace(iconUrl)) return [];
+        var cached = _coreServices?.AchievementIcons.GetCachedPath(iconUrl);
+        return !string.IsNullOrWhiteSpace(cached) && File.Exists(cached)
+            ? [cached, iconUrl]
+            : [iconUrl];
     }
 
     private async Task LoadLightboxImageAsync(string source)
@@ -2786,7 +2831,6 @@ public sealed partial class ConsoleShellWindow : Window
         ConsoleSection.Captures => Loc.T("UiCaptures", "Captures"),
         ConsoleSection.Profile => Loc.T("UiProfiles", "Profile"),
         ConsoleSection.Settings => Loc.T("UiSettings", "Settings"),
-        ConsoleSection.Emulation => Loc.T("UiEmulation", "Emulation"),
         ConsoleSection.Stores => Loc.T("UiStores", "Stores"),
         ConsoleSection.Browser => Loc.T("UiBrowser", "Browser"),
         _ => section.ToString()
