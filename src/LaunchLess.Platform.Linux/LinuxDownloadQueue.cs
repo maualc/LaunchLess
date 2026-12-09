@@ -73,6 +73,7 @@ public sealed partial class LinuxDownloadQueue : IAsyncDisposable
     public const string QueuePausedPreferenceKey = "downloads.queuePaused";
 
     public EpicLibraryConnection EpicConnection => new(_api, _epic, _store);
+    public EpicSessionManager EpicSessions => _epic;
     public long MaxDownloadBytesPerSecond => _runner.MaxDownloadBytesPerSecond;
     public bool IsQueuePaused => _queuePaused;
     public event Action? Changed;

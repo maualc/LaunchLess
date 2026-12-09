@@ -81,6 +81,86 @@ internal static class GogAuthorization
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
+    public static async Task<(string AccountId, string AccessToken, DateTimeOffset ExpiresAtUtc)?> ReadOrRefreshAccessTokenAsync(
+        string authConfigPath,
+        HttpClient http,
+        CancellationToken ct)
+    {
+        if (!File.Exists(authConfigPath)) return null;
+        string? accountId;
+        string? accessToken;
+        string? refreshToken;
+        long expiresIn = 0;
+        long loginTime = 0;
+        string tokenType = "bearer";
+        string scope = "";
+        try
+        {
+            using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(authConfigPath, ct).ConfigureAwait(false));
+            if (!document.RootElement.TryGetProperty(ClientId, out var credentials) || credentials.ValueKind != JsonValueKind.Object)
+                return null;
+            accountId = ReadAccountId(credentials);
+            accessToken = credentials.TryGetProperty("access_token", out var at) && at.ValueKind == JsonValueKind.String ? at.GetString() : null;
+            refreshToken = credentials.TryGetProperty("refresh_token", out var rt) && rt.ValueKind == JsonValueKind.String ? rt.GetString() : null;
+            if (credentials.TryGetProperty("expires_in", out var exp)) exp.TryGetInt64(out expiresIn);
+            if (credentials.TryGetProperty("loginTime", out var lt)) lt.TryGetInt64(out loginTime);
+            if (credentials.TryGetProperty("token_type", out var tt) && tt.ValueKind == JsonValueKind.String) tokenType = tt.GetString() ?? "bearer";
+            if (credentials.TryGetProperty("scope", out var sc) && sc.ValueKind == JsonValueKind.String) scope = sc.GetString() ?? "";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(accountId)) return null;
+        var expiresAt = loginTime > 0 && expiresIn > 0
+            ? DateTimeOffset.FromUnixTimeSeconds(loginTime + expiresIn)
+            : DateTimeOffset.MinValue;
+        if (!string.IsNullOrWhiteSpace(accessToken) && expiresAt > DateTimeOffset.UtcNow.AddMinutes(2))
+            return (accountId, accessToken, expiresAt);
+
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            return !string.IsNullOrWhiteSpace(accessToken) ? (accountId, accessToken, DateTimeOffset.UtcNow.AddMinutes(5)) : null;
+
+        var uri = new Uri("https://auth.gog.com/token?client_id=" + ClientId
+            + "&client_secret=" + PublicClientSecret
+            + "&grant_type=refresh_token&refresh_token=" + Uri.EscapeDataString(refreshToken));
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.UserAgent.ParseAdd("gogdl/1.3.0 (Heroic Games Launcher)");
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var refreshedDoc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+        var root = refreshedDoc.RootElement;
+        if (!root.TryGetProperty("access_token", out var newAccess) || newAccess.ValueKind != JsonValueKind.String)
+            return null;
+        var nextAccess = newAccess.GetString();
+        if (string.IsNullOrWhiteSpace(nextAccess)) return null;
+        var nextRefresh = root.TryGetProperty("refresh_token", out var newRefresh) && newRefresh.ValueKind == JsonValueKind.String
+            ? newRefresh.GetString() ?? refreshToken
+            : refreshToken;
+        var nextLifetime = root.TryGetProperty("expires_in", out var newExp) && newExp.TryGetInt64(out var secs) && secs > 0 ? secs : 3600L;
+        var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var updated = new Dictionary<string, object?>
+        {
+            [ClientId] = new
+            {
+                user_id = accountId,
+                access_token = nextAccess,
+                refresh_token = nextRefresh,
+                expires_in = nextLifetime,
+                token_type = root.TryGetProperty("token_type", out var nt) && nt.ValueKind == JsonValueKind.String ? nt.GetString() : tokenType,
+                scope = root.TryGetProperty("scope", out var ns) && ns.ValueKind == JsonValueKind.String ? ns.GetString() : scope,
+                loginTime = nowUnix
+            }
+        };
+        await File.WriteAllBytesAsync(authConfigPath, JsonSerializer.SerializeToUtf8Bytes(updated), ct).ConfigureAwait(false);
+        LaunchLess.Core.Platform.FileSystemPaths.EnsurePrivateFile(authConfigPath);
+        return (accountId, nextAccess, DateTimeOffset.FromUnixTimeSeconds(nowUnix + nextLifetime));
+    }
+
     private static string ReadAccountId(JsonElement token)
     {
         if (!token.TryGetProperty("user_id", out var value))

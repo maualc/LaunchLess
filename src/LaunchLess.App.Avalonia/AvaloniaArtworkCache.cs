@@ -6,6 +6,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
+using SkiaSharp;
 
 namespace LaunchLess.App.Avalonia;
 
@@ -84,18 +85,178 @@ internal static class AvaloniaArtworkCache
         return list.Distinct(StringComparer.Ordinal).ToArray();
     }
 
-    public static IReadOnlyList<string> GetLogoCandidates(Game? game, string? steamAppId = null)
+    public static IReadOnlyList<string> GetLogoCandidates(Game? game, string? steamAppId = null, string? cachedLogoPath = null)
     {
         var list = new List<string>();
+        if (!string.IsNullOrWhiteSpace(cachedLogoPath))
+            list.Add(cachedLogoPath);
+        if (game is not null && !string.IsNullOrWhiteSpace(game.MetadataLogoPath))
+            list.Add(game.MetadataLogoPath);
         if (game is not null && !string.IsNullOrWhiteSpace(game.LogoSource))
             list.Add(game.LogoSource);
         var appId = steamAppId ?? game?.SourceCopies.FirstOrDefault(c => !c.IsRetired && c.Store == "Steam")?.ExternalId ?? game?.MediaSteamAppId;
         if (!string.IsNullOrWhiteSpace(appId))
         {
+            list.Add($"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/logo_2x.png");
+            list.Add($"https://cdn.akamai.steamstatic.com/steam/apps/{appId}/logo_2x.png");
             var logo = GameArtworkResolver.ForSteamApp(appId, "logo.png");
             if (!string.IsNullOrWhiteSpace(logo)) list.Add(logo);
+            list.Add($"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/logo.png");
         }
         return list.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>
+    /// Loads a transparent game title logo, crops transparent margins (matching Windows GameLogoArtwork),
+    /// and binds it to <paramref name="target"/>.
+    /// </summary>
+    public static void LoadLogoIntoImage(
+        Image target,
+        IReadOnlyList<string> candidates,
+        int decodeWidth,
+        Action<bool>? onLoaded = null,
+        CancellationToken ct = default)
+    {
+        if (candidates.Count == 0)
+        {
+            onLoaded?.Invoke(false);
+            return;
+        }
+
+        foreach (var candidate in candidates)
+        {
+            var cacheKey = $"logo-crop|{decodeWidth}|{candidate}";
+            if (MemoryCache.TryGetValue(cacheKey, out var cachedBmp))
+            {
+                target.Source = cachedBmp;
+                onLoaded?.Invoke(true);
+                return;
+            }
+            if (!IsHttpUrl(candidate) && File.Exists(candidate) && TryDecodeCroppedLogoAndCache(candidate, cacheKey, decodeWidth, out var localBmp))
+            {
+                target.Source = localBmp;
+                onLoaded?.Invoke(true);
+                return;
+            }
+            if (IsHttpUrl(candidate))
+            {
+                var diskPath = GetDiskCachePath(candidate);
+                if (File.Exists(diskPath) && TryDecodeCroppedLogoAndCache(diskPath, cacheKey, decodeWidth, out var diskBmp))
+                {
+                    target.Source = diskBmp;
+                    onLoaded?.Invoke(true);
+                    return;
+                }
+            }
+        }
+
+        var tagToken = Guid.NewGuid();
+        target.Tag = tagToken;
+        _ = Task.Run(async () =>
+        {
+            Bitmap? resolved = null;
+            foreach (var candidate in candidates)
+            {
+                if (ct.IsCancellationRequested) return;
+                var cacheKey = $"logo-crop|{decodeWidth}|{candidate}";
+                if (!IsHttpUrl(candidate))
+                {
+                    if (File.Exists(candidate) && TryDecodeCroppedLogoAndCache(candidate, cacheKey, decodeWidth, out var localBmp))
+                    {
+                        resolved = localBmp;
+                        break;
+                    }
+                    continue;
+                }
+                if (FailedUrls.ContainsKey(candidate)) continue;
+                var filePath = await DownloadToCacheAsync(candidate, ct).ConfigureAwait(false);
+                if (filePath is null) continue;
+                if (TryDecodeCroppedLogoAndCache(filePath, cacheKey, decodeWidth, out var bmp))
+                {
+                    resolved = bmp;
+                    break;
+                }
+            }
+
+            if (ct.IsCancellationRequested) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!Equals(target.Tag, tagToken)) return;
+                if (resolved is not null)
+                {
+                    target.Source = resolved;
+                    onLoaded?.Invoke(true);
+                }
+                else
+                {
+                    onLoaded?.Invoke(false);
+                }
+            });
+        }, ct);
+    }
+
+    internal static bool TryDecodeCroppedLogoAndCache(string filePath, string cacheKey, int maxWidth, out Bitmap bitmap)
+    {
+        try
+        {
+            using var original = SKBitmap.Decode(filePath);
+            if (original is null || original.Width <= 1 || original.Height <= 1)
+                return TryDecodeAndCache(filePath, cacheKey, maxWidth, out bitmap);
+
+            var width = original.Width;
+            var height = original.Height;
+            var minX = width;
+            var minY = height;
+            var maxX = -1;
+            var maxY = -1;
+
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    if (original.GetPixel(x, y).Alpha <= 8) continue;
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+
+            SKBitmap working = original;
+            SKBitmap? cropped = null;
+            try
+            {
+                if (maxX >= minX && maxY >= minY && (minX > 0 || minY > 0 || maxX < width - 1 || maxY < height - 1))
+                {
+                    var cropW = maxX - minX + 1;
+                    var cropH = maxY - minY + 1;
+                    cropped = new SKBitmap(cropW, cropH, original.ColorType, original.AlphaType);
+                    using var canvas = new SKCanvas(cropped);
+                    canvas.DrawBitmap(original, new SKRect(minX, minY, maxX + 1, maxY + 1), new SKRect(0, 0, cropW, cropH));
+                    working = cropped;
+                }
+
+                using var image = SKImage.FromBitmap(working);
+                using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+                using var ms = new MemoryStream();
+                encoded.SaveTo(ms);
+                ms.Position = 0;
+                bitmap = maxWidth > 0 && working.Width > maxWidth
+                    ? Bitmap.DecodeToWidth(ms, maxWidth)
+                    : new Bitmap(ms);
+                if (MemoryCache.Count < 450)
+                    MemoryCache.TryAdd(cacheKey, bitmap);
+                return true;
+            }
+            finally
+            {
+                cropped?.Dispose();
+            }
+        }
+        catch
+        {
+            return TryDecodeAndCache(filePath, cacheKey, maxWidth, out bitmap);
+        }
     }
 
     /// <summary>

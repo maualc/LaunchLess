@@ -140,6 +140,22 @@ public sealed partial class LinuxDownloadQueue
     public Task<AccountLibraryReport> SyncGogAsync(CancellationToken ct = default) =>
         SyncStoreAsync("GOG", ct);
 
+    public async Task<(string AccountId, string AccessToken, DateTimeOffset ExpiresAtUtc)?> TryGetGogAccessTokenAsync(CancellationToken ct = default)
+    {
+        if (await _store.GetStorefrontAccountAsync("GOG", ct).ConfigureAwait(false) is not { } account
+            || string.IsNullOrWhiteSpace(account.AccountId)) return null;
+        try
+        {
+            return await _profiles.UseAsync("Gogdl", account.AccountId, directory =>
+                GogAuthorization.ReadOrRefreshAccessTokenAsync(Path.Combine(directory, "auth.json"), _storeHttp, ct), ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch
+        {
+            return null;
+        }
+    }
+
     public async Task<AccountLibraryReport> SyncStoreAsync(string store, CancellationToken ct = default)
     {
         var engine = StoreEngine(store);

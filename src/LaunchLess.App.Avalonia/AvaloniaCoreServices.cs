@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using LaunchLess.Core.Platform;
 using LaunchLess.Core.Services.Achievements;
 using LaunchLess.Core.Services.Friends;
+using LaunchLess.Core.Services.Media;
 using LaunchLess.Core.Services.Metadata;
 using LaunchLess.Core.Services.Offers;
 using LaunchLess.Core.Services.Plugins;
@@ -40,6 +41,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
     private readonly HttpClient _sharedHttp;
     private readonly EpicApiClient _epicApi;
     private readonly EpicSessionManager _epicSessions;
+    private LinuxDownloadQueue? _downloads;
     private readonly CoreGogAchievementProvider _gogAchievementProvider;
     private readonly CoreXboxAchievementProvider _xboxAchievementProvider;
     private readonly CoreEaAchievementProvider _eaAchievementProvider;
@@ -122,7 +124,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             store,
             sources:
             [
-                new CoreSteamFriendSource(SteamWebApi, SteamCredentials),
+                new CoreSteamFriendSource(SteamWebApi, SteamCredentials, RenewSteamWebSessionAsync),
                 new CoreEpicFriendSource(_epicApi, _epicSessions),
                 new CoreGogFriendSource(ReadGogWebAccessAsync, _sharedHttp),
                 new CoreXboxFriendSource(ReadXboxSessionAsync, _sharedHttp),
@@ -136,6 +138,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         SteamComparison = new CoreSteamLibraryComparisonService(store, SteamWebApi, SteamCredentials, Friends);
 
         MetadataImages = new CoreMetadataImageStore(profileRoot, platform.ImageCodec);
+        MediaGallery = new CoreMediaGalleryService(store, profileRoot);
         IgdbCredentials = new CoreIgdbCredentialStore(store, secrets);
         IgdbProvider = new CoreIgdbMetadataProvider(IgdbCredentials);
         IgdbEnrichment = new CoreIgdbEnrichmentService(store, IgdbProvider, MetadataImages, IgdbCredentials);
@@ -150,13 +153,31 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         ];
         MetadataBatch = new CrossPlatformMetadataBatchEngine(store, _builtInMetadataProviders, MetadataImages);
 
-        OffersCache = new OffersCacheStore(Path.Combine(profileRoot, "offers-cache.db"));
+        // Unified offers database shared by Desktop Offers, Console Offers, Price Watch, and CoreSyncCoordinator (matches Windows offers.db).
+        OffersCache = new OffersCacheStore(Path.Combine(profileRoot, "offers.db"));
+        OfferCredentials = new ProtectedOfferApiKey(store, secrets);
+        var sharedItad = new IsThereAnyDealOffersProvider();
+        OffersCatalog = new OffersCatalogService(
+            OffersCache,
+            OfferCredentials,
+            new GamerPowerOffersProvider(),
+            sharedItad,
+            new GogOffersProvider(),
+            new PartnerCatalogOffersProvider("gmg"),
+            new PartnerCatalogOffersProvider("humble"),
+            new SteamStoreOffersProvider(),
+            new EpicStoreOffersProvider(),
+            new EpicPromotionsOffersProvider(),
+            new XboxStoreOffersProvider(),
+            new XboxGamePassOffersProvider(),
+            new PlayStationStoreOffersProvider(),
+            new SteamComingSoonOffersProvider());
         OfferPriceWatch = new CoreOfferPriceWatchService(
             store,
             OffersCache,
-            new ProtectedOfferApiKey(store, secrets),
-            new IsThereAnyDealOffersProvider(),
-            ownsProvider: true);
+            OfferCredentials,
+            sharedItad,
+            ownsProvider: false);
 
         LaunchToolRunner = new LinuxGameLaunchToolRunner(store);
         DisplayProfiles = platform.DisplayProfiles as LinuxDisplayProfileBackend
@@ -171,7 +192,9 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             OfferPriceWatch = OfferPriceWatch,
             ConnectivityMonitor = platform.DeviceControls,
             StartupDelay = TimeSpan.FromSeconds(5),
-            StoreHooks = BuildBuiltInStoreHooks()
+            StoreHooks = BuildBuiltInStoreHooks(),
+            SyncOffersAsync = SyncOffersCatalogAsync,
+            OffersNeedContinuationAsync = OffersNeedContinuationAsync
         });
 
         RomWatcher = new LinuxRomFolderWatchService(() => SyncCoordinator.IsPausedForGame);
@@ -194,6 +217,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
     public CoreFriendAvatarCache FriendAvatars { get; }
     public CoreFriendsService Friends { get; }
     public CoreMetadataImageStore MetadataImages { get; }
+    public CoreMediaGalleryService MediaGallery { get; }
     public CoreIgdbCredentialStore IgdbCredentials { get; }
     public CoreIgdbMetadataProvider IgdbProvider { get; }
     public CoreIgdbEnrichmentService IgdbEnrichment { get; }
@@ -211,6 +235,53 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
 
     public RetroScraperCredentialStore RetroScraperCredentials { get; }
     public OffersCacheStore OffersCache { get; }
+    public ProtectedOfferApiKey OfferCredentials { get; }
+    public OffersCatalogService OffersCatalog { get; }
+
+    public static readonly IReadOnlySet<string> DefaultOfferStores = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "steam", "epic", "gog", "gmg", "humble", "xbox", "playstation" };
+
+    public void AttachDownloadQueue(LinuxDownloadQueue? downloads) => _downloads = downloads;
+
+    public async Task NotifyAccountConnectedAsync(string provider, CancellationToken ct = default)
+    {
+        if (string.Equals(provider, "Epic", StringComparison.OrdinalIgnoreCase))
+        {
+            try { await _epicSessions.InvalidateAsync(ct).ConfigureAwait(false); } catch { }
+            if (_downloads is not null)
+            {
+                try { await _downloads.EpicSessions.InvalidateAsync(ct).ConfigureAwait(false); } catch { }
+            }
+        }
+        Friends.ResetProviderForReconnect(provider);
+        _ = Task.Run(async () =>
+        {
+            try { await Friends.RefreshAsync(lists: true, CancellationToken.None).ConfigureAwait(false); }
+            catch (Exception ex) { AppDiagnosticsLog.Warning("AvaloniaCoreServices", $"Friends refresh after {provider} connect failed.", ex); }
+        });
+    }
+
+    public async Task<string> GetPreferredOfferCountryAsync(CancellationToken ct = default)
+    {
+        var stored = await Session.Store.GetPreferenceAsync("offers.country", ct).ConfigureAwait(false);
+        return IsThereAnyDealOffersProvider.NormalizeCountry(stored ?? LocalizationService.ProviderRegion.TwoLetterISORegionName);
+    }
+
+    private async Task<int> SyncOffersCatalogAsync(CancellationToken ct)
+    {
+        var country = await GetPreferredOfferCountryAsync(ct).ConfigureAwait(false);
+        await OffersCatalog.InitializeAsync(ct).ConfigureAwait(false);
+        var result = await OffersCatalog.RefreshAsync(country, DefaultOfferStores, ct, forceRefresh: false).ConfigureAwait(false);
+        return result.Feed.Offers.Count;
+    }
+
+    private async Task<bool> OffersNeedContinuationAsync(CancellationToken ct)
+    {
+        var country = await GetPreferredOfferCountryAsync(ct).ConfigureAwait(false);
+        await OffersCatalog.InitializeAsync(ct).ConfigureAwait(false);
+        var cached = await OffersCatalog.ReadCachedAsync(country, DefaultOfferStores, ct).ConfigureAwait(false);
+        return cached.Offers.Count == 0 || await OffersCatalog.HasMissingStoreSourceCacheAsync(country, DefaultOfferStores, ct).ConfigureAwait(false);
+    }
 
     public async Task StartAsync(CancellationToken ct = default)
     {
@@ -366,8 +437,10 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         IgdbEnrichment.Dispose();
         IgdbProvider.Dispose();
         MetadataImages.Dispose();
+        MediaGallery.Dispose();
         StoreDetails.Dispose();
         OfferPriceWatch.Dispose();
+        OffersCatalog.Dispose();
         SteamWebApi.Dispose();
         StorefrontWebCapture.Dispose();
         _sharedHttp.Dispose();
@@ -556,11 +629,25 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             _attachedPluginManager.PluginsChanged -= OnDirectPluginsChanged;
     }
 
+    private async Task<CoreSteamWebSession?> RenewSteamWebSessionAsync(CoreSteamWebSession current, CancellationToken ct)
+    {
+        // Reload from persisted credentials first in case CEF/Connections refreshed the session.
+        var latest = await SteamCredentials.GetWebSessionAsync(ct).ConfigureAwait(false);
+        if (latest is not null
+            && string.Equals(latest.AccountId, current.AccountId, StringComparison.Ordinal)
+            && !string.Equals(latest.AuthorizationToken, current.AuthorizationToken, StringComparison.Ordinal))
+        {
+            return latest;
+        }
+        return null;
+    }
+
     private async Task<CoreGogWebAccess?> ReadGogWebAccessAsync(CancellationToken ct)
     {
-        var account = await Session.Store.GetStorefrontAccountAsync("GOG", ct).ConfigureAwait(false);
-        if (account is null) return null;
-        return null;
+        if (_downloads is not { } downloads) return null;
+        var token = await downloads.TryGetGogAccessTokenAsync(ct).ConfigureAwait(false);
+        if (token is not { } valid) return null;
+        return new CoreGogWebAccess(valid.AccountId, valid.AccessToken, valid.ExpiresAtUtc);
     }
 
     private async Task<CoreXboxSession?> ReadXboxSessionAsync(CancellationToken ct)
