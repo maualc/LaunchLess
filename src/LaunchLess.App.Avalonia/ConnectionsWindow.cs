@@ -175,9 +175,11 @@ internal sealed class ConnectionsWindow : Window
             syncAllCts?.Dispose();
             syncAllCts = new CancellationTokenSource();
             cancelSyncBtn.IsEnabled = true;
-            try { await RunSafeAsync(SyncNowAsync); }
+            syncAllAchBtn.IsEnabled = false;
+            try { await RunSafeAsync(() => SyncAllAchievementsAsync(syncAllCts.Token)); }
             finally
             {
+                syncAllAchBtn.IsEnabled = true;
                 cancelSyncBtn.IsEnabled = false;
                 syncAllCts?.Dispose();
                 syncAllCts = null;
@@ -855,8 +857,11 @@ internal sealed class ConnectionsWindow : Window
                     await browser.ShowDialog(HostWindow);
                     if (browser.CapturedSession)
                     {
+                        _statusText.Text = "Steam connected. Syncing library, achievements, and friends…";
+                        try { await core.SteamIntegration.SyncConnectedLibraryAsync(); }
+                        catch (Exception ex) { AppDiagnosticsLog.Warning("ConnectionsWindow", "Initial Steam library sync after web sign-in failed.", ex); }
                         await core.NotifyAccountConnectedAsync("Steam");
-                        _statusText.Text = "Steam connected. Syncing library and friends…";
+                        _statusText.Text = "Steam connected and synced.";
                         await RefreshAsync();
                         if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
                     }
@@ -1542,12 +1547,76 @@ internal sealed class ConnectionsWindow : Window
         return (card, stack);
     }
 
+    private async Task SyncAllAchievementsAsync(CancellationToken ct)
+    {
+        if (!OperatingSystem.IsLinux() || _coreServicesBox is not AvaloniaCoreServices core)
+        {
+            await SyncNowAsync();
+            return;
+        }
+
+        _achievementSyncStatusText.IsVisible = true;
+        _achievementSyncStatusText.Text = "Preparing achievements sync…";
+        _statusText.Text = "Syncing achievements across connected platforms…";
+        try
+        {
+            var achievementSync = core.AchievementSync;
+            var candidates = (await _store.GetAchievementSyncCandidatesAsync(ct))
+                .Where(c => achievementSync.IsProviderAvailable(c.Store))
+                .ToArray();
+            var hasRa = await core.RetroAchievements.GetSavedAccountAsync(ct) is not null;
+
+            if (candidates.Length == 0 && !hasRa)
+            {
+                _achievementSyncStatusText.Text = "Connect a supported account (Steam, Epic, GOG, Xbox, EA, Ubisoft, or RetroAchievements) before syncing achievements.";
+                _statusText.Text = _achievementSyncStatusText.Text;
+                return;
+            }
+
+            var progress = new Progress<AchievementSyncQueueProgress>(p => Dispatcher.UIThread.Post(() =>
+            {
+                var pct = p.Total == 0 ? 100 : p.Finished * 100 / p.Total;
+                var msg = $"{p.Finished}/{p.Total} · {p.Item} · {p.Outcome} ({pct}%)";
+                _achievementSyncStatusText.Text = msg;
+                _statusText.Text = msg;
+            }));
+
+            var batch = candidates.Length == 0
+                ? new AchievementBatchSummary(0, 0, 0, 0, 0, 0)
+                : await core.AchievementSync.SyncAllAsync(candidates, progress, ct, forceRefresh: true);
+
+            if (hasRa)
+            {
+                var mode = await core.RetroAchievements.GetPreferredModeAsync(ct);
+                var ra = await core.AchievementSync.SyncAllTitlesAsync("RetroAchievements", mode, progress, ct, forceRefresh: true);
+                batch = new(batch.Total + ra.Total, batch.Updated + ra.Updated, batch.Cached + ra.Cached,
+                    batch.Unsupported + ra.Unsupported, batch.NotExposed + ra.NotExposed, batch.Failed + ra.Failed);
+            }
+
+            var summary = $"Achievements synced: {batch.Updated} updated · {batch.Cached} cached · {batch.Unsupported} without achievements · {batch.NotExposed} unavailable · {batch.Failed} errors.";
+            _achievementSyncStatusText.Text = summary;
+            _statusText.Text = summary;
+            await RefreshAsync();
+            if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            _achievementSyncStatusText.Text = "Achievement sync cancelled. Already updated games were preserved.";
+            _statusText.Text = _achievementSyncStatusText.Text;
+        }
+    }
+
     private async Task SyncProviderDomainAsync(string providerId)
     {
         if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
         {
             _statusText.Text = $"Syncing {providerId} library, playtime, and artwork…";
             await core.SyncCoordinator.SyncDomainAsync(CoreSyncDomain.Library, force: true, providerFilter: providerId);
+            if (core.AchievementSync.IsProviderAvailable(providerId))
+            {
+                _statusText.Text = $"Syncing {providerId} achievements…";
+                await core.SyncCoordinator.SyncDomainAsync(CoreSyncDomain.Achievements, force: true, providerFilter: providerId);
+            }
             _statusText.Text = $"{providerId} sync completed.";
             await RefreshAsync();
             if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();

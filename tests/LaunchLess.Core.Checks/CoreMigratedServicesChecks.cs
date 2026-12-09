@@ -38,19 +38,40 @@ internal static partial class Program
             await artworkStore.ApplyAccountLibraryAsync(new AccountLibrarySnapshot(
                 "GOG", "gog-acct-1", "GogUser",
                 [new AccountLibraryGame("1440163901", "Unlisted GOG Exclusive", "goggalaxy://openGameView/1440163901")]));
+            await artworkStore.ApplyAccountLibraryAsync(new AccountLibrarySnapshot(
+                "Amazon", "amz-acct-1", "AmzUser",
+                [new AccountLibraryGame("amz-1", "20XX", "nile://launch/amz-1", CoverUrl: "https://images.example.com/20xx-cover.jpg")]));
+            await artworkStore.SaveEpicSessionAsync(
+                new EpicSession { AccountId = "epic-acct-1", DisplayName = "EpicUser", AccessToken = "tok", RefreshToken = "ref", ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1) },
+                [1, 2, 3]);
+            var epicItem = new EpicLibraryItem("ns-112", "cat-112", "app-112", "LIVE", "112 Operator");
+            await artworkStore.ApplyEpicSnapshotAsync(new EpicLibrarySnapshot(
+                "epic-acct-1",
+                [epicItem],
+                [new EpicOwnedGame(epicItem, "112 Operator", null, new EpicCatalogItem("112 Operator", ["applications"], false, null, []))],
+                new EpicInstalledScan([], false),
+                0,
+                0));
 
             var before = await artworkStore.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
             var ubiBefore = before.Single(g => g.Title == "Assassin's Creed II");
             var gogBefore = before.Single(g => g.Title == "Unlisted GOG Exclusive");
+            var epicBefore = before.Single(g => g.Title == "112 Operator");
+            var amzBefore = before.Single(g => g.Title == "20XX");
             Check(CoreMediaGalleryService.NeedsBackgroundArtworkLookup(ubiBefore)
-                && CoreMediaGalleryService.NeedsBackgroundArtworkLookup(gogBefore),
-                "Imported Ubisoft and GOG games without artwork are queued for background Steam/GOG lookup.");
+                && CoreMediaGalleryService.NeedsBackgroundArtworkLookup(gogBefore)
+                && CoreMediaGalleryService.NeedsBackgroundArtworkLookup(epicBefore)
+                && CoreMediaGalleryService.NeedsBackgroundArtworkLookup(amzBefore),
+                "Imported Ubisoft, GOG, Epic (no artwork), and Amazon (missing hero banner) games are queued for background Steam/GOG lookup.");
 
             using var gallery = new CoreMediaGalleryService(
                 artworkStore,
                 artworkRoot.FullName,
                 steamTitleSearch: (title, _) => Task.FromResult<uint?>(
-                    string.Equals(title, "Assassin's Creed II", StringComparison.OrdinalIgnoreCase) ? 33230u : null),
+                    string.Equals(title, "Assassin's Creed II", StringComparison.OrdinalIgnoreCase) ? 33230u
+                    : string.Equals(title, "112 Operator", StringComparison.OrdinalIgnoreCase) ? 793460u
+                    : string.Equals(title, "20XX", StringComparison.OrdinalIgnoreCase) ? 322110u
+                    : null),
                 gogArtworkLookup: (externalId, _) => Task.FromResult<GogProductArtwork?>(
                     externalId == "1440163901"
                         ? new GogProductArtwork("https://images.gog-statics.com/cover.jpg", "https://images.gog-statics.com/bg.jpg")
@@ -58,6 +79,11 @@ internal static partial class Program
 
             var resolvedUbi = await gallery.ResolveSteamArtworkAsync(ubiBefore, ubiBefore.Copies.FirstOrDefault());
             Check(resolvedUbi == "33230", "ResolveSteamArtworkAsync resolves and persists Steam AppID for non-Steam Ubisoft games.");
+
+            var resolvedEpic = await gallery.ResolveSteamArtworkAsync(epicBefore, epicBefore.Copies.FirstOrDefault());
+            var resolvedAmz = await gallery.ResolveSteamArtworkAsync(amzBefore, amzBefore.Copies.FirstOrDefault());
+            Check(resolvedEpic == "793460" && resolvedAmz == "322110",
+                "ResolveSteamArtworkAsync resolves and persists Steam AppID for Epic and banner-missing non-Steam games.");
 
             var resolvedGogSteam = await gallery.ResolveSteamArtworkAsync(gogBefore, gogBefore.Copies.FirstOrDefault());
             var resolvedGogCatalog = await gallery.ResolveGogArtworkAsync(gogBefore.Copies.Single());
@@ -67,16 +93,51 @@ internal static partial class Program
             var after = await artworkStore.GetGamesAsync("", "all", LibraryStore.AllCollectionsId);
             var ubiAfter = after.Single(g => g.Title == "Assassin's Creed II");
             var gogAfter = after.Single(g => g.Title == "Unlisted GOG Exclusive");
+            var epicAfter = after.Single(g => g.Title == "112 Operator");
+            var amzAfter = after.Single(g => g.Title == "20XX");
             Check(ubiAfter.MediaSteamAppId == "33230"
                 && ubiAfter.ArtworkSource is not null
                 && ubiAfter.HeroArtworkSource is not null
                 && ubiAfter.LogoSource is not null
                 && !CoreMediaGalleryService.NeedsBackgroundArtworkLookup(ubiAfter),
                 "Persisted Steam AppID populates cover, hero, and logo artwork for non-Steam games.");
+            Check(epicAfter.MediaSteamAppId == "793460"
+                && epicAfter.ArtworkSource?.Contains("/793460/", StringComparison.Ordinal) == true
+                && epicAfter.HeroArtworkSource?.Contains("/793460/", StringComparison.Ordinal) == true
+                && !CoreMediaGalleryService.NeedsBackgroundArtworkLookup(epicAfter),
+                "Persisted Steam AppID populates Steam cover and hero banner for Epic games.");
+            Check(amzAfter.MediaSteamAppId == "322110"
+                && amzAfter.HeroArtworkSource?.Contains("/322110/", StringComparison.Ordinal) == true
+                && !CoreMediaGalleryService.NeedsBackgroundArtworkLookup(amzAfter),
+                "Persisted Steam AppID populates missing Steam hero banner for non-Steam games that already have a store cover.");
             Check(gogAfter.ArtworkSource == "https://images.gog-statics.com/cover.jpg"
                 && gogAfter.HeroArtworkSource == "https://images.gog-statics.com/bg.jpg"
                 && !CoreMediaGalleryService.NeedsBackgroundArtworkLookup(gogAfter),
                 "Persisted GOG catalog artwork populates cover and background for GOG games.");
+
+            // Epic achievements resilience: null playerAchievements + case-insensitive IDs + empty displayName fallback
+            var epicCalls = 0;
+            using var epicAchHttp = new System.Net.Http.HttpClient(new EpicAchStubHandler(_ =>
+            {
+                epicCalls++;
+                var json = epicCalls == 1
+                    ? """{"data":{"Achievement":{"productAchievementsRecordBySandbox":{"sandboxId":"NS-112","totalAchievements":1,"achievements":[{"achievement":{"name":"ach_1","lockedDisplayName":"First","unlockedDisplayName":"First","lockedDescription":"Desc","unlockedDescription":"Desc","XP":100}}]}}}}"""
+                    : """{"data":{"PlayerAchievement":{"playerAchievementGameRecordsBySandbox":{"records":[{"totalUnlocked":0,"playerAwards":[],"playerAchievements":null}]}}}}""";
+                return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new System.Net.Http.StringContent(json, System.Text.Encoding.UTF8, "application/json")
+                };
+            }));
+            using var epicAchApi = new EpicApiClient(epicAchHttp);
+            var epicAchSnap = await epicAchApi.GetAchievementSnapshotAsync(
+                new EpicSession { AccountId = "epic-acct-1", DisplayName = "", AccessToken = "tok", RefreshToken = "ref", ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1) },
+                "ns-112");
+            Check(epicAchSnap.Catalog.IsComplete
+                && epicAchSnap.Catalog.Definitions.Count == 1
+                && epicAchSnap.Progress.IsComplete
+                && epicAchSnap.Progress.Account.DisplayName == "epic-acct-1"
+                && epicAchSnap.Progress.States.Count == 1,
+                "Epic achievement snapshot handles null playerAchievements, case-insensitive sandboxId, and empty displayName fallback.");
         }
         finally
         {
@@ -190,5 +251,13 @@ internal static partial class Program
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         using var fs = File.Create(path);
         data.SaveTo(fs);
+    }
+
+    private sealed class EpicAchStubHandler(Func<System.Net.Http.HttpRequestMessage, System.Net.Http.HttpResponseMessage> responder)
+        : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(
+            System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
     }
 }

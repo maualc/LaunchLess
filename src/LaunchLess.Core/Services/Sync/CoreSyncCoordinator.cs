@@ -1458,14 +1458,23 @@ public sealed class CoreSyncCoordinator : IAsyncDisposable
             return raBatch.Updated;
         }
 
-        var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, ct).ConfigureAwait(false);
-        var copies = games
-            .SelectMany(g => g.SourceCopies)
-            .Where(c => !c.IsRetired && string.Equals(c.Store, provider, StringComparison.OrdinalIgnoreCase))
+        var candidates = await _store.GetAchievementSyncCandidatesAsync(ct).ConfigureAwait(false);
+        var copies = candidates
+            .Where(c => string.Equals(c.Store, provider, StringComparison.OrdinalIgnoreCase))
             .ToArray();
+        if (copies.Length == 0)
+        {
+            var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, ct).ConfigureAwait(false);
+            copies = games
+                .SelectMany(g => g.SourceCopies)
+                .Where(c => !c.IsRetired && string.Equals(c.Store, provider, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+        }
         if (copies.Length == 0) return 0;
 
         var batch = await _achievementSync.SyncAllAsync(copies, ct: ct, forceRefresh: full).ConfigureAwait(false);
+        if (batch.Failed > 0)
+            AppDiagnosticsLog.Warning("CoreSyncCoordinator", $"{provider} achievement sync finished with {batch.Failed} failure(s) out of {batch.Total} (updated={batch.Updated}, cached={batch.Cached}, failure={batch.FailureKind}).");
         return batch.Updated;
     }
 

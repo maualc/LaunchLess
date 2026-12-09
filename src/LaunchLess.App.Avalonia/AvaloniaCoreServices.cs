@@ -214,6 +214,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             ConnectivityMonitor = platform.DeviceControls,
             StartupDelay = TimeSpan.FromSeconds(5),
             StoreHooks = BuildBuiltInStoreHooks(),
+            CanSyncAchievements = CanSyncProviderAchievementsOnLinux,
             SyncOffersAsync = SyncOffersCatalogAsync,
             OffersNeedContinuationAsync = OffersNeedContinuationAsync
         });
@@ -295,6 +296,22 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         catch (Exception ex)
         {
             AppDiagnosticsLog.Warning("AvaloniaCoreServices", $"Friends refresh after {provider} connect failed.", ex);
+        }
+
+        if (!_disposed && AchievementSync.IsProviderAvailable(provider))
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await SyncCoordinator.SyncDomainAsync(CoreSyncDomain.Achievements, force: true, providerFilter: provider).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex)
+                {
+                    AppDiagnosticsLog.Warning("AvaloniaCoreServices", $"Achievement sync after {provider} connect failed.", ex);
+                }
+            });
         }
     }
 
@@ -702,7 +719,8 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
                     var connection = new EpicLibraryConnection(_epicApi, _epicSessions, store);
                     var report = await connection.SyncAsync(progress: null, ct).ConfigureAwait(false);
                     return report.TotalItems;
-                }),
+                },
+                CanSyncAchievements: () => SafeSyncCheck(() => store.GetEpicSessionAsync().GetAwaiter().GetResult() is not null)),
             new(
                 Provider: "Xbox",
                 CanSync: () => SafeSyncCheck(() => Xbox.HasSavedSessionAsync().GetAwaiter().GetResult()),
@@ -710,7 +728,8 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
                 {
                     var report = await Xbox.SyncSavedAsync(ct: ct).ConfigureAwait(false);
                     return report.Total;
-                }),
+                },
+                CanSyncAchievements: () => SafeSyncCheck(() => Xbox.HasSavedSessionAsync().GetAwaiter().GetResult())),
             new(
                 Provider: "Itch",
                 CanSync: () => SafeSyncCheck(() => new CrossPlatformItchClient(_sharedHttp, store, Secrets).HasSavedKeyAsync().GetAwaiter().GetResult()),
@@ -751,10 +770,31 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
                     await using var webSession = await StorefrontWebCapture.OpenStorefrontSessionAsync(CefRuntime, p, ct: ct).ConfigureAwait(false);
                     var report = await StorefrontWebCapture.CaptureAndImportStorefrontAsync(p, webSession, interactive: false, ct: ct).ConfigureAwait(false);
                     return report.Total;
-                }));
+                },
+                CanSyncAchievements: () => AchievementSync.IsProviderAvailable(p) && SafeSyncCheck(() =>
+                    StorefrontWebCapture.GetStorefrontSessionMetadataAsync(p).GetAwaiter().GetResult() is not null)));
         }
 
         return hooks;
+    }
+
+    private bool CanSyncProviderAchievementsOnLinux(string provider)
+    {
+        if (!AchievementSync.IsProviderAvailable(provider))
+            return false;
+        var store = Session.Store;
+        return provider switch
+        {
+            "Steam" => SafeSyncCheck(() =>
+                CoreSteamCredentialStore.IsValidSteamId64(store.GetPreferenceAsync(CoreSteamCredentialStore.SteamIdPreferenceKey).GetAwaiter().GetResult())
+                || !string.IsNullOrWhiteSpace(store.GetPreferenceAsync(CoreSteamCredentialStore.WebSessionPreferenceKey).GetAwaiter().GetResult())),
+            "Epic" => SafeSyncCheck(() => store.GetEpicSessionAsync().GetAwaiter().GetResult() is not null),
+            "GOG" => SafeSyncCheck(() => store.GetStorefrontAccountAsync("GOG").GetAwaiter().GetResult() is not null),
+            "Xbox" => SafeSyncCheck(() => Xbox.HasSavedSessionAsync().GetAwaiter().GetResult()),
+            "EA" or "Ubisoft" => SafeSyncCheck(() => StorefrontWebCapture.GetStorefrontSessionMetadataAsync(provider).GetAwaiter().GetResult() is not null),
+            "RetroAchievements" => SafeSyncCheck(() => RetroAchievements.GetSavedAccountAsync().GetAwaiter().GetResult() is not null),
+            _ => true
+        };
     }
 
     private void OnPluginCoordinatorProvidersChanged()

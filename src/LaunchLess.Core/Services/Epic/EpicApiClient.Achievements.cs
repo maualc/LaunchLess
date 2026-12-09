@@ -38,14 +38,15 @@ public sealed partial class EpicApiClient
     {
         if (string.IsNullOrWhiteSpace(sandboxId)) throw new EpicApiException(EpicFailure.Protocol, "No se pudo identificar el ámbito de logros de Epic.");
         var locale = LocalizationService.CurrentCode;
+        var accountDisplayName = string.IsNullOrWhiteSpace(session.DisplayName) ? session.AccountId : session.DisplayName;
         var catalogRoot = await SendGraphQlAsync(session, CatalogQuery, new { sandboxId, locale }, ct);
         using (catalogRoot)
         {
             var product = Required(catalogRoot.RootElement, "data", "Achievement", "productAchievementsRecordBySandbox");
             if (product.ValueKind == JsonValueKind.Null || Text(product, "sandboxId").Length == 0)
                 return new(new AchievementCatalogSnapshot("Epic", sandboxId, locale, [], false, DateTimeOffset.UtcNow, "NotExposed"),
-                    new AchievementProgressSnapshot("Epic", sandboxId, new("Epic", session.AccountId, session.DisplayName), [], [], false, "NotExposed", DateTimeOffset.UtcNow));
-            if (!string.Equals(Text(product, "sandboxId"), sandboxId, StringComparison.Ordinal))
+                    new AchievementProgressSnapshot("Epic", sandboxId, new("Epic", session.AccountId, accountDisplayName), [], [], false, "NotExposed", DateTimeOffset.UtcNow));
+            if (!string.Equals(Text(product, "sandboxId"), sandboxId, StringComparison.OrdinalIgnoreCase))
                 throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió logros de otro producto.");
             if (!product.TryGetProperty("achievements", out var definitionsJson) || definitionsJson.ValueKind != JsonValueKind.Array)
                 throw new EpicApiException(EpicFailure.Protocol, "Epic no devolvió el catálogo de logros completo.");
@@ -80,7 +81,7 @@ public sealed partial class EpicApiClient
                     throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió el progreso de logros en un formato incompatible.");
                 if (records.ValueKind == JsonValueKind.Null || records.GetArrayLength() == 0)
                     return new AchievementSyncSnapshot(catalog,
-                        new AchievementProgressSnapshot("Epic", sandboxId, new("Epic", session.AccountId, session.DisplayName), [], [], false,
+                        new AchievementProgressSnapshot("Epic", sandboxId, new("Epic", session.AccountId, accountDisplayName), [], [], false,
                             catalog.Status == "Unsupported" ? "Unsupported" : "NotExposed", DateTimeOffset.UtcNow));
 
                 var states = new Dictionary<(string Set, string Id), AchievementPlayerState>();
@@ -96,14 +97,17 @@ public sealed partial class EpicApiClient
                         awards[(setId, awardType)] = new(setId, awardType, ReadProviderDate(awardJson, "unlockedDateTime"));
                     }
 
-                    if (!record.TryGetProperty("playerAchievements", out var playerList) || playerList.ValueKind != JsonValueKind.Array)
+                    if (!record.TryGetProperty("playerAchievements", out var playerList) || playerList.ValueKind == JsonValueKind.Null)
+                        continue;
+                    if (playerList.ValueKind != JsonValueKind.Array)
                         throw new EpicApiException(EpicFailure.Protocol, "Epic omitió el progreso del jugador para un conjunto de logros.");
                     foreach (var edge in playerList.EnumerateArray())
                     {
                         var player = Required(edge, "playerAchievement");
                         var returnedAccount = Text(player, "epicAccountId");
                         var returnedSandbox = Text(player, "sandboxId");
-                        if (returnedAccount.Length > 0 && returnedAccount != session.AccountId || returnedSandbox.Length > 0 && returnedSandbox != sandboxId)
+                        if (returnedAccount.Length > 0 && !string.Equals(returnedAccount, session.AccountId, StringComparison.OrdinalIgnoreCase)
+                            || returnedSandbox.Length > 0 && !string.Equals(returnedSandbox, sandboxId, StringComparison.OrdinalIgnoreCase))
                             throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió progreso de otra cuenta o producto.");
                         var id = Text(player, "achievementName");
                         if (id.Length == 0) throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió un logro de jugador sin identidad.");
@@ -132,7 +136,7 @@ public sealed partial class EpicApiClient
                 var progressComplete = !unsupported && catalogComplete && definitions.All(definition => normalizedStates.ContainsKey(definition.ExternalId));
                 var status = unsupported ? "Unsupported" : progressComplete ? "Current" : "Partial";
                 return new AchievementSyncSnapshot(catalog,
-                    new AchievementProgressSnapshot("Epic", sandboxId, new("Epic", session.AccountId, session.DisplayName),
+                    new AchievementProgressSnapshot("Epic", sandboxId, new("Epic", session.AccountId, accountDisplayName),
                         normalizedStates.Values.ToArray(), awards.Values.ToArray(), progressComplete, status, DateTimeOffset.UtcNow,
                         records.EnumerateArray().All(record => record.TryGetProperty("playerAwards", out var playerAwards) && playerAwards.ValueKind == JsonValueKind.Array)));
             }
@@ -160,6 +164,7 @@ public sealed partial class EpicApiClient
                         || errorText.Contains("token", StringComparison.OrdinalIgnoreCase)
                         || errorText.Contains("unauthorized", StringComparison.OrdinalIgnoreCase))
                         throw new EpicApiException(EpicFailure.Authentication, "La sesión de Epic caducó. Se intentará renovarla antes de sincronizar de nuevo.");
+                    AppDiagnosticsLog.Warning("EpicApiClient", $"Epic GraphQL returned error: {errorText}");
                     throw new EpicApiException(EpicFailure.Protocol, protocolErrorMessage ?? "Epic no permitió leer los logros de este producto. Se conservan los datos guardados.");
                 }
                 return json;
