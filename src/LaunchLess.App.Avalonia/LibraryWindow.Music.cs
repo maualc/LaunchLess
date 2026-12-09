@@ -31,6 +31,7 @@ public sealed partial class LibraryWindow
     private Ellipse? _vinylArtCircle;
     private TextBlock? _vinylFallbackGlyph;
     private TextBlock? _popoverTrackTitle;
+    private TextBlock? _popoverErrorText;
     private Button? _popoverPlayPauseBtn;
     private Button? _popoverShuffleBtn;
     private Button? _popoverVolumeBtn;
@@ -246,11 +247,11 @@ public sealed partial class LibraryWindow
                 _desktopLocalMusicPlayer?.Seek(TimeSpan.FromSeconds(_popoverSeekSlider.Value));
         };
 
-        _popoverVolumeSlider = new Slider { Minimum = 0, Maximum = 100, Value = 75, VerticalAlignment = VerticalAlignment.Center };
+        _popoverVolumeSlider = new Slider { Minimum = 0, Maximum = 100, Value = 60, VerticalAlignment = VerticalAlignment.Center };
         _popoverVolumeSlider.PropertyChanged += (_, e) =>
         {
             if (e.Property == RangeBase.ValueProperty && !_musicPopoverUpdatingUi && _desktopLocalMusicPlayer is { } p)
-                p.Volume = _popoverVolumeSlider.Value / 100.0;
+                p.Volume = _popoverVolumeSlider.Value;
         };
         _popoverVolumePanel = new Border
         {
@@ -392,10 +393,19 @@ public sealed partial class LibraryWindow
         footerBar.Children.Add(editCurrentTitleBtn);
         footerBar.Children.Add(manageFoldersBtn);
 
+        _popoverErrorText = new TextBlock
+        {
+            Text = "",
+            FontSize = 11.5,
+            Foreground = new SolidColorBrush(Color.Parse("#F59E0B")),
+            TextWrapping = TextWrapping.Wrap,
+            IsVisible = false
+        };
+
         host.Content = new StackPanel
         {
             Spacing = 12,
-            Children = { topRow, _popoverVolumePanel, _popoverRenamePanel, trackListBox, footerBar }
+            Children = { topRow, _popoverErrorText, _popoverVolumePanel, _popoverRenamePanel, trackListBox, footerBar }
         };
 
         var vinylSpeed = 0.0;
@@ -520,7 +530,13 @@ public sealed partial class LibraryWindow
             }
 
             if (_popoverVolumeSlider is not null)
-                _popoverVolumeSlider.Value = Math.Clamp(player.Volume * 100.0, 0, 100);
+                _popoverVolumeSlider.Value = Math.Clamp(player.Volume, 0, 100);
+
+            if (_popoverErrorText is not null)
+            {
+                _popoverErrorText.Text = player.LastError ?? "";
+                _popoverErrorText.IsVisible = !string.IsNullOrWhiteSpace(player.LastError);
+            }
 
             if (this.FindControl<Button>("MusicToggleButton") is { } topMusicBtn)
             {

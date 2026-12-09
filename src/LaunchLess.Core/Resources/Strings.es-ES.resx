@@ -6583,4 +6583,41 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ConsoleSteamAvatarFrameTitle" xml:space="preserve"><value>Marco de avatar de Steam</value></data>
   <data name="ConsoleSteamAvatarFrameClear" xml:space="preserve"><value>Sin marco</value></data>
   <data name="ConsoleSteamAvatarFrameEmpty" xml:space="preserve"><value>No hay marcos de avatar disponibles para tu cuenta o tus juegos de Steam.</value></data>
+  <data name="ProfileEditorTitle" xml:space="preserve"><value>Editar perfil</value></data>
+  <data name="LocalProfilesEditButton" xml:space="preserve"><value>Editar perfil</value></data>
+  <data name="ConsoleWizardLookStep" xml:space="preserve"><value>Aspecto y tema</value></data>
+  <data name="ConsoleWizardNext" xml:space="preserve"><value>Siguiente</value></data>
+  <data name="ConsoleWizardBack" xml:space="preserve"><value>Atrás</value></data>
+  <data name="ConsoleQuickChangeTheme" xml:space="preserve"><value>Cambiar tema</value></data>
+  <data name="ConsoleUserAvatarLibraryTitle" xml:space="preserve"><value>Tus imágenes</value></data>
+  <data name="ConsoleUserAvatarLibraryEmpty" xml:space="preserve"><value>Aún no hay imágenes guardadas. Elige una imagen para añadirla.</value></data>
+  <data name="ConsoleUserAvatarDelete" xml:space="preserve"><value>Borrar imagen</value></data>
+  <data name="ConsoleUserAvatarDeleteConfirmTitle" xml:space="preserve"><value>Borrar imagen guardada</value></data>
+  <data name="ConsoleBuiltInAvatarsTitle" xml:space="preserve"><value>Avatares incluidos</value></data>
+  <data name="ConsoleSteamAvatarsTitle" xml:space="preserve"><value>Avatares de Steam</value></data>
+  <data name="ConsoleSteamAvatarFramesTitle" xml:space="preserve"><value>Marcos de avatar de Steam</value></data>
+  <data name="ConsoleAvatarCropReset" xml:space="preserve"><value>Restablecer</value></data>
+  <data name="ConsoleThemesDarkSection" xml:space="preserve"><value>Temas oscuros</value></data>
+  <data name="ConsoleThemesLightSection" xml:space="preserve"><value>Temas claros</value></data>
+  <data name="ConsoleThemeCustomTile" xml:space="preserve"><value>Personalizado</value></data>
+  <data name="ConsoleSettingsBackground" xml:space="preserve"><value>Fondo</value></data>
+  <data name="ConsoleBackgroundCategoryIncluded" xml:space="preserve"><value>Incluidos</value></data>
+  <data name="ConsoleBackgroundCategoryGenerated" xml:space="preserve"><value>Generados</value></data>
+  <data name="ConsoleBackgroundCategoryPersonal" xml:space="preserve"><value>Tus fondos</value></data>
+  <data name="ConsoleBackgroundCategorySteam" xml:space="preserve"><value>De tus juegos de Steam</value></data>
+  <data name="ConsoleBackgroundFollowTheme" xml:space="preserve"><value>Seguir al tema</value></data>
+  <data name="ConsoleBackgroundShadingTitle" xml:space="preserve"><value>Sombreado del fondo</value></data>
+  <data name="ConsolePersonalBackgroundsChangeFolder" xml:space="preserve"><value>Cambiar carpeta</value></data>
+  <data name="ConsolePreviewGameArtOn" xml:space="preserve"><value>Vista previa de portada: Sí</value></data>
+  <data name="ConsolePreviewGameArtOff" xml:space="preserve"><value>Vista previa de portada: No</value></data>
+  <data name="ConsolePreviewSampleGameTitle" xml:space="preserve"><value>Juego de ejemplo</value></data>
+  <data name="ConsoleImageBrowserTitle" xml:space="preserve"><value>Elegir una imagen</value></data>
+  <data name="ConsoleImageBrowserEmpty" xml:space="preserve"><value>No hay imágenes compatibles en esta carpeta.</value></data>
+  <data name="ConsoleImageBrowserHome" xml:space="preserve"><value>Inicio</value></data>
+  <data name="ConsoleImageBrowserPictures" xml:space="preserve"><value>Imágenes</value></data>
+  <data name="ConsoleImageBrowserUp" xml:space="preserve"><value>Subir</value></data>
+  <data name="ConsoleImageBrowserSelectFolder" xml:space="preserve"><value>Usar esta carpeta</value></data>
+  <data name="ConsoleImageBrowserSelectImage" xml:space="preserve"><value>Seleccionar imagen</value></data>
+  <data name="SurpriseOpenDetails" xml:space="preserve"><value>Ver detalles</value></data>
+  <data name="UiPlay" xml:space="preserve"><value>Jugar</value></data>
 </root>

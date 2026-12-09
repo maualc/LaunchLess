@@ -134,7 +134,7 @@ internal sealed class LibMpvPlayer : IDisposable
             // Quote the list for mpv so FFmpeg receives it as a single comma-separated value.
             SetOption("demuxer-lavf-o", isRemote
                 ? "protocol_whitelist=[https,http,tls,tcp,crypto,data]"
-                : "protocol_whitelist=[file,crypto]");
+                : "protocol_whitelist=[file,crypto,data,pipe,fd]", optional: true);
             if (isRemote)
             {
                 SetOption("user-agent", "LaunchLess/1.0 (+https://github.com/maualc/LaunchLess)", optional: true);

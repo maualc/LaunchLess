@@ -6583,4 +6583,41 @@ Do you want to open the official {1} download page?</value></data>
   <data name="ConsoleSteamAvatarFrameTitle" xml:space="preserve"><value>Steam avatar frame</value></data>
   <data name="ConsoleSteamAvatarFrameClear" xml:space="preserve"><value>No frame</value></data>
   <data name="ConsoleSteamAvatarFrameEmpty" xml:space="preserve"><value>No avatar frames are available for your account or Steam games.</value></data>
+  <data name="ProfileEditorTitle" xml:space="preserve"><value>Edit profile</value></data>
+  <data name="LocalProfilesEditButton" xml:space="preserve"><value>Edit profile</value></data>
+  <data name="ConsoleWizardLookStep" xml:space="preserve"><value>Look &amp; theme</value></data>
+  <data name="ConsoleWizardNext" xml:space="preserve"><value>Next</value></data>
+  <data name="ConsoleWizardBack" xml:space="preserve"><value>Back</value></data>
+  <data name="ConsoleQuickChangeTheme" xml:space="preserve"><value>Change theme</value></data>
+  <data name="ConsoleUserAvatarLibraryTitle" xml:space="preserve"><value>Your images</value></data>
+  <data name="ConsoleUserAvatarLibraryEmpty" xml:space="preserve"><value>No saved images yet. Choose an image to add one.</value></data>
+  <data name="ConsoleUserAvatarDelete" xml:space="preserve"><value>Delete image</value></data>
+  <data name="ConsoleUserAvatarDeleteConfirmTitle" xml:space="preserve"><value>Delete saved image</value></data>
+  <data name="ConsoleBuiltInAvatarsTitle" xml:space="preserve"><value>Included avatars</value></data>
+  <data name="ConsoleSteamAvatarsTitle" xml:space="preserve"><value>Steam avatars</value></data>
+  <data name="ConsoleSteamAvatarFramesTitle" xml:space="preserve"><value>Steam avatar frames</value></data>
+  <data name="ConsoleAvatarCropReset" xml:space="preserve"><value>Reset</value></data>
+  <data name="ConsoleThemesDarkSection" xml:space="preserve"><value>Dark themes</value></data>
+  <data name="ConsoleThemesLightSection" xml:space="preserve"><value>Light themes</value></data>
+  <data name="ConsoleThemeCustomTile" xml:space="preserve"><value>Custom</value></data>
+  <data name="ConsoleSettingsBackground" xml:space="preserve"><value>Background</value></data>
+  <data name="ConsoleBackgroundCategoryIncluded" xml:space="preserve"><value>Included</value></data>
+  <data name="ConsoleBackgroundCategoryGenerated" xml:space="preserve"><value>Generated</value></data>
+  <data name="ConsoleBackgroundCategoryPersonal" xml:space="preserve"><value>Your backgrounds</value></data>
+  <data name="ConsoleBackgroundCategorySteam" xml:space="preserve"><value>From your Steam games</value></data>
+  <data name="ConsoleBackgroundFollowTheme" xml:space="preserve"><value>Follow theme</value></data>
+  <data name="ConsoleBackgroundShadingTitle" xml:space="preserve"><value>Background shading</value></data>
+  <data name="ConsolePersonalBackgroundsChangeFolder" xml:space="preserve"><value>Change folder</value></data>
+  <data name="ConsolePreviewGameArtOn" xml:space="preserve"><value>Game art preview: On</value></data>
+  <data name="ConsolePreviewGameArtOff" xml:space="preserve"><value>Game art preview: Off</value></data>
+  <data name="ConsolePreviewSampleGameTitle" xml:space="preserve"><value>Sample game</value></data>
+  <data name="ConsoleImageBrowserTitle" xml:space="preserve"><value>Choose an image</value></data>
+  <data name="ConsoleImageBrowserEmpty" xml:space="preserve"><value>No compatible images in this folder.</value></data>
+  <data name="ConsoleImageBrowserHome" xml:space="preserve"><value>Home</value></data>
+  <data name="ConsoleImageBrowserPictures" xml:space="preserve"><value>Pictures</value></data>
+  <data name="ConsoleImageBrowserUp" xml:space="preserve"><value>Up</value></data>
+  <data name="ConsoleImageBrowserSelectFolder" xml:space="preserve"><value>Use this folder</value></data>
+  <data name="ConsoleImageBrowserSelectImage" xml:space="preserve"><value>Select image</value></data>
+  <data name="SurpriseOpenDetails" xml:space="preserve"><value>Open details</value></data>
+  <data name="UiPlay" xml:space="preserve"><value>Play</value></data>
 </root>
