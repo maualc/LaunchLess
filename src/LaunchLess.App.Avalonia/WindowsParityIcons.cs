@@ -87,11 +87,15 @@ internal static class WindowsParityIcons
         double strokeThickness = 1.8,
         double opacity = 1.0)
     {
+        var pad = Math.Ceiling(strokeThickness * 0.75);
+        var inner = Math.Max(4, size - pad * 2);
         return new global::Avalonia.Controls.Shapes.Path
         {
             Data = Geometry.Parse(data),
-            Width = size,
-            Height = size,
+            Width = inner,
+            Height = inner,
+            Margin = new Thickness(pad),
+            ClipToBounds = false,
             Stretch = Stretch.Uniform,
             Stroke = stroke,
             StrokeThickness = strokeThickness,

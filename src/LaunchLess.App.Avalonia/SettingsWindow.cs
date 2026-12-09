@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using LaunchLess.Core.Platform;
+using LaunchLess.Core.Services.Media;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Import;
@@ -118,10 +119,107 @@ public sealed partial class SettingsWindow : Window
     private readonly CheckBox _uiSoundsBox;
     private readonly TextBlock _audioBackendText;
     private readonly TextBlock _portableStatusText;
+    private readonly CoreLocalMusicLibraryService _musicLibrary;
+    private readonly StackPanel _musicFoldersPanel;
+    private readonly TextBlock _musicFoldersStatusText;
+    private Action<int>? _selectCategoryAction;
+    private int _audioSectionIndex = 6;
 
     // Security & Backups
     private readonly TextBlock _secretStatusText;
     private readonly Button _migrateSecretsBtn;
+
+    public void SelectAudioSection()
+    {
+        if (_audioSectionIndex >= 0)
+            _selectCategoryAction?.Invoke(_audioSectionIndex);
+        _ = LoadMusicFoldersAsync();
+    }
+
+    private async Task LoadMusicFoldersAsync()
+    {
+        try
+        {
+            await _musicLibrary.LoadAsync(_closing.Token);
+            if (_closed) return;
+            await global::Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(RebuildMusicFoldersList);
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    private void RebuildMusicFoldersList()
+    {
+        _musicFoldersPanel.Children.Clear();
+        var folders = _musicLibrary.MusicFolders;
+        _musicFoldersStatusText.Text = folders.Count == 0
+            ? "No music folders configured yet. Add a folder containing MP3, FLAC, OGG, Opus, M4A or WAV tracks."
+            : $"{folders.Count} music folder(s) configured for desktop & console playback.";
+
+        foreach (var folder in folders)
+        {
+            var captured = folder;
+            var removeBtn = new Button
+            {
+                Content = Loc.T("UiRemove", "Remove"),
+                Padding = new Thickness(10, 4),
+                FontSize = 11.5
+            };
+            removeBtn.Click += async (_, _) =>
+            {
+                if (await _musicLibrary.RemoveMusicFolderAsync(captured, _closing.Token))
+                {
+                    RebuildMusicFoldersList();
+                    SettingsChanged?.Invoke();
+                }
+            };
+
+            var row = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                ColumnSpacing = 8
+            };
+            row.Children.Add(new TextBlock
+            {
+                Text = captured,
+                FontSize = 12.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(removeBtn, 1);
+            row.Children.Add(removeBtn);
+
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(6),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 7),
+                Child = row
+            };
+            card[!Border.BackgroundProperty] = this.GetResourceObservable("RaisedBrush").ToBinding();
+            card[!Border.BorderBrushProperty] = this.GetResourceObservable("LineBrush").ToBinding();
+            _musicFoldersPanel.Children.Add(card);
+        }
+    }
+
+    private async Task AddMusicFolderFromSettingsAsync()
+    {
+        var provider = TopLevel.GetTopLevel(_musicFoldersPanel)?.StorageProvider ?? StorageProvider;
+        if (provider is null) return;
+        var picked = await provider.OpenFolderPickerAsync(new global::Avalonia.Platform.Storage.FolderPickerOpenOptions
+        {
+            Title = "Select music folder",
+            AllowMultiple = false
+        });
+        var path = picked.FirstOrDefault()?.Path.LocalPath;
+        if (string.IsNullOrWhiteSpace(path)) return;
+
+        if (await _musicLibrary.AddMusicFolderAsync(path, _closing.Token))
+        {
+            RebuildMusicFoldersList();
+            SettingsChanged?.Invoke();
+        }
+    }
 
     public event Action? SettingsChanged;
 
@@ -432,6 +530,12 @@ public sealed partial class SettingsWindow : Window
         });
 
         // ==================== 5. Audio & Portable Mode ====================
+        _musicLibrary = new CoreLocalMusicLibraryService(store);
+        _musicFoldersPanel = new StackPanel { Spacing = 6 };
+        _musicFoldersStatusText = new TextBlock { FontSize = 12, Opacity = 0.78, TextWrapping = TextWrapping.Wrap };
+        var addMusicFolderBtn = LocButton("UiSettingsAddMusicFolder", "Add music folder…");
+        addMusicFolderBtn.Click += async (_, _) => await AddMusicFolderFromSettingsAsync();
+
         _desktopMusicBox = LocCheck("UiSettingsDesktopMusic", "Allow ambient music playback in Desktop mode");
         _uiSoundsBox = LocCheck("UiSettingsUiSounds", "Enable low-latency UI sounds (SDL3 Audio / libmpv)");
         _audioBackendText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
@@ -452,6 +556,10 @@ public sealed partial class SettingsWindow : Window
                     _uiSoundsBox,
                     _audioBackendText,
                     saveAudioBtn,
+                    LocHeading("UiSettingsMusicFoldersHeading", "Music folders", new Thickness(0, 10, 0, 0)),
+                    _musicFoldersStatusText,
+                    _musicFoldersPanel,
+                    new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { addMusicFolderBtn } },
                     LocHeading("UiSettingsPortableHeading", "Portable mode & paths", new Thickness(0, 10, 0, 0)),
                     _portableStatusText,
                     BuildPortableExportSection()
@@ -632,7 +740,10 @@ public sealed partial class SettingsWindow : Window
                 heading.Text = label;
             }
         });
+        _selectCategoryAction = SelectCategory;
+        _audioSectionIndex = Array.FindIndex(orderedSections, s => ReferenceEquals(s.Tab, _audioPortableTab));
         SelectCategory(0);
+        _ = LoadMusicFoldersAsync();
 
         var sidebarTitle = new TextBlock
         {

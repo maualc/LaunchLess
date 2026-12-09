@@ -229,7 +229,8 @@
               </Grid>
             </Button>
 
-            <Button x:Name="DownloadsButton" Grid.Row="2" Grid.Column="0" Width="48" Classes="sidebar-section"
+            <Button x:Name="DownloadsButton" Grid.Row="2" Grid.Column="0" Width="48" Padding="0"
+                    HorizontalContentAlignment="Center" Classes="sidebar-section"
                     Click="DownloadsClicked" ToolTip.Tip="{app:Loc UiDownloads, Fallback='Downloads'}"
                     AutomationProperties.Name="{app:Loc UiDownloads, Fallback='Downloads'}">
               <Path Data="M12,3 V15 M7,10 L12,15 L17,10 M4,19 H20"
@@ -565,12 +566,23 @@
                   </Border>
 
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" VerticalAlignment="Center">
-                    <Button x:Name="FavoriteButton" Content="♡" Width="38" Height="38" FontSize="17"
+                    <Button x:Name="FavoriteButton" Width="38" Height="38" Padding="0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                            ToolTip.Tip="Toggle favorite" Click="FavoriteClicked" />
-                    <Button x:Name="UninstallButton" Content="🗑" Width="38" Height="38" FontSize="15"
+                            ToolTip.Tip="Toggle favorite" Click="FavoriteClicked">
+                      <Path x:Name="FavoriteButtonIcon"
+                            Data="M12,20 C12,20 4,14.5 4,9 A4.5,4.5 0 0 1 12,6.2 A4.5,4.5 0 0 1 20,9 C20,14.5 12,20 12,20 Z"
+                            Width="16" Height="16" Stretch="Uniform"
+                            Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7"
+                            StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                    </Button>
+                    <Button x:Name="UninstallButton" Width="38" Height="38" Padding="0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                            ToolTip.Tip="Uninstall" Click="UninstallClicked" />
+                            ToolTip.Tip="Uninstall" Click="UninstallClicked">
+                      <Path Data="M4,6 H20 M9,6 V4 H15 V6 M6,6 L7,20 H17 L18,6 M10,10 V16 M14,10 V16"
+                            Width="16" Height="16" Stretch="Uniform"
+                            Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6"
+                            StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Button>
                     <Button x:Name="EditGameButton" Content="{app:Loc UiEditShort, Fallback='Edit'}"
                             Height="38" Padding="14,0" Click="EditGameClicked" />
                     <Button x:Name="SaveBackupButton" Content="{app:Loc UiSaveData, Fallback='Save data'}"
@@ -579,9 +591,14 @@
                             Height="38" Padding="12,0" IsVisible="False" Click="CloudSavesClicked" />
                     <Button x:Name="CompatibilityButton" Content="{app:Loc UiCompatibility, Fallback='Compatibility'}"
                             Height="38" Padding="12,0" IsVisible="False" Click="CompatibilityClicked" />
-                    <Button x:Name="MoreGameActionsButton" Content="•••" Width="38" Height="38"
+                    <Button x:Name="MoreGameActionsButton" Width="38" Height="38" Padding="0"
                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             ToolTip.Tip="More game actions">
+                      <StackPanel Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Ellipse Width="3.5" Height="3.5" Fill="{Binding $parent[Button].Foreground}" />
+                        <Ellipse Width="3.5" Height="3.5" Fill="{Binding $parent[Button].Foreground}" />
+                        <Ellipse Width="3.5" Height="3.5" Fill="{Binding $parent[Button].Foreground}" />
+                      </StackPanel>
                       <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                           <MenuItem Header="Watch trailer / Video" Click="VideoClicked" />
@@ -813,12 +830,28 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <Button Content="⚙" Width="36" Height="36" FontSize="15" ToolTip.Tip="Edit game"
-                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="EditGameClicked" />
-                  <Button Content="↑" Width="36" Height="36" FontSize="15" ToolTip.Tip="Scroll to top"
-                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="DesktopScrollToTopClicked" />
-                  <Button x:Name="StickyFavoriteButton" Content="♡" Width="36" Height="36" FontSize="16" ToolTip.Tip="Toggle favorite"
-                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="FavoriteClicked" />
+                  <Button Width="36" Height="36" Padding="0" ToolTip.Tip="Edit game"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="EditGameClicked">
+                    <Path Data="M4,20 H8 L19,9 L15,5 L4,16 Z M13,7 L17,11"
+                          Width="15" Height="15" Stretch="Uniform"
+                          Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6"
+                          StrokeLineCap="Round" StrokeJoin="Round" />
+                  </Button>
+                  <Button Width="36" Height="36" Padding="0" ToolTip.Tip="Scroll to top"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="DesktopScrollToTopClicked">
+                    <Path Data="M12,19 V5 M6,11 L12,5 L18,11"
+                          Width="15" Height="15" Stretch="Uniform"
+                          Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7"
+                          StrokeLineCap="Round" StrokeJoin="Round" />
+                  </Button>
+                  <Button x:Name="StickyFavoriteButton" Width="36" Height="36" Padding="0" ToolTip.Tip="Toggle favorite"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="FavoriteClicked">
+                    <Path x:Name="StickyFavoriteButtonIcon"
+                          Data="M12,20 C12,20 4,14.5 4,9 A4.5,4.5 0 0 1 12,6.2 A4.5,4.5 0 0 1 20,9 C20,14.5 12,20 12,20 Z"
+                          Width="15" Height="15" Stretch="Uniform"
+                          Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7"
+                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                  </Button>
                 </StackPanel>
               </Grid>
             </Border>
@@ -863,7 +896,8 @@
           <!-- Expanded Friends Panel (1:1 WPF: single Refresh icon top-right, single Collapse button bottom) -->
           <Grid x:Name="DesktopFriendsExpanded" RowDefinitions="Auto,Auto,*,Auto" IsVisible="False">
             <DockPanel Grid.Row="0" Margin="16,12,8,8" LastChildFill="True">
-              <Button DockPanel.Dock="Right" Classes="nav" Width="30" Height="30" Padding="7"
+              <Button DockPanel.Dock="Right" Classes="nav" Width="32" Height="32" Padding="0"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       VerticalAlignment="Center" Click="DesktopFriendsRefreshClicked" ToolTip.Tip="Refresh friends">
                 <Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="14" Height="14" Stretch="Uniform"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />

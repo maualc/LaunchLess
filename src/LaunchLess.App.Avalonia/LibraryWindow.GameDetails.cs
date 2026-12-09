@@ -351,17 +351,17 @@ public sealed partial class LibraryWindow
 
     private void UpdateDetailFavoriteButtons(bool isFavorite)
     {
-        var heart = isFavorite ? "♥" : "♡";
-        var brush = new SolidColorBrush(Color.Parse(isFavorite ? "#F43F5E" : "#9AA4B2"));
-        if (this.FindControl<Button>("FavoriteButton") is { } fav)
+        IBrush strokeBrush = new SolidColorBrush(Color.Parse(isFavorite ? "#F43F5E" : "#9AA4B2"));
+        IBrush fillBrush = isFavorite ? strokeBrush : Brushes.Transparent;
+        if (this.FindControl<global::Avalonia.Controls.Shapes.Path>("FavoriteButtonIcon") is { } favIcon)
         {
-            fav.Content = heart;
-            fav.Foreground = brush;
+            favIcon.Stroke = strokeBrush;
+            favIcon.Fill = fillBrush;
         }
-        if (this.FindControl<Button>("StickyFavoriteButton") is { } sfav)
+        if (this.FindControl<global::Avalonia.Controls.Shapes.Path>("StickyFavoriteButtonIcon") is { } sfavIcon)
         {
-            sfav.Content = heart;
-            sfav.Foreground = brush;
+            sfavIcon.Stroke = strokeBrush;
+            sfavIcon.Fill = fillBrush;
         }
     }
 

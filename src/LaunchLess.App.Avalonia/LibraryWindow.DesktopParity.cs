@@ -558,8 +558,10 @@ public sealed partial class LibraryWindow
         var path = new global::Avalonia.Controls.Shapes.Path
         {
             Data = Geometry.Parse(data),
-            Width = 15,
-            Height = 15,
+            Width = filled ? 14 : 13,
+            Height = filled ? 14 : 13,
+            Margin = new Thickness(filled ? 1 : 1.5),
+            ClipToBounds = false,
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
@@ -571,7 +573,7 @@ public sealed partial class LibraryWindow
         else
         {
             path.Stroke = fg;
-            path.StrokeThickness = 1.6;
+            path.StrokeThickness = 1.5;
             path.StrokeLineCap = PenLineCap.Round;
             path.StrokeJoin = PenLineJoin.Round;
         }
@@ -1728,21 +1730,31 @@ public sealed partial class LibraryWindow
         if (dialog.AppliedChanges && !_closed) await RefreshLibraryAsync();
     }
 
-    private async void SettingsClicked(object? sender, RoutedEventArgs e)
+    private async void SettingsClicked(object? sender, RoutedEventArgs e) =>
+        await OpenSettingsAsync(selectAudioSection: false);
+
+    private async Task OpenSettingsAsync(bool selectAudioSection = false)
     {
         if (_session is not { } session || _paths is not { } paths || _compatibility is not { } compat || _closed) return;
         var dialog = new SettingsWindow(session.Store, paths, compat, _downloads, _secrets);
+        if (selectAudioSection)
+            dialog.SelectAudioSection();
         dialog.SettingsChanged += () =>
         {
             _ = RefreshLibraryAsync();
             _ = RefreshConnectivityAndPreferencesAsync();
             _ = LoadConsoleMusicAsync();
+            _ = ReloadDesktopMusicFromSettingsAsync();
         };
         if (UseEmbeddedDesktopSections)
         {
             dialog.EmbeddedHostWindow = this;
             EmbedSectionWindow("settings", dialog,
-                onActivate: () => dialog.ActivateEmbedded(),
+                onActivate: () =>
+                {
+                    dialog.ActivateEmbedded();
+                    if (selectAudioSection) dialog.SelectAudioSection();
+                },
                 onCleanup: () => dialog.DeactivateEmbedded());
             return;
         }

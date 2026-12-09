@@ -177,8 +177,10 @@ public sealed partial class LibraryWindow
             var path = new global::Avalonia.Controls.Shapes.Path
             {
                 Data = Geometry.Parse(pathData),
-                Width = 15,
-                Height = 15,
+                Width = filled ? 14 : 13,
+                Height = filled ? 14 : 13,
+                Margin = new Thickness(filled ? 0.5 : 1.5),
+                ClipToBounds = false,
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
@@ -371,13 +373,7 @@ public sealed partial class LibraryWindow
         manageFoldersBtn.Click += async (_, _) =>
         {
             if (this.FindControl<Grid>("AudioPopupOverlay") is { } audio) audio.IsVisible = false;
-            if (_desktopLocalMusicPlayer is not null)
-            {
-                var panel = new DesktopMusicPanelWindow(_desktopLocalMusicPlayer, _session?.Store);
-                await panel.ShowDialog(this);
-                RebuildDesktopMusicTrackList();
-                SyncDesktopMusicPopover();
-            }
+            await OpenSettingsAsync(selectAudioSection: true);
         };
         var editCurrentTitleBtn = new Button
         {
@@ -428,6 +424,25 @@ public sealed partial class LibraryWindow
         EnsureDesktopMusicPopoverBuilt();
         RebuildDesktopMusicTrackList();
         SyncDesktopMusicPopover();
+    }
+
+    private async Task ReloadDesktopMusicFromSettingsAsync()
+    {
+        if (_desktopLocalMusicPlayer is not { } player || _closed) return;
+        try
+        {
+            await player.Library.LoadAsync(_closing.Token);
+            var tracks = await player.Library.ScanLibraryAsync(_closing.Token);
+            player.SetQueue(tracks, autoPlay: false);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (_closed) return;
+                RebuildDesktopMusicTrackList();
+                SyncDesktopMusicPopover();
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch { }
     }
 
     private void RebuildDesktopMusicTrackList()
