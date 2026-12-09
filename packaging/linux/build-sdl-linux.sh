@@ -23,7 +23,7 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y --no-install-recommends ca-certificates cmake curl gcc libc6-dev libudev-dev make >/dev/null
+apt-get install -y --no-install-recommends ca-certificates cmake curl gcc libc6-dev libudev-dev make pkg-config libpipewire-0.3-dev libpulse-dev libasound2-dev >/dev/null
 version=3.2.30
 archive="SDL3-$version.tar.gz"
 mkdir -p /build
@@ -34,7 +34,9 @@ printf '4c3b09330d866dc52eb65b66259a6684ad387252ca8c57901b3a2b534eb42e3d  %s\n' 
 tar -xf "$archive"
 cmake -S "SDL3-$version" -B sdl-build -DCMAKE_BUILD_TYPE=Release \
     -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_TEST_LIBRARY=OFF \
-    -DSDL_VIDEO=OFF -DSDL_RENDER=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_UNIX_CONSOLE_BUILD=ON
+    -DSDL_VIDEO=OFF -DSDL_RENDER=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_UNIX_CONSOLE_BUILD=ON \
+    -DSDL_AUDIO=ON -DSDL_PIPEWIRE=ON -DSDL_PIPEWIRE_SHARED=ON \
+    -DSDL_PULSEAUDIO=ON -DSDL_PULSEAUDIO_SHARED=ON -DSDL_ALSA=ON -DSDL_ALSA_SHARED=ON
 cmake --build sdl-build --parallel "$(nproc)"
 install -m644 "sdl-build/libSDL3.so.0" /output/libSDL3.so.0
 install -m644 "SDL3-$version/LICENSE.txt" /output/SDL3-LICENSE.txt

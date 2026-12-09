@@ -21,13 +21,13 @@ internal sealed class LibMpvPlayer : IDisposable
     private GlProcAddress? _gl;
     private UpdateCallback? _renderUpdated;
 
-    public LibMpvPlayer(string source, double volume, bool paused, double? endSeconds = null)
+    public LibMpvPlayer(string source, double volume, bool paused, double? endSeconds = null, bool keepOpen = true)
     {
         Initialize(source, () =>
         {
             SetOption("vid", "no");
             SetOption("audio-display", "no");
-            SetOption("keep-open", "yes");
+            SetOption("keep-open", keepOpen ? "yes" : "no");
             SetOption("volume", FormatVolume(volume));
             SetOption("pause", paused ? "yes" : "no");
             if (endSeconds is { } end) SetOption("end", end.ToString(CultureInfo.InvariantCulture));
@@ -44,7 +44,7 @@ internal sealed class LibMpvPlayer : IDisposable
             SetOption("vo", "libmpv");
             if (muteAndLoop)
             {
-                SetOption("aid", "no");
+                // Keep the audio track available (do not pass aid=no) so trailers can be unmuted live.
                 SetOption("mute", "yes");
                 SetOption("loop-file", "inf");
                 SetOption("keep-open", "yes");
@@ -78,11 +78,12 @@ internal sealed class LibMpvPlayer : IDisposable
             SetOption("ytdl", "no", optional: true);
             SetOption("autoload-files", "no");
             SetOption("tls-verify", "yes");
-            var isRemoteHttps = Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
-            var isLocalLoopback = uri is not null && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback;
-            SetOption("demuxer-lavf-o", isRemoteHttps
-                ? "protocol_whitelist=[https,tls,tcp,crypto]"
-                : (isLocalLoopback ? "protocol_whitelist=[http,tcp,crypto,file]" : "protocol_whitelist=[file,crypto]"));
+            var isRemote = Uri.TryCreate(source, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+            // Allow HLS/DASH sub-manifests and redirects while restricting local files to file/crypto.
+            SetOption("demuxer-lavf-o", isRemote
+                ? "protocol_whitelist=[https,http,tls,tcp,crypto,data,file]"
+                : "protocol_whitelist=[file,crypto]");
             configure();
             RequireSuccess(mpv_initialize(_handle));
             load();

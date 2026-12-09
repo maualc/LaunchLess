@@ -27,6 +27,12 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
 
     public bool IsPlaying { get; private set; }
     public bool IsNativeSdlActive => _sdlAvailable && _stream != nint.Zero;
+    public string? ActiveDriverName { get; private set; }
+
+    public static bool IsSilentAudioDriver(string? driverName) =>
+        string.IsNullOrWhiteSpace(driverName)
+        || string.Equals(driverName, "dummy", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(driverName, "disk", StringComparison.OrdinalIgnoreCase);
 
     public double Volume
     {
@@ -57,7 +63,18 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
             _initialized = true;
             try
             {
-                _sdlAvailable = SdlInitSubSystem(SdlInitAudio);
+                if (SdlInitSubSystem(SdlInitAudio))
+                {
+                    var driverPtr = SdlGetCurrentAudioDriver();
+                    var driver = driverPtr == nint.Zero ? null : Marshal.PtrToStringUTF8(driverPtr);
+                    ActiveDriverName = driver;
+                    // Reject SDL's silent dummy/disk drivers so callers fall back to PulseAudio/PipeWire/libmpv.
+                    _sdlAvailable = !IsSilentAudioDriver(driver);
+                }
+                else
+                {
+                    _sdlAvailable = false;
+                }
             }
             catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException)
             {
@@ -99,6 +116,8 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
                     _ = SdlResumeAudioStreamDevice(_stream);
                 }
 
+                // Clear any previous short UI cue so rapid directional inputs never queue up.
+                _ = SdlClearAudioStream(_stream);
                 var bytes = MemoryMarshal.AsBytes(samples);
                 if (SdlPutAudioStreamData(_stream, ref MemoryMarshal.GetReference(bytes), bytes.Length))
                     IsPlaying = true;
@@ -195,6 +214,9 @@ public sealed class LinuxSdlAudioBackend : IAudioPlaybackBackend
     [DllImport("libSDL3.so.0", EntryPoint = "SDL_InitSubSystem")]
     [return: MarshalAs(UnmanagedType.I1)]
     private static extern bool SdlInitSubSystem(uint flags);
+
+    [DllImport("libSDL3.so.0", EntryPoint = "SDL_GetCurrentAudioDriver")]
+    private static extern nint SdlGetCurrentAudioDriver();
 
     [DllImport("libSDL3.so.0", EntryPoint = "SDL_OpenAudioDeviceStream")]
     private static extern nint SdlOpenAudioDeviceStream(uint devid, ref SdlAudioSpec spec, nint callback, nint userdata);
