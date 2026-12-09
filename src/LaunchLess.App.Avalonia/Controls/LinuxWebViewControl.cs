@@ -292,7 +292,8 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
             return false;
         }
 
-        await _initGate.WaitAsync(ct).ConfigureAwait(false);
+        try { await _initGate.WaitAsync(ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return false; }
         try
         {
             if (_disposed) return false;
@@ -323,6 +324,7 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
             _session = created;
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
+                if (_disposed) return;
                 _installOverlay.IsVisible = false;
                 if (IsFocused) created.SetFocus(true);
                 SessionReady?.Invoke(this, created);
@@ -579,11 +581,23 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
         var vk = MapKeyToWindowsVirtualKey(e.Key);
         if (vk != 0)
         {
-            session.SendKey(CefKeyAction.RawKeyDown, vk, (int)e.Key, '\0', mods, isSystemKey: e.KeyModifiers.HasFlag(KeyModifiers.Alt));
+            var scanCode = (int)(e.PlatformKeyInfo?.ScanCode ?? 0);
+            session.SendKey(CefKeyAction.RawKeyDown, vk, scanCode, modifiers: mods);
             if (e.Key is Key.Enter or Key.Return)
-                session.SendKey(CefKeyAction.Char, '\r', (int)e.Key, '\r', mods);
-            e.Handled = true;
+                session.SendKey(CefKeyAction.Char, '\r', scanCode, '\r', mods);
+            // Leave printable/OEM/dead keys unhandled so Avalonia always emits TextInput on X11 and Wayland.
+            e.Handled = IsNonTextKey(e.Key, e.KeyModifiers);
         }
+    }
+
+    private static bool IsNonTextKey(Key key, KeyModifiers modifiers)
+    {
+        if (modifiers.HasFlag(KeyModifiers.Meta)) return true;
+        if (modifiers.HasFlag(KeyModifiers.Control) && !modifiers.HasFlag(KeyModifiers.Alt)) return true;
+        return key is Key.Back or Key.Tab or Key.Return or Key.Enter or Key.Escape
+            or Key.Delete or Key.Insert or Key.Left or Key.Right or Key.Up or Key.Down
+            or Key.Home or Key.End or Key.PageUp or Key.PageDown or Key.Pause or Key.CapsLock
+            or (>= Key.F1 and <= Key.F12);
     }
 
     protected override void OnKeyUp(KeyEventArgs e)
@@ -595,7 +609,7 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
         var vk = MapKeyToWindowsVirtualKey(e.Key);
         if (vk != 0)
         {
-            session.SendKey(CefKeyAction.KeyUp, vk, (int)e.Key, '\0', mods, isSystemKey: e.KeyModifiers.HasFlag(KeyModifiers.Alt));
+            session.SendKey(CefKeyAction.KeyUp, vk, (int)(e.PlatformKeyInfo?.ScanCode ?? 0), modifiers: mods);
             e.Handled = true;
         }
     }
@@ -606,11 +620,25 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
         if (_session is not { IsDisposed: false } session || _installOverlay.IsVisible) return;
         if (string.IsNullOrEmpty(e.Text)) return;
 
-        // CommitText handles IME composition, dead keys, accented characters, and multi-character strings cleanly.
-        if (e.Text.Length == 1 && !char.IsControl(e.Text[0]) && e.Text[0] < 128)
-            session.SendChar(e.Text[0], CefInputModifiers.None);
-        else
+        // Use CEF_KEYEVENT_CHAR for BMP characters (works reliably across main frames and cross-origin login iframes
+        // such as Ubisoft/Rockstar/EA without triggering OSR ime_commit_text bugs); use CommitText for surrogate pairs.
+        var hasSurrogate = false;
+        foreach (var ch in e.Text)
+        {
+            if (char.IsSurrogate(ch)) { hasSurrogate = true; break; }
+        }
+        if (hasSurrogate)
+        {
             session.CommitText(e.Text);
+        }
+        else
+        {
+            foreach (var ch in e.Text)
+            {
+                if (!char.IsControl(ch))
+                    session.SendChar(ch, CefInputModifiers.None);
+            }
+        }
 
         e.Handled = true;
     }
@@ -804,7 +832,9 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
         try { _lifetime.Cancel(); } catch { }
         _lifetime.Dispose();
 
+        await _initGate.WaitAsync().ConfigureAwait(false);
         var session = Interlocked.Exchange(ref _session, null);
+        _initGate.Release();
         if (session is not null)
         {
             session.FrameUpdated -= OnSessionFrameUpdated;
@@ -820,7 +850,5 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
             _bitmap?.Dispose();
             _bitmap = null;
         });
-
-        _initGate.Dispose();
     }
 }

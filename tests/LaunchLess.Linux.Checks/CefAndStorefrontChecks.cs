@@ -302,6 +302,8 @@ internal static class CefAndStorefrontChecks
         check(!string.Equals(eaPath, ubiPath, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(eaPath, steamPath, StringComparison.OrdinalIgnoreCase),
             "Each storefront profile must resolve to a distinct isolated cache directory.");
+        check(Path.GetDirectoryName(ubiPath) == Path.Combine(root, "cef-cache"),
+            "Chromium requires persistent storefront profiles directly under its user data directory.");
 
         var invalidRejected = false;
         try { _ = runtime.GetProfileCachePath("../escape"); }

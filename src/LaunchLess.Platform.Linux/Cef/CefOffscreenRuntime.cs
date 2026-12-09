@@ -199,7 +199,9 @@ public sealed class CefOffscreenRuntime : IAsyncDisposable
     private readonly XdgPlatformPaths _paths;
     private readonly SemaphoreSlim _initGate = new(1, 1);
     private readonly ConcurrentDictionary<string, CefWebSession> _sessions = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, nint> _requestContexts = new(StringComparer.OrdinalIgnoreCase);
+    private sealed record BrowserRequestContext(nint Pointer, Task Ready);
+
+    private readonly ConcurrentDictionary<string, BrowserRequestContext> _requestContexts = new(StringComparer.OrdinalIgnoreCase);
 
     private CefRuntimeLocation? _runtimeLocation;
     private CefNativeLibrary? _native;
@@ -297,19 +299,19 @@ public sealed class CefOffscreenRuntime : IAsyncDisposable
     public string GetProfileCachePath(string profileKey)
     {
         var sanitized = ValidateProfileKey(profileKey);
-        var profilesRoot = Path.GetFullPath(Path.Combine(_options.RootCacheDirectory, "profiles"));
-        var target = Path.GetFullPath(Path.Combine(profilesRoot, sanitized));
-        if (!target.StartsWith(profilesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-            throw new ArgumentException("Profile cache path escaped CEF profiles root.", nameof(profileKey));
-        return target;
+        // Chromium only persists profiles directly under its user data directory.
+        return Path.GetFullPath(Path.Combine(_options.RootCacheDirectory, "profile-" + sanitized));
     }
+
+    private string GetLegacyProfileCachePath(string sanitizedProfile) =>
+        Path.GetFullPath(Path.Combine(_options.RootCacheDirectory, "profiles", sanitizedProfile));
 
     public static string ValidateProfileKey(string profileKey)
     {
         if (string.IsNullOrWhiteSpace(profileKey))
             throw new ArgumentException("CEF profile key cannot be empty.", nameof(profileKey));
         var trimmed = profileKey.Trim();
-        if (trimmed.Length > 80 || trimmed.Contains("..", StringComparison.Ordinal)
+        if (trimmed == "." || trimmed.Length > 80 || trimmed.Contains("..", StringComparison.Ordinal)
             || !trimmed.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
         {
             throw new ArgumentException($"Invalid CEF profile key '{profileKey}'.", nameof(profileKey));
@@ -356,7 +358,6 @@ public sealed class CefOffscreenRuntime : IAsyncDisposable
             _native = lib;
 
             Directory.CreateDirectory(_options.RootCacheDirectory);
-            Directory.CreateDirectory(Path.Combine(_options.RootCacheDirectory, "profiles"));
             var defaultCache = Path.Combine(_options.RootCacheDirectory, "default");
             Directory.CreateDirectory(defaultCache);
 
@@ -513,38 +514,56 @@ public sealed class CefOffscreenRuntime : IAsyncDisposable
         if (!await EnsureInitializedAsync(ct: ct).ConfigureAwait(false) || _native is null)
             throw new InvalidOperationException(_lastInitError ?? "CEF OSR runtime is not available.");
 
-        var session = await RunOnUiThreadAsync(() =>
+        var context = await RunOnUiThreadAsync(() => GetOrCreateRequestContext(sanitizedProfile)).ConfigureAwait(false);
+        try
         {
-            var requestContextPtr = GetOrCreateRequestContextPtr(sanitizedProfile);
+            await context.Ready.WaitAsync(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (context.Ready.IsFaulted && _requestContexts.TryRemove(new KeyValuePair<string, BrowserRequestContext>(sanitizedProfile, context)))
+            {
+                try { await RunOnUiThreadAsync(() => ReleaseNativePtr(context.Pointer)).ConfigureAwait(false); }
+                catch { }
+            }
+            throw;
+        }
+
+        return await RunOnUiThreadAsync(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_disposed || !_requestContexts.TryGetValue(sanitizedProfile, out var current) || current != context)
+                throw new InvalidOperationException("The CEF profile closed before the browser opened.");
+            AddNativeRef(context.Pointer);
             var created = new CefWebSession(
                 this,
                 _native,
                 sanitizedProfile,
-                requestContextPtr,
+                context.Pointer,
                 Math.Max(1, initialWidth),
                 Math.Max(1, initialHeight),
                 Math.Clamp(deviceScaleFactor, 0.5f, 4.0f),
                 navigationFilter);
             created.CreateNativeBrowser(initialUrl?.AbsoluteUri ?? "about:blank");
+            _sessions[created.SessionId] = created;
             return created;
         }).ConfigureAwait(false);
-
-        _sessions[session.SessionId] = session;
-        return session;
     }
 
     internal void UnregisterSession(string sessionId) => _sessions.TryRemove(sessionId, out _);
 
-    private unsafe nint GetOrCreateRequestContextPtr(string sanitizedProfile)
+    private static unsafe void AddNativeRef(nint ptr) => CefNativeHelpers.AddRefNative((void*)ptr);
+
+    private unsafe BrowserRequestContext GetOrCreateRequestContext(string sanitizedProfile)
     {
-        if (_requestContexts.TryGetValue(sanitizedProfile, out var existing) && existing != nint.Zero)
-        {
-            CefNativeHelpers.AddRefNative((void*)existing);
-            return existing;
-        }
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_requestContexts.TryGetValue(sanitizedProfile, out var existing)) return existing;
 
         var lib = _native!;
         var cachePath = GetProfileCachePath(sanitizedProfile);
+        var oldCachePath = GetLegacyProfileCachePath(sanitizedProfile);
+        if (!Directory.Exists(cachePath) && Directory.Exists(oldCachePath))
+            Directory.Move(oldCachePath, cachePath);
         Directory.CreateDirectory(cachePath);
 
         var ctxSettings = new cef_request_context_settings_t
@@ -553,23 +572,31 @@ public sealed class CefOffscreenRuntime : IAsyncDisposable
             persist_session_cookies = 1
         };
         ctxSettings.cache_path = CefNativeHelpers.CreateCefString(lib, cachePath);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = CefNativeHelpers.AllocRefCounted<cef_request_context_handler_t>(ready,
+            _ => ready.TrySetException(new InvalidOperationException("CEF could not initialize the browser profile.")));
+        handler->on_request_context_initialized = &OnRequestContextInitialized;
 
         try
         {
-            var ctx = lib.CreateRequestContext(&ctxSettings, nint.Zero);
+            var ctx = lib.CreateRequestContext(&ctxSettings, (nint)handler);
             if (ctx is null)
-                ctx = lib.GetGlobalRequestContext();
-            if (ctx is not null)
-            {
-                _requestContexts[sanitizedProfile] = (nint)ctx;
-                CefNativeHelpers.AddRefNative(ctx);
-            }
-            return (nint)ctx;
+                throw new InvalidOperationException("CEF could not create the browser profile.");
+            var context = new BrowserRequestContext((nint)ctx, ready.Task);
+            _requestContexts[sanitizedProfile] = context;
+            return context;
         }
         finally
         {
             CefNativeHelpers.ClearCefString(lib, ref ctxSettings.cache_path);
         }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe void OnRequestContextInitialized(cef_request_context_handler_t* self, cef_request_context_t* context)
+    {
+        try { CefNativeHelpers.GetOwner<TaskCompletionSource>(self)?.TrySetResult(); }
+        finally { CefNativeHelpers.ReleaseNative(context); }
     }
 
     /// <summary>Closes any open sessions for <paramref name="profileKey"/> and removes its isolated cache folder.</summary>
@@ -579,12 +606,15 @@ public sealed class CefOffscreenRuntime : IAsyncDisposable
         foreach (var session in _sessions.Values.Where(s => string.Equals(s.ProfileKey, sanitized, StringComparison.OrdinalIgnoreCase)).ToArray())
             await session.DisposeAsync().ConfigureAwait(false);
 
-        if (_requestContexts.TryRemove(sanitized, out var ctxPtr) && ctxPtr != nint.Zero)
-            ReleaseNativePtr(ctxPtr);
+        if (_requestContexts.TryRemove(sanitized, out var context))
+            await RunOnUiThreadAsync(() => ReleaseNativePtr(context.Pointer)).ConfigureAwait(false);
 
         var path = GetProfileCachePath(sanitized);
         if (Directory.Exists(path))
             Directory.Delete(path, recursive: true);
+        var legacyPath = GetLegacyProfileCachePath(sanitized);
+        if (Directory.Exists(legacyPath))
+            Directory.Delete(legacyPath, recursive: true);
     }
 
     private static unsafe void ReleaseNativePtr(nint ptr)
@@ -653,8 +683,8 @@ public sealed class CefOffscreenRuntime : IAsyncDisposable
             {
                 foreach (var kv in _requestContexts.ToArray())
                 {
-                    if (_requestContexts.TryRemove(kv.Key, out var ctx) && ctx != nint.Zero)
-                        ReleaseNativePtr(ctx);
+                    if (_requestContexts.TryRemove(kv.Key, out var context))
+                        ReleaseNativePtr(context.Pointer);
                 }
 
                 ShutdownNative();
@@ -1204,19 +1234,21 @@ public sealed class CefWebSession : ICefWebSession
         finally { CefNativeHelpers.ReleaseNative(host); }
     }
 
-    public unsafe void Copy() => WithMainFrame(frame => frame->copy(frame));
-    public unsafe void Paste() => WithMainFrame(frame => frame->paste(frame));
-    public unsafe void SelectAll() => WithMainFrame(frame => frame->select_all(frame));
-    public unsafe void Cut() => WithMainFrame(frame => frame->cut(frame));
-    public unsafe void Undo() => WithMainFrame(frame => frame->undo(frame));
-    public unsafe void Redo() => WithMainFrame(frame => frame->redo(frame));
+    public unsafe void Copy() => WithFocusedFrame(frame => frame->copy(frame));
+    public unsafe void Paste() => WithFocusedFrame(frame => frame->paste(frame));
+    public unsafe void SelectAll() => WithFocusedFrame(frame => frame->select_all(frame));
+    public unsafe void Cut() => WithFocusedFrame(frame => frame->cut(frame));
+    public unsafe void Undo() => WithFocusedFrame(frame => frame->undo(frame));
+    public unsafe void Redo() => WithFocusedFrame(frame => frame->redo(frame));
 
     private unsafe delegate void FrameAction(cef_frame_t* frame);
-    private unsafe void WithMainFrame(FrameAction action)
+    private unsafe void WithFocusedFrame(FrameAction action)
     {
         if (_disposed || _browserPtr == nint.Zero) return;
         var browser = (cef_browser_t*)_browserPtr;
-        var frame = browser->get_main_frame(browser);
+        var frame = browser->get_focused_frame is not null ? browser->get_focused_frame(browser) : null;
+        if (frame is null && browser->get_main_frame is not null)
+            frame = browser->get_main_frame(browser);
         if (frame is null) return;
         try { action(frame); }
         finally { CefNativeHelpers.ReleaseNative(frame); }

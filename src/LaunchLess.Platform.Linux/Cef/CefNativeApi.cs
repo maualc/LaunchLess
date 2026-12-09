@@ -541,6 +541,14 @@ public unsafe struct cef_completion_callback_t
 }
 
 [StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_request_context_handler_t
+{
+    public cef_base_ref_counted_t @base;
+    public delegate* unmanaged[Cdecl]<cef_request_context_handler_t*, cef_request_context_t*, void> on_request_context_initialized;
+    public nint get_resource_request_handler;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public unsafe struct cef_browser_t
 {
     public cef_base_ref_counted_t @base;
@@ -559,7 +567,7 @@ public unsafe struct cef_browser_t
     public nint is_popup;
     public nint has_document;
     public delegate* unmanaged[Cdecl]<cef_browser_t*, cef_frame_t*> get_main_frame;
-    public nint get_focused_frame;
+    public delegate* unmanaged[Cdecl]<cef_browser_t*, cef_frame_t*> get_focused_frame;
     public nint get_frame_by_identifier;
     public nint get_frame_by_name;
     public nint get_frame_count;
