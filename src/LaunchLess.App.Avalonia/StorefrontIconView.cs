@@ -28,24 +28,88 @@ internal static class StorefrontIconView
     public static string? ResolveAssetFileName(string? providerIdOrName)
     {
         if (string.IsNullOrWhiteSpace(providerIdOrName)) return null;
-        return providerIdOrName.Trim().ToLowerInvariant() switch
+        var key = providerIdOrName.Trim().ToLowerInvariant();
+        return key switch
         {
-            "steam" or "steamstore" => "steam.svg",
-            "epic" or "epicgames" or "epic games" => "epicgames.svg",
-            "gog" or "gogstore" or "gog.com" => "gogdotcom.svg",
-            "amazon" or "amazongames" or "amazon games" => "amazon-games.png",
+            "steam" or "steamstore" or "steam store" => "steam.svg",
+            "epic" or "epicgames" or "epic games" or "epic games store" or "epic store" => "epicgames.svg",
+            "gog" or "gogstore" or "gog.com" or "gog galaxy" => "gogdotcom.svg",
+            "amazon" or "amazongames" or "amazon games" or "prime gaming" => "amazon-games.png",
             "battlenet" or "battle.net" or "blizzard" => "battledotnet.svg",
-            "xbox" or "xboxgamepass" => "xbox.svg",
-            "ea" or "eaapp" or "ea app" => "ea.svg",
-            "ubisoft" or "ubisoftconnect" or "ubisoft connect" => "ubisoft.svg",
+            "xbox" or "xboxgamepass" or "xbox game pass" or "xbox store" or "microsoft store" => "xbox.svg",
+            "ea" or "eaapp" or "ea app" or "origin" => "ea.svg",
+            "ubisoft" or "ubisoftconnect" or "ubisoft connect" or "ubisoft store" => "ubisoft.svg",
             "rockstar" or "rockstargames" or "rockstar games" => "rockstargames.svg",
             "itch" or "itchio" or "itch.io" => "itchdotio.svg",
-            "humble" or "humblebundle" or "humble bundle" => "humblebundle.svg",
+            "humble" or "humblebundle" or "humble bundle" or "humble store" => "humblebundle.svg",
             "gmg" or "greenmangaming" or "green man gaming" => "greenmangaming.svg",
-            "playstation" or "psn" => "playstation.svg",
+            "playstation" or "playstation store" or "psn" => "playstation.svg",
             "retroachievements" => ":trophy:",
+            _ when key.Contains("steam", StringComparison.Ordinal) => "steam.svg",
+            _ when key.Contains("epic", StringComparison.Ordinal) => "epicgames.svg",
+            _ when key.Contains("gog", StringComparison.Ordinal) => "gogdotcom.svg",
+            _ when key.Contains("xbox", StringComparison.Ordinal) => "xbox.svg",
+            _ when key.Contains("playstation", StringComparison.Ordinal) => "playstation.svg",
+            _ when key.Contains("ubisoft", StringComparison.Ordinal) => "ubisoft.svg",
+            _ when key.Contains("rockstar", StringComparison.Ordinal) => "rockstargames.svg",
+            _ when key.Contains("battle", StringComparison.Ordinal) => "battledotnet.svg",
+            _ when key.Contains("amazon", StringComparison.Ordinal) => "amazon-games.png",
+            _ when key.Contains("itch", StringComparison.Ordinal) => "itchdotio.svg",
+            _ when key.Contains("humble", StringComparison.Ordinal) => "humblebundle.svg",
+            _ when key.Contains("green man", StringComparison.Ordinal) => "greenmangaming.svg",
             _ => null
         };
+    }
+
+    public static bool HasIcon(string? providerIdOrName) => ResolveAssetFileName(providerIdOrName) is not null;
+
+    /// <summary>
+    /// Builds a horizontal row of crisp storefront icons for one or more store names
+    /// (with tooltips and graceful text fallback for unknown/local stores).
+    /// </summary>
+    public static Control CreateStoreStrip(
+        IEnumerable<string?> stores,
+        double iconSize = 15,
+        IBrush? tint = null,
+        double spacing = 6)
+    {
+        var distinct = stores
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (distinct.Length == 0)
+            return new StackPanel { Orientation = Orientation.Horizontal };
+
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = spacing,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        foreach (var store in distinct)
+        {
+            if (HasIcon(store))
+            {
+                var icon = Create(store, iconSize, tint);
+                ToolTip.SetTip(icon, store);
+                panel.Children.Add(icon);
+            }
+            else
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = store,
+                    FontSize = Math.Max(11, iconSize - 2),
+                    Foreground = tint ?? Brushes.Gray,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+            }
+        }
+        return panel;
     }
 
     public static Control Create(string? providerIdOrName, double size = 20, IBrush? tint = null)
@@ -147,12 +211,14 @@ internal static class StorefrontIconView
             {
                 Data = geometry,
                 Fill = tint ?? Brushes.White,
+                ClipToBounds = false,
                 Stretch = Stretch.Uniform
             };
             return new Viewbox
             {
                 Width = size,
                 Height = size,
+                ClipToBounds = false,
                 Stretch = Stretch.Uniform,
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = shape
@@ -161,6 +227,84 @@ internal static class StorefrontIconView
         catch
         {
             return new Border { Width = size, Height = size };
+        }
+    }
+}
+
+/// <summary>
+/// XAML-bindable storefront logo badge that renders the official SVG/PNG storefront icon
+/// (Steam, Epic, GOG, Xbox, PlayStation, EA, Ubisoft, Battle.net, Rockstar, Amazon, itch.io, Humble, GMG)
+/// with automatic theme tinting and tooltip, falling back to text only for stores without an icon.
+/// </summary>
+public sealed class StoreBadgeIcon : ContentControl
+{
+    public static readonly StyledProperty<string?> StoreProperty =
+        AvaloniaProperty.Register<StoreBadgeIcon, string?>(nameof(Store));
+
+    public static readonly StyledProperty<double> IconSizeProperty =
+        AvaloniaProperty.Register<StoreBadgeIcon, double>(nameof(IconSize), 16d);
+
+    public static readonly StyledProperty<IBrush?> TintProperty =
+        AvaloniaProperty.Register<StoreBadgeIcon, IBrush?>(nameof(Tint));
+
+    static StoreBadgeIcon()
+    {
+        StoreProperty.Changed.AddClassHandler<StoreBadgeIcon>((c, _) => c.RebuildIcon());
+        IconSizeProperty.Changed.AddClassHandler<StoreBadgeIcon>((c, _) => c.RebuildIcon());
+        TintProperty.Changed.AddClassHandler<StoreBadgeIcon>((c, _) => c.RebuildIcon());
+    }
+
+    public string? Store
+    {
+        get => GetValue(StoreProperty);
+        set => SetValue(StoreProperty, value);
+    }
+
+    public double IconSize
+    {
+        get => GetValue(IconSizeProperty);
+        set => SetValue(IconSizeProperty, value);
+    }
+
+    public IBrush? Tint
+    {
+        get => GetValue(TintProperty);
+        set => SetValue(TintProperty, value);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        RebuildIcon();
+    }
+
+    private void RebuildIcon()
+    {
+        var store = Store;
+        if (string.IsNullOrWhiteSpace(store))
+        {
+            Content = null;
+            ToolTip.SetTip(this, null);
+            return;
+        }
+
+        ToolTip.SetTip(this, store);
+        var tint = Tint ?? AvaloniaAppearanceService.Brush(AvaloniaAppearanceService.Current, "TextBrush", "#E8ECF1");
+        if (StorefrontIconView.HasIcon(store))
+        {
+            Content = StorefrontIconView.Create(store, IconSize, tint);
+        }
+        else
+        {
+            Content = new TextBlock
+            {
+                Text = store,
+                FontSize = Math.Max(10, IconSize - 4),
+                FontWeight = FontWeight.SemiBold,
+                Foreground = tint,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
         }
     }
 }

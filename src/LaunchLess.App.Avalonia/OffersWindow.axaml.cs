@@ -102,6 +102,13 @@ internal sealed partial class OffersWindow : Window
     private const int GridCoverDecodeWidth = 320;
     private const int ListCoverDecodeWidth = 260;
     private const int HeroDecodeWidth = 960;
+    private const int FeaturedScreenshotDecodeWidth = 340;
+    private readonly SteamStoreAppSearchService _featuredSteamSearch = new();
+    private readonly Dictionary<string, SteamStoreSearchMatch?> _featuredMediaCache = new(StringComparer.OrdinalIgnoreCase);
+    private CancellationTokenSource? _featuredMediaCts;
+    private IReadOnlyList<string> _currentFeaturedHeroCandidates = [];
+    private string? _lockedFeaturedScreenshotUrl;
+    private string? _activeFeaturedOfferKey;
     internal static readonly int[] PageSizeOptions = [20, 50, 100];
     private static readonly IReadOnlySet<string> Stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "steam", "epic", "gog", "gmg", "humble", "xbox", "playstation" };
@@ -595,6 +602,8 @@ internal sealed partial class OffersWindow : Window
         }
         try { _filterCts?.Cancel(); _filterCts?.Dispose(); } catch { }
         try { _pageArtworkCts?.Cancel(); _pageArtworkCts?.Dispose(); } catch { }
+        try { _featuredMediaCts?.Cancel(); _featuredMediaCts?.Dispose(); } catch { }
+        try { _featuredSteamSearch.Dispose(); } catch { }
         _lifetime.Cancel();
         _lifetime.Dispose();
         base.OnClosed(e);
@@ -789,7 +798,7 @@ internal sealed partial class OffersWindow : Window
         Find<TextBlock>("FeaturedHeroFallbackTitle").Text = offer.Title;
         Find<TextBlock>("FeaturedHeroTitle").Text = offer.Title;
         Find<TextBlock>("FeaturedHeroStore").Text = offer.StoreAndPlatformLabel;
-        Find<TextBlock>("FeaturedHeroStoreBadge").Text = offer.StoreBadgeLabel;
+        Find<StoreBadgeIcon>("FeaturedHeroStoreIcon").Store = offer.Store;
         Find<TextBlock>("FeaturedHeroPopularity").Text = offer.DiscountPercent is > 0
             ? $"Save {offer.DiscountPercent}% on {offer.Store}"
             : offer.Kind == GameOfferKind.Giveaway ? "Free to claim" : $"Featured on {offer.Store}";
@@ -817,19 +826,18 @@ internal sealed partial class OffersWindow : Window
 
         var heroImg = Find<Image>("FeaturedHeroImage");
         var heroCandidates = AvaloniaCoreServices.GetOfferHeroImageCandidates(offer);
-        if (heroCandidates.Count == 0)
-        {
-            heroImg.Source = null;
-        }
-        else if (!AvaloniaArtworkCache.TryGetCachedBitmap(heroCandidates, HeroDecodeWidth, out var cachedHero))
-        {
-            heroImg.Source = null;
-            AvaloniaArtworkCache.LoadIntoImage(heroImg, heroCandidates, HeroDecodeWidth, null, _lifetime.Token);
-        }
-        else
-        {
-            heroImg.Source = cachedHero;
-        }
+        _currentFeaturedHeroCandidates = heroCandidates;
+        _lockedFeaturedScreenshotUrl = null;
+        _activeFeaturedOfferKey = offer.StableKey;
+        ShowFeaturedHeroCandidates(heroImg, heroCandidates);
+
+        // Load 2x2 Steam screenshots & review summary (matching Windows MainWindow.OffersFeatured.cs).
+        var screenshotsGrid = Find<UniformGrid>("FeaturedScreenshotsGrid");
+        var reviewsText = Find<TextBlock>("FeaturedHeroReviews");
+        screenshotsGrid.Children.Clear();
+        screenshotsGrid.IsVisible = false;
+        reviewsText.IsVisible = false;
+        LoadFeaturedScreenshotsForOffer(offer, heroImg, screenshotsGrid, reviewsText);
 
         // Preload adjacent featured hero banners in the background so carousel stepping is instant.
         if (_featuredOffers.Count > 1)
@@ -874,6 +882,158 @@ internal sealed partial class OffersWindow : Window
         }
     }
 
+    private void ShowFeaturedHeroCandidates(Image heroImg, IReadOnlyList<string> candidates)
+    {
+        if (candidates.Count == 0)
+        {
+            heroImg.Source = null;
+            return;
+        }
+        if (AvaloniaArtworkCache.TryGetCachedBitmap(candidates, HeroDecodeWidth, out var cachedHero))
+            heroImg.Source = cachedHero;
+        else
+            AvaloniaArtworkCache.LoadIntoImage(heroImg, candidates, HeroDecodeWidth, null, _lifetime.Token);
+    }
+
+    private void LoadFeaturedScreenshotsForOffer(
+        GameOffer offer,
+        Image heroImg,
+        UniformGrid screenshotsGrid,
+        TextBlock reviewsText)
+    {
+        try { _featuredMediaCts?.Cancel(); _featuredMediaCts?.Dispose(); } catch { }
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _featuredMediaCts = cts;
+        var ct = cts.Token;
+        var offerKey = offer.StableKey;
+        var country = !string.IsNullOrWhiteSpace(offer.CountryCode) ? offer.CountryCode : "US";
+        var cacheKey = $"{offer.SteamAppId ?? offer.Title}|{country}";
+
+        if (_featuredMediaCache.TryGetValue(cacheKey, out var cached))
+        {
+            if (cached is not null)
+                ApplyFeaturedSteamMedia(offerKey, cached, heroImg, screenshotsGrid, reviewsText, ct);
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                uint? appId = null;
+                if (uint.TryParse(offer.SteamAppId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+                    appId = parsed;
+                else if (!string.IsNullOrWhiteSpace(offer.Title))
+                    appId = await _featuredSteamSearch.FindAppIdByTitlesAsync([offer.Title], ct).ConfigureAwait(false);
+
+                SteamStoreSearchMatch? media = null;
+                if (appId is > 0 && !ct.IsCancellationRequested)
+                    media = await _featuredSteamSearch.GetFeaturedOfferMediaAsync(appId.Value, country, ct).ConfigureAwait(false);
+
+                if (ct.IsCancellationRequested) return;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_closed || ct.IsCancellationRequested) return;
+                    _featuredMediaCache[cacheKey] = media;
+                    if (media is not null && string.Equals(_activeFeaturedOfferKey, offerKey, StringComparison.Ordinal))
+                        ApplyFeaturedSteamMedia(offerKey, media, heroImg, screenshotsGrid, reviewsText, ct);
+                });
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }, ct);
+    }
+
+    private void ApplyFeaturedSteamMedia(
+        string offerKey,
+        SteamStoreSearchMatch media,
+        Image heroImg,
+        UniformGrid screenshotsGrid,
+        TextBlock reviewsText,
+        CancellationToken ct)
+    {
+        if (_closed || !string.Equals(_activeFeaturedOfferKey, offerKey, StringComparison.Ordinal)) return;
+
+        // Upgrade hero banner to high-res Steam store capsules when available (matching Windows).
+        if (media.StoreCapsuleUrls is { Count: > 0 } capsules)
+        {
+            var merged = capsules.Concat(_currentFeaturedHeroCandidates).Distinct(StringComparer.Ordinal).ToArray();
+            _currentFeaturedHeroCandidates = merged;
+            if (_lockedFeaturedScreenshotUrl is null)
+                ShowFeaturedHeroCandidates(heroImg, merged);
+        }
+
+        if (media.ReviewSummary is { Count: > 0 } reviews)
+        {
+            reviewsText.Text = $"{reviews.Label} ({reviews.Count:N0})";
+            reviewsText.IsVisible = true;
+        }
+
+        var shots = (media.StoreScreenshotUrls ?? []).Take(4).ToArray();
+        if (shots.Length == 0) return;
+
+        screenshotsGrid.Children.Clear();
+        var active = AvaloniaAppearanceService.Current;
+        var raisedBrush = AvaloniaAppearanceService.Brush(active, "RaisedBrush");
+        var lineBrush = AvaloniaAppearanceService.Brush(active, "LineBrush");
+        var accentBrush = AvaloniaAppearanceService.Brush(active, "AccentBrush");
+
+        foreach (var shotUrl in shots)
+        {
+            var capturedUrl = shotUrl;
+            var thumbImg = new Image { Stretch = Stretch.UniformToFill };
+            AvaloniaArtworkCache.LoadIntoImage(thumbImg, [capturedUrl], FeaturedScreenshotDecodeWidth, null, ct);
+
+            var thumbBorder = new Border
+            {
+                Height = 64,
+                Margin = new Thickness(0, 0, 5, 5),
+                CornerRadius = new CornerRadius(3),
+                Background = raisedBrush,
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(1),
+                ClipToBounds = true,
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Child = thumbImg
+            };
+
+            thumbBorder.PointerEntered += (_, _) =>
+            {
+                thumbBorder.BorderBrush = accentBrush;
+                ShowFeaturedHeroCandidates(heroImg, [capturedUrl]);
+            };
+            thumbBorder.PointerExited += (_, _) =>
+            {
+                thumbBorder.BorderBrush = string.Equals(_lockedFeaturedScreenshotUrl, capturedUrl, StringComparison.Ordinal)
+                    ? accentBrush
+                    : lineBrush;
+                if (_lockedFeaturedScreenshotUrl is { } locked)
+                    ShowFeaturedHeroCandidates(heroImg, [locked]);
+                else
+                    ShowFeaturedHeroCandidates(heroImg, _currentFeaturedHeroCandidates);
+            };
+            thumbBorder.PointerPressed += (_, args) =>
+            {
+                if (!args.GetCurrentPoint(thumbBorder).Properties.IsLeftButtonPressed) return;
+                args.Handled = true;
+                _lockedFeaturedScreenshotUrl = string.Equals(_lockedFeaturedScreenshotUrl, capturedUrl, StringComparison.Ordinal)
+                    ? null
+                    : capturedUrl;
+                foreach (var child in screenshotsGrid.Children.OfType<Border>())
+                    child.BorderBrush = ReferenceEquals(child, thumbBorder) && _lockedFeaturedScreenshotUrl is not null
+                        ? accentBrush
+                        : lineBrush;
+                if (_lockedFeaturedScreenshotUrl is { } locked)
+                    ShowFeaturedHeroCandidates(heroImg, [locked]);
+                else
+                    ShowFeaturedHeroCandidates(heroImg, _currentFeaturedHeroCandidates);
+            };
+
+            screenshotsGrid.Children.Add(thumbBorder);
+        }
+        screenshotsGrid.IsVisible = true;
+    }
+
     private void AddEditorialShelf(string heading, IReadOnlyList<GameOffer> items)
     {
         if (items.Count == 0) return;
@@ -912,6 +1072,15 @@ internal sealed partial class OffersWindow : Window
         card[!Border.BackgroundProperty] = this.GetResourceObservable("SurfaceBrush").ToBinding();
         card[!Border.BorderBrushProperty] = this.GetResourceObservable("LineBrush").ToBinding();
 
+        var shelfMuted = AvaloniaAppearanceService.Brush(AvaloniaAppearanceService.Current, "MutedBrush");
+        var shelfFallbackIcon = StorefrontIconView.Create(offer.Store, 26, shelfMuted);
+        shelfFallbackIcon.Opacity = 0.55;
+        shelfFallbackIcon.HorizontalAlignment = HorizontalAlignment.Center;
+        shelfFallbackIcon.VerticalAlignment = VerticalAlignment.Center;
+
+        var shelfStoreIcon = StorefrontIconView.Create(offer.Store, 15, Brushes.White);
+        ToolTip.SetTip(shelfStoreIcon, offer.Store);
+
         var thumb = new Border
         {
             Height = 108,
@@ -920,15 +1089,7 @@ internal sealed partial class OffersWindow : Window
             {
                 Children =
                 {
-                    new TextBlock
-                    {
-                        Text = offer.StoreBadgeLabel,
-                        FontSize = 11,
-                        FontWeight = FontWeight.SemiBold,
-                        HorizontalAlignment = HorizontalAlignment.Center,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Opacity = 0.55
-                    },
+                    shelfFallbackIcon,
                     image,
                     new Border
                     {
@@ -937,14 +1098,8 @@ internal sealed partial class OffersWindow : Window
                         Margin = new Thickness(6),
                         Background = new SolidColorBrush(Color.Parse("#C80E1117")),
                         CornerRadius = new CornerRadius(4),
-                        Padding = new Thickness(6, 2),
-                        Child = new TextBlock
-                        {
-                            Text = offer.StoreBadgeLabel,
-                            FontSize = 10,
-                            FontWeight = FontWeight.SemiBold,
-                            Foreground = Brushes.White
-                        }
+                        Padding = new Thickness(5, 4),
+                        Child = shelfStoreIcon
                     }
                 }
             }

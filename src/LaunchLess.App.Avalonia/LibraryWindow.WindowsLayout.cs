@@ -602,15 +602,12 @@ public sealed partial class LibraryWindow
             FontSize = 12,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
-        var storeLabel = entry.Game?.CopiesLabel;
-        if (string.IsNullOrWhiteSpace(storeLabel)) storeLabel = entry.Source;
-        metaPanel.Children.Add(new TextBlock
-        {
-            Text = storeLabel,
-            Foreground = mutedBrush,
-            FontSize = 11,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
+        var storeNames = entry.Game is { SourceCopies.Count: > 0 } gStores
+            ? gStores.SourceCopies.Where(c => !c.IsRetired).Select(c => c.DisplayLabel).ToArray()
+            : [entry.Source];
+        var storeRow = StorefrontIconView.CreateStoreStrip(storeNames, iconSize: 13, tint: mutedBrush, spacing: 5);
+        storeRow.Margin = new Thickness(0, 2, 0, 1);
+        metaPanel.Children.Add(storeRow);
         var playtimeLabel = FormatWindowsPlaytime(entry.Game);
         if (!string.IsNullOrWhiteSpace(playtimeLabel))
         {
@@ -1333,23 +1330,60 @@ public sealed partial class LibraryWindow
                 itemsStack.Children.Add(rowCard);
             }
 
-            var expander = new Expander
+            itemsStack.IsVisible = expandedByDefault;
+            var chevron = new global::Avalonia.Controls.Shapes.Path
             {
-                IsExpanded = expandedByDefault,
+                Data = Geometry.Parse("M1,1 L5,5 L9,1"),
+                Width = 9,
+                Height = 5,
+                Margin = new Thickness(1.5),
+                ClipToBounds = false,
+                Stretch = Stretch.Uniform,
+                Stroke = mutedBrush,
+                StrokeThickness = 1.5,
+                StrokeLineCap = PenLineCap.Round,
+                StrokeJoin = PenLineJoin.Round,
+                VerticalAlignment = VerticalAlignment.Center,
+                RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+                RenderTransform = new RotateTransform(expandedByDefault ? 0 : -90)
+            };
+            var headerBtn = new Button
+            {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
-                Padding = new Thickness(0),
-                Header = new TextBlock
+                Padding = new Thickness(12, 8, 10, 6),
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Content = new StackPanel
                 {
-                    Text = $"{title} · {list.Length}",
-                    FontSize = 11,
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = mutedBrush
-                },
-                Content = itemsStack
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        chevron,
+                        new TextBlock
+                        {
+                            Text = $"{title} · {list.Length}",
+                            FontSize = 11.5,
+                            FontWeight = FontWeight.SemiBold,
+                            Foreground = mutedBrush,
+                            VerticalAlignment = VerticalAlignment.Center
+                        }
+                    }
+                }
             };
-            expandedList.Children.Add(expander);
+            headerBtn.Click += (_, _) =>
+            {
+                itemsStack.IsVisible = !itemsStack.IsVisible;
+                chevron.RenderTransform = new RotateTransform(itemsStack.IsVisible ? 0 : -90);
+            };
+            expandedList.Children.Add(new StackPanel
+            {
+                Spacing = 0,
+                Children = { headerBtn, itemsStack }
+            });
         }
 
         AddSection("Playing", filtered.Where(f => f.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Playing), expandedByDefault: true);

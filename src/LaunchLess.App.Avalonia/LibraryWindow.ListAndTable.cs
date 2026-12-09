@@ -255,17 +255,13 @@ public sealed partial class LibraryWindow
             };
             Grid.SetColumn(titleStack, 1);
 
-            // Col 2: Stores
-            var storesText = new TextBlock
-            {
-                Text = !string.IsNullOrWhiteSpace(game?.SourcesLabel) ? game.SourcesLabel : captured.Source,
-                Foreground = mutedBrush,
-                FontSize = 12.5,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(8, 0, 14, 0)
-            };
-            Grid.SetColumn(storesText, 2);
+            // Col 2: Stores (crisp storefront icons with tooltips)
+            var listStores = game is { SourceCopies.Count: > 0 }
+                ? game.SourceCopies.Where(c => !c.IsRetired).Select(c => c.DisplayLabel).ToArray()
+                : new[] { captured.Source };
+            var storesControl = StorefrontIconView.CreateStoreStrip(listStores, iconSize: 16, tint: mutedBrush, spacing: 7);
+            storesControl.Margin = new Thickness(8, 0, 14, 0);
+            Grid.SetColumn(storesControl, 2);
 
             // Col 3: Playtime (bold)
             var playtimeText = new TextBlock
@@ -321,7 +317,7 @@ public sealed partial class LibraryWindow
             };
             rowGrid.Children.Add(coverBorder);
             rowGrid.Children.Add(titleStack);
-            rowGrid.Children.Add(storesText);
+            rowGrid.Children.Add(storesControl);
             rowGrid.Children.Add(playtimeText);
             rowGrid.Children.Add(menuBtn);
 
@@ -561,7 +557,7 @@ public sealed partial class LibraryWindow
                     "checkbox" => BuildTableCheckboxCell(captured, isChecked, out rowCheckBox),
                     "cover" => BuildTableCoverCell(captured, raisedBrush, accentBrush),
                     "title" => BuildTableTextCell(captured.Title, textBrush, FontWeight.SemiBold),
-                    "stores" => BuildTableTextCell(!string.IsNullOrWhiteSpace(game?.PrimaryStoreLabel) ? game.PrimaryStoreLabel : captured.Source, mutedBrush),
+                    "stores" => BuildTableStoresCell(captured, mutedBrush),
                     "installed" => BuildTableTextCell(ResolveTableInstalledLabel(captured), textBrush),
                     "status" => BuildTableTextCell(game?.CompletionStatusLabel ?? Loc.T("CompletionStatusNone", "No status"), textBrush),
                     "playtime" => BuildTableTextCell(game?.PlaytimeLabel ?? "0 h", textBrush, FontWeight.SemiBold),
@@ -703,6 +699,16 @@ public sealed partial class LibraryWindow
             VerticalAlignment = VerticalAlignment.Center,
             Child = grid
         };
+    }
+
+    private static Control BuildTableStoresCell(LibraryEntry entry, IBrush mutedBrush)
+    {
+        var stores = entry.Game is { SourceCopies.Count: > 0 } g
+            ? g.SourceCopies.Where(c => !c.IsRetired).Select(c => c.DisplayLabel).ToArray()
+            : new[] { entry.Source };
+        var strip = StorefrontIconView.CreateStoreStrip(stores, iconSize: 15, tint: mutedBrush, spacing: 6);
+        strip.Margin = new Thickness(10, 0, 8, 0);
+        return strip;
     }
 
     private static TextBlock BuildTableTextCell(string text, IBrush foreground, FontWeight weight = FontWeight.Normal) => new()

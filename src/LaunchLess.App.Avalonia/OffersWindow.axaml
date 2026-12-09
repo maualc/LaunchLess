@@ -16,19 +16,22 @@
         <TextBlock x:Name="OfferStatus" Foreground="{DynamicResource MutedBrush}" FontSize="12"
                    VerticalAlignment="Center" MaxWidth="360" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
         <Button x:Name="CheckAlertsButton" Content="Check alerts" Click="CheckAlertsClicked" Height="34" Padding="10,4" IsVisible="False" />
-        <ToggleButton x:Name="GridViewToggle" Width="37" Height="34" Padding="6" IsChecked="True"
+        <ToggleButton x:Name="GridViewToggle" Width="37" Height="34" Padding="0" IsChecked="True"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       ToolTip.Tip="Grid view" AutomationProperties.Name="Grid view" Click="GridViewToggleClicked">
           <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z"
                 Width="15" Height="15" Stretch="Uniform"
                 Stroke="{DynamicResource TextBrush}" StrokeThickness="1.3" />
         </ToggleButton>
-        <ToggleButton x:Name="ListViewToggle" Width="37" Height="34" Padding="6" IsChecked="False"
+        <ToggleButton x:Name="ListViewToggle" Width="37" Height="34" Padding="0" IsChecked="False"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       ToolTip.Tip="List view" AutomationProperties.Name="List view" Click="ListViewToggleClicked">
           <Path Data="M1,3 H15 M1,8 H15 M1,13 H15"
                 Width="15" Height="15" Stretch="Uniform"
                 Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5" />
         </ToggleButton>
-        <Button x:Name="RefreshButton" Width="36" Height="34" Padding="6" Click="RefreshClicked"
+        <Button x:Name="RefreshButton" Width="36" Height="34" Padding="0" Click="RefreshClicked"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                 ToolTip.Tip="{app:Loc UiRefresh, Fallback='Refresh offers'}" AutomationProperties.Name="Refresh offers">
           <Path Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5"
                 Width="15" Height="15" Stretch="Uniform"
@@ -92,7 +95,7 @@
               <TextBlock x:Name="FeaturedSubtitle" Grid.Column="1" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
             </Grid>
 
-            <Grid Height="350" ColumnDefinitions="44,*,280,44">
+            <Grid Height="365" ColumnDefinitions="44,*,310,44">
               <Button x:Name="FeaturedPrevButton" Grid.Column="0" Margin="0,16,6,16" Padding="0"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       Click="FeaturedPrevClicked" AutomationProperties.Name="Previous featured offer">
@@ -123,17 +126,19 @@
                       <TextBlock x:Name="FeaturedHeroStore" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
                     </StackPanel>
 
-                    <StackPanel Grid.Row="1" Margin="0,10,0,8" Spacing="6">
+                    <StackPanel Grid.Row="1" Margin="0,9,0,6" Spacing="5" ClipToBounds="True">
+                      <!-- 2x2 Steam Screenshots Strip (1:1 Windows DesktopOffersView parity) -->
+                      <UniformGrid x:Name="FeaturedScreenshotsGrid" Columns="2" Margin="0,0,-5,0" IsVisible="False" />
                       <TextBlock x:Name="FeaturedHeroPopularity" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
-                      <TextBlock x:Name="FeaturedHeroSummary" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" MaxLines="5" />
+                      <TextBlock x:Name="FeaturedHeroReviews" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis" IsVisible="False" />
+                      <TextBlock x:Name="FeaturedHeroSummary" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" MaxLines="3" />
                       <TextBlock x:Name="FeaturedHeroLowText" Foreground="#67E48A" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="False" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Spacing="10">
                       <Grid ColumnDefinitions="*,Auto">
-                        <Border HorizontalAlignment="Left" VerticalAlignment="Center" Classes="pill" Padding="8,3">
-                          <TextBlock x:Name="FeaturedHeroStoreBadge" FontSize="11" FontWeight="SemiBold" />
-                        </Border>
+                        <app:StoreBadgeIcon x:Name="FeaturedHeroStoreIcon" IconSize="21"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                           <Border x:Name="FeaturedHeroDiscountPill" Background="#A8D891" CornerRadius="4" Padding="7,4" VerticalAlignment="Center">
                             <TextBlock x:Name="FeaturedHeroDiscountText" Foreground="#142519" FontWeight="Bold" FontSize="12" />
@@ -227,19 +232,19 @@
                     <!-- Artwork Stage -->
                     <Border Height="118" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
                       <Grid>
-                        <TextBlock Text="{Binding StoreBadge}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"
-                                   IsVisible="{Binding HasNoImage}" />
+                        <app:StoreBadgeIcon Store="{Binding Store}" IconSize="28" Tint="{DynamicResource MutedBrush}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsVisible="{Binding HasNoImage}" />
                         <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill" />
                         <!-- Top-right Wishlist star pill -->
                         <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"
                                 Background="#B80E1117" CornerRadius="999" Padding="6,2" IsVisible="{Binding IsWishlisted}">
                           <TextBlock Text="★" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
                         </Border>
-                        <!-- Bottom-left Store badge -->
+                        <!-- Bottom-left Store icon badge -->
                         <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6"
-                                Background="#C80E1117" CornerRadius="4" Padding="6,2">
-                          <TextBlock Text="{Binding StoreBadge}" FontSize="10" FontWeight="SemiBold" Foreground="#EEF2F8" />
+                                Background="#C80E1117" CornerRadius="4" Padding="5,4">
+                          <app:StoreBadgeIcon Store="{Binding Store}" IconSize="15" Tint="#EEF2F8" />
                         </Border>
                       </Grid>
                     </Border>
@@ -288,17 +293,17 @@
                   <Grid ColumnDefinitions="138,*,Auto,Auto" ColumnSpacing="14">
                     <Border Width="138" Height="70" CornerRadius="5" ClipToBounds="True" Background="{DynamicResource RaisedBrush}">
                       <Grid>
-                        <TextBlock Text="{Binding StoreBadge}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"
-                                   IsVisible="{Binding HasNoImage}" />
+                        <app:StoreBadgeIcon Store="{Binding Store}" IconSize="22" Tint="{DynamicResource MutedBrush}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsVisible="{Binding HasNoImage}" />
                         <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill" />
                       </Grid>
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
                       <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" />
                       <WrapPanel ItemSpacing="6" LineSpacing="4">
-                        <Border Classes="pill" Padding="8,2">
-                          <TextBlock Text="{Binding StoreBadge}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+                        <Border Classes="pill" Padding="6,3">
+                          <app:StoreBadgeIcon Store="{Binding Store}" IconSize="15" />
                         </Border>
                         <Border Background="#A8D891" CornerRadius="4" Padding="7,2" IsVisible="{Binding HasDiscountBadge}">
                           <TextBlock Text="{Binding DiscountBadge}" FontSize="11" FontWeight="Bold" Foreground="#142519" />
