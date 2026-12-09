@@ -117,6 +117,7 @@ public sealed partial class ConsoleShellWindow : Window
     private readonly List<(ConsoleSection Section, int OffersSubTab, Button Button, global::Avalonia.Controls.Shapes.Path Icon, TextBlock Label)> _topNavTabs = [];
     private readonly Border _headerSeparator;
     private readonly Border _footerSeparator;
+    private readonly StackPanel _topHeaderBar;
     private readonly TextBlock _noticeText;
     private readonly Border _lightboxOverlay;
     private readonly Image _lightboxImage;
@@ -423,6 +424,7 @@ public sealed partial class ConsoleShellWindow : Window
                 _headerSeparator
             }
         };
+        _topHeaderBar = header;
 
         _sectionHost = new ContentControl { Margin = new Thickness(36, 6, 36, 8) };
         _footerSeparator = new Border
@@ -610,22 +612,58 @@ public sealed partial class ConsoleShellWindow : Window
             }
         };
 
-        // Windows-matching Rare Trophy full-screen detail overlay (ControllerWindow.Trophies.cs ShowRareTrophy)
+        // Windows-matching Rare Trophy / Achievement Detail full-screen overlay (ControllerWindow.Trophies.cs ShowRareTrophy)
         _rareTrophyHost = new StackPanel
         {
-            MaxWidth = 680,
-            Spacing = 14,
+            MaxWidth = 760,
+            Spacing = 10,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
+        };
+        var trophyBackHint = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false,
+            Children =
+            {
+                new Border
+                {
+                    Width = 22,
+                    Height = 22,
+                    CornerRadius = new CornerRadius(11),
+                    BorderBrush = Brushes.White,
+                    BorderThickness = new Thickness(1.6),
+                    VerticalAlignment = VerticalAlignment.Center
+                },
+                new TextBlock
+                {
+                    Text = Loc.T("UiBack", "Back"),
+                    FontSize = 17,
+                    Foreground = Brushes.White,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            }
         };
         _rareTrophyOverlay = new Border
         {
             IsVisible = false,
             Background = new SolidColorBrush(Color.FromArgb(236, 0, 0, 0)),
-            Padding = new Thickness(40),
-            Child = _rareTrophyHost
+            Padding = new Thickness(40, 28),
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = new Grid
+            {
+                Children = { _rareTrophyHost, trophyBackHint }
+            }
         };
-        _rareTrophyOverlay.PointerPressed += (_, _) => _rareTrophyOverlay.IsVisible = false;
+        _rareTrophyOverlay.PointerPressed += (_, e) =>
+        {
+            _rareTrophyOverlay.IsVisible = false;
+            _uiSounds.Play(UiSound.Back);
+            e.Handled = true;
+        };
 
         // Windows-matching vector gamepad entry animation overlay
         _entryBanner = new Border
@@ -1401,7 +1439,10 @@ public sealed partial class ConsoleShellWindow : Window
                     if (returnToGame && _selectedGame is not null)
                         NavigateToSection((int)ConsoleSection.GamePage);
                     else
+                    {
+                        UpdateHeroBackdropForSelectedGame();
                         RenderActiveSection();
+                    }
                     break;
                 }
                 if (TryHandleOffersBack()) break;
@@ -1447,6 +1488,9 @@ public sealed partial class ConsoleShellWindow : Window
     {
         _achievementsReturnToGamePage = ActiveSection == ConsoleSection.GamePage;
         _achievementsDetailGame = game;
+        _perGameAchSearch = "";
+        _perGameAchFilter = "all";
+        _perGameAchCopyId = null;
         NavigateToSection((int)ConsoleSection.Trophies);
     }
 
@@ -1534,6 +1578,13 @@ public sealed partial class ConsoleShellWindow : Window
 
     private void RenderActiveSection()
     {
+        var isPerGameAchievements = ActiveSection == ConsoleSection.Trophies && _achievementsDetailGame is not null;
+        _topHeaderBar.IsVisible = !isPerGameAchievements;
+        var showSeparators = !isPerGameAchievements
+            && ActiveSection is not ConsoleSection.Home and not ConsoleSection.GamePage and not ConsoleSection.Offers;
+        _headerSeparator.IsVisible = showSeparators;
+        _footerSeparator.IsVisible = showSeparators;
+
         _sectionHost.Content = ActiveSection switch
         {
             ConsoleSection.Home => _activeHomeSubPage is { } sub ? BuildHomeUtilitySubPage(sub) : BuildPersistentHomeView(),
@@ -2176,8 +2227,9 @@ public sealed partial class ConsoleShellWindow : Window
 
     private void UpdateHeroBackdropForSelectedGame()
     {
-        var showHero = ActiveSection is ConsoleSection.Home or ConsoleSection.GamePage;
-        var game = showHero ? _selectedGame : null;
+        var perGameAch = ActiveSection == ConsoleSection.Trophies ? _achievementsDetailGame : null;
+        var showHero = perGameAch is not null || ActiveSection is ConsoleSection.Home or ConsoleSection.GamePage;
+        var game = perGameAch ?? (showHero ? _selectedGame : null);
         var heroKey = game is not null ? $"game:{game.Id}" : null;
         if (string.Equals(_lastHeroSource, heroKey, StringComparison.Ordinal)) return;
         _lastHeroSource = heroKey;
@@ -2603,46 +2655,87 @@ public sealed partial class ConsoleShellWindow : Window
         _lightboxCounter.Text = hasMulti ? $"{_lightboxGalleryIndex + 1} / {_lightboxGallery.Count}" : "";
     }
 
+    private static string ResolveTrophyGrade(GameAchievement achievement)
+    {
+        if (string.Equals(achievement.Provider, "Epic", StringComparison.OrdinalIgnoreCase))
+        {
+            var official = achievement.Tier?.Trim().ToLowerInvariant();
+            if (official is "gold" or "silver" or "bronze" or "platinum")
+                return CultureInfo.InvariantCulture.TextInfo.ToTitleCase(official);
+        }
+        return achievement.RarityPercent switch
+        {
+            >= 0 and < 5 => "Gold",
+            >= 5 and < 25 => "Silver",
+            >= 25 and <= 100 => "Bronze",
+            _ => ""
+        };
+    }
+
+    private static IBrush ResolveTrophyBrush(string grade) => grade switch
+    {
+        "Gold" => new SolidColorBrush(Color.Parse("#E8C46A")),
+        "Silver" => new SolidColorBrush(Color.Parse("#C0C4CC")),
+        "Bronze" => new SolidColorBrush(Color.Parse("#D79A70")),
+        "Platinum" => new SolidColorBrush(Color.Parse("#C8D9FF")),
+        _ => ConsoleThemeHelper.MutedBrush
+    };
+
+    private static string ResolveTrophyGradeLabel(string grade) => grade switch
+    {
+        "Gold" => LocalizationService.Translate("Oro"),
+        "Silver" => LocalizationService.Translate("Plata"),
+        "Bronze" => LocalizationService.Translate("Bronce"),
+        "Platinum" => LocalizationService.Translate("Platino"),
+        _ => ""
+    };
+
+    private static string FormatTrophyGradeSummary(GameAchievement achievement)
+    {
+        var grade = ResolveTrophyGrade(achievement);
+        var label = grade.Length > 0 ? ResolveTrophyGradeLabel(grade) : "";
+        var rarity = achievement.RarityPercent is >= 0 and <= 100
+            ? $"{achievement.RarityPercent.Value:0.#}%"
+            : "";
+        return label.Length > 0 && rarity.Length > 0 ? $"{label} · {rarity}"
+            : label.Length > 0 ? label
+            : rarity;
+    }
+
     private void ShowRareTrophyOverlay(ConsoleTrophyEntry entry)
     {
-        _rareTrophyHost.Children.Clear();
-        var ach = entry.Achievement;
         var game = _games.FirstOrDefault(g => g.Id == entry.GameId);
-        var gameTitle = game?.Title ?? "Game";
-        var provider = game?.PrimaryStoreLabel ?? "";
+        ShowAchievementDetailOverlay(game?.Title ?? "Game", entry.Achievement, game?.PrimaryStoreLabel);
+    }
 
-        var artBox = new Border
-        {
-            Width = 128,
-            Height = 128,
-            CornerRadius = new CornerRadius(6),
-            ClipToBounds = true,
-            Background = ConsoleThemeHelper.RaisedBrush,
-            BorderBrush = ConsoleThemeHelper.LineBrush,
-            BorderThickness = new Thickness(1),
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        var fallbackTrophy = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 52, ConsoleThemeHelper.GoldBrush, 1.6);
-        var img = new Image { Stretch = Stretch.UniformToFill };
+    private void ShowAchievementDetailOverlay(string gameTitle, GameAchievement ach, string? fallbackStore = null)
+    {
+        _rareTrophyHost.Children.Clear();
+        var provider = !string.IsNullOrWhiteSpace(ach.Provider) ? ach.Provider : (fallbackStore ?? "");
+        var grade = ResolveTrophyGrade(ach);
+        var gradeBrush = ResolveTrophyBrush(grade);
+
+        var fallbackTrophy = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 54, gradeBrush, 1.6);
+        var img = new Image { Stretch = Stretch.Uniform, Opacity = ach.IsUnlocked ? 1.0 : 0.6 };
         var iconSources = BuildAchievementIconSources(ach.IconUrl);
         if (iconSources.Length > 0)
-            AvaloniaArtworkCache.LoadIntoImage(img, iconSources, 192, ok => { if (ok) fallbackTrophy.IsVisible = false; }, _lifetime.Token);
-        artBox.Child = new Grid
+            AvaloniaArtworkCache.LoadIntoImage(img, iconSources, 256, ok => { if (ok) fallbackTrophy.IsVisible = false; }, _lifetime.Token);
+
+        var artBox = new Grid
         {
+            Width = 112,
+            Height = 112,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 6),
             Children = { fallbackTrophy, img }
         };
-
-        var rarityText = ach.RarityPercent is > 0
-            ? $"{ach.RarityPercent.Value:0.0}% of players unlocked this"
-            : "Unlocked achievement";
-        var unlockedDate = ach.UnlockedAtUtc?.ToLocalTime().ToString("f", CultureInfo.CurrentCulture) ?? "";
 
         _rareTrophyHost.Children.Add(artBox);
         _rareTrophyHost.Children.Add(new TextBlock
         {
             Text = ach.Name,
-            FontSize = 30,
-            FontWeight = FontWeight.SemiBold,
+            FontSize = 28,
+            FontWeight = FontWeight.Normal,
             Foreground = Brushes.White,
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
@@ -2650,9 +2743,9 @@ public sealed partial class ConsoleShellWindow : Window
         });
         _rareTrophyHost.Children.Add(new TextBlock
         {
-            Text = string.IsNullOrWhiteSpace(provider) ? gameTitle : $"{gameTitle}  ·  {provider}",
-            FontSize = 18,
-            Foreground = ConsoleThemeHelper.AccentBrush,
+            Text = string.IsNullOrWhiteSpace(provider) ? gameTitle : $"{gameTitle} · {provider}",
+            FontSize = 16,
+            Foreground = ConsoleThemeHelper.MutedBrush,
             TextAlignment = TextAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center
         });
@@ -2661,36 +2754,65 @@ public sealed partial class ConsoleShellWindow : Window
             _rareTrophyHost.Children.Add(new TextBlock
             {
                 Text = ach.Description,
-                FontSize = 20,
-                Foreground = new SolidColorBrush(Color.Parse("#E6E6EA")),
+                FontSize = 18.5,
+                Foreground = new SolidColorBrush(Color.Parse("#EFEFF4")),
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
-                HorizontalAlignment = HorizontalAlignment.Center
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 2)
             });
         }
+
+        var rarity = ach.RarityPercent is >= 0 and <= 100
+            ? $"{ach.RarityPercent.Value:0.#}%"
+            : "";
+        if (grade.Length > 0 || rarity.Length > 0)
+        {
+            var metaRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 4, 0, 0)
+            };
+            if (grade.Length > 0)
+                metaRow.Children.Add(ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 20, gradeBrush, 1.6));
+            if (rarity.Length > 0)
+            {
+                metaRow.Children.Add(new TextBlock
+                {
+                    Text = rarity,
+                    FontSize = 17,
+                    Foreground = new SolidColorBrush(Color.Parse("#EFEFF4")),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+            _rareTrophyHost.Children.Add(metaRow);
+        }
+
+        string statusLine;
+        if (ach.IsUnlocked && ach.UnlockedAtUtc is { } date)
+            statusLine = $"{LocalizationService.Translate("Conseguido")} {date.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)}";
+        else if (ach.IsUnlocked)
+            statusLine = LocalizationService.Translate("Conseguido");
+        else if (ach.ProgressValue is { } current && ach.ProgressTarget is > 0)
+            statusLine = $"{LocalizationService.Translate("Bloqueado")} · {current:N0} / {ach.ProgressTarget.Value:N0}";
+        else
+            statusLine = LocalizationService.Translate("Bloqueado");
+
         _rareTrophyHost.Children.Add(new TextBlock
         {
-            Text = string.IsNullOrWhiteSpace(unlockedDate) ? rarityText : $"{rarityText}  ·  {unlockedDate}",
-            FontSize = 15,
+            Text = statusLine,
+            FontSize = 16,
             Foreground = ConsoleThemeHelper.MutedBrush,
             TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 2, 0, 0)
         });
 
-        var actions = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 12,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Margin = new Thickness(0, 10, 0, 0)
-        };
-        if (game is not null)
-            actions.Children.Add(ConsoleThemeHelper.MakeConsoleButton("View game achievements", () => { _rareTrophyOverlay.IsVisible = false; OpenGameAchievementsPage(game); }, primary: true));
-        actions.Children.Add(ConsoleThemeHelper.MakeConsoleButton(Loc.T("UiClose", "Close"), () => _rareTrophyOverlay.IsVisible = false));
-        _rareTrophyHost.Children.Add(actions);
-
         _rareTrophyOverlay.IsVisible = true;
-        _uiSounds.Play(UiSound.OpenPanel);
+        _uiSounds.Play(UiSound.Confirm);
     }
 
     private static Dictionary<long, (int Unlocked, int Total, double Percent)> BuildGameAchievementSummaries(

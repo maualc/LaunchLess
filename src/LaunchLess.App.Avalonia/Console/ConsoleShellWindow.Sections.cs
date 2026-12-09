@@ -9,6 +9,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using LaunchLess.App.Avalonia.Controls;
 using LaunchLess.Core.Platform;
+using LaunchLess.Core.Services.Achievements;
 using LaunchLess.Core.Services.Sync;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
@@ -61,7 +62,9 @@ public sealed partial class ConsoleShellWindow
     private int _trophiesPageIndex;
     private string _trophiesSortMode = "percent";
     private string _perGameAchFilter = "all";
+    private string _perGameAchSort = "name";
     private string _perGameAchSearch = "";
+    private long? _perGameAchCopyId;
     private bool _downloadsHistoryExpanded;
     private string? _activeSettingsCategory;
     private bool _syncInProgress;
@@ -507,201 +510,623 @@ public sealed partial class ConsoleShellWindow
 
     private Control BuildPerGameAchievementsView(Game game)
     {
-        var backBtn = ConsoleThemeHelper.MakeConsoleButton("Back to Achievements", () =>
+        var availableCopies = game.SourceCopies
+            .Where(c => !c.IsRetired && CoreAchievementProviders.SupportsStoreAchievements(c.Store))
+            .ToArray();
+        var activeCopy = availableCopies.FirstOrDefault(c => c.Id == _perGameAchCopyId)
+            ?? ResolveAchievementCopy(game)
+            ?? availableCopies.FirstOrDefault()
+            ?? game.SourceCopies.FirstOrDefault(c => !c.IsRetired);
+        if (activeCopy is not null)
+            _perGameAchCopyId = activeCopy.Id;
+
+        var backBtn = new Button
         {
+            Content = Loc.T("UiBack", "Back"),
+            FontSize = 17,
+            FontWeight = FontWeight.Normal,
+            Foreground = ConsoleThemeHelper.TextBrush,
+            Background = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(145, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(1),
+            Padding = new Thickness(22, 9),
+            MinWidth = 86,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Cursor = new Cursor(StandardCursorType.Hand)
+        };
+        backBtn.Click += (_, _) =>
+        {
+            _uiSounds.Play(UiSound.Back);
+            var returnToGame = _achievementsReturnToGamePage;
             _achievementsDetailGame = null;
-            RenderActiveSection();
-        }, iconData: ConsoleThemeHelper.IconBack, minHeight: 44, fontSize: 15);
+            _achievementsReturnToGamePage = false;
+            if (returnToGame && _selectedGame is not null)
+                NavigateToSection((int)ConsoleSection.GamePage);
+            else
+            {
+                UpdateHeroBackdropForSelectedGame();
+                RenderActiveSection();
+            }
+        };
 
-        var rowsHost = new StackPanel { Spacing = 8 };
-        rowsHost.Children.Add(ConsoleThemeHelper.MakeSectionSurface(new TextBlock
+        var menuBtn = BuildConsoleTopIconButton(ConsoleThemeHelper.IconMenu, Loc.T("UiQuickMenu", "Quick Menu"), OpenConsoleQuickMenu);
+        menuBtn.HorizontalAlignment = HorizontalAlignment.Right;
+
+        var topBar = new Grid
         {
-            Text = "Loading achievements…",
-            FontSize = 16,
-            Foreground = ConsoleThemeHelper.MutedBrush
-        }));
-        var summaryText = new TextBlock { Text = "Loading…", FontSize = 16, Foreground = ConsoleThemeHelper.MutedBrush };
-        var progressBar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6, Foreground = ConsoleThemeHelper.AccentBrush, Background = ConsoleThemeHelper.RaisedBrush };
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            Margin = new Thickness(0, 6, 0, 12),
+            Children =
+            {
+                backBtn,
+                new Border { [Grid.ColumnProperty] = 2, Child = menuBtn }
+            }
+        };
 
-        var syncGameBtn = ConsoleThemeHelper.MakeConsoleButton("Sync", () =>
+        // Game logo (with game title fallback, matching Windows ControllerWindow.GameDetails.cs)
+        var titleFallback = new TextBlock
+        {
+            Text = game.Title,
+            FontSize = 32,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ConsoleThemeHelper.TextBrush,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        var logoImg = new Image
+        {
+            MaxHeight = 76,
+            MaxWidth = 520,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Stretch = Stretch.Uniform,
+            IsVisible = false
+        };
+        var titleSlot = new Grid
+        {
+            Height = 76,
+            MaxWidth = 560,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 2, 0, 10),
+            Children = { titleFallback, logoImg }
+        };
+        var cachedLogo = _coreServices?.MediaGallery.GetCachedTitleLogoPath(game);
+        var logoCandidates = AvaloniaArtworkCache.GetLogoCandidates(game, cachedLogoPath: cachedLogo);
+        if (logoCandidates.Count > 0)
+        {
+            AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, logoCandidates, 680, ok =>
+            {
+                if (ok) { logoImg.IsVisible = true; titleFallback.IsVisible = false; }
+            }, _lifetime.Token);
+        }
+        else if (_coreServices?.MediaGallery is { } logoGallery)
         {
             _ = Task.Run(async () =>
             {
-                if (_coreServices?.AchievementSync is not { } sync) return;
-                var targetCopy = ResolveAchievementCopy(game);
-                if (targetCopy is null) return;
-                try { await sync.SyncAsync(targetCopy, _lifetime.Token, forceRefresh: true).ConfigureAwait(false); }
-                catch { }
                 try
                 {
-                    var copySummaries = await _store.GetAchievementCardSummariesAsync(_lifetime.Token).ConfigureAwait(false);
-                    var consoleTrophies = await _store.GetConsoleTrophiesAsync(_lifetime.Token).ConfigureAwait(false);
+                    var found = await logoGallery.FindTitleLogoAsync(game, _lifetime.Token).ConfigureAwait(false);
+                    if (_closed || string.IsNullOrWhiteSpace(found)) return;
                     Dispatcher.UIThread.Post(() =>
                     {
-                        if (_closed) return;
-                        _achievementSummaries = BuildGameAchievementSummaries(_games, copySummaries);
-                        _consoleTrophies = consoleTrophies;
-                        if (_achievementsDetailGame?.Id == game.Id) RenderActiveSection();
+                        if (_closed || _achievementsDetailGame?.Id != game.Id || logoImg.IsVisible) return;
+                        AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, [found], 680, ok =>
+                        {
+                            if (ok) { logoImg.IsVisible = true; titleFallback.IsVisible = false; }
+                        }, _lifetime.Token);
                     });
                 }
                 catch { }
             }, _lifetime.Token);
-        }, iconData: ConsoleThemeHelper.IconRefresh, minHeight: 40, fontSize: 14);
+        }
 
-        var filterBar = new WrapPanel
+        // Summary labels + trophy grade counters + slim progress bar + 4 square icon buttons (matching Windows AddTrophySummary)
+        var unlockedCountText = new TextBlock
         {
-            ItemSpacing = 8,
+            Text = "Loading…",
+            FontSize = 23,
+            FontWeight = FontWeight.Normal,
+            Foreground = ConsoleThemeHelper.TextBrush
+        };
+        var percentText = new TextBlock
+        {
+            Text = "",
+            FontSize = 16,
+            Foreground = ConsoleThemeHelper.MutedBrush,
+            Margin = new Thickness(0, 2, 0, 0)
+        };
+        var tiersHost = new WrapPanel
+        {
+            ItemSpacing = 28,
             LineSpacing = 8,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(24, 0, 0, 0)
+        };
+        var summaryHeader = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("2*,3*"),
+            Margin = new Thickness(0, 0, 0, 8),
             Children =
             {
-                ConsoleThemeHelper.MakeConsoleButton(
-                    string.IsNullOrWhiteSpace(_perGameAchSearch) ? "Search" : $"\"{_perGameAchSearch}\"",
-                    () =>
-                    {
-                        _virtualKeyboardCustomSubmit = txt => { _perGameAchSearch = txt.Trim(); RenderActiveSection(); };
-                        _virtualKeyboard.Open(_perGameAchSearch, $"Search {game.Title} achievements");
-                    },
-                    iconData: ConsoleThemeHelper.IconSearch, minHeight: 40, fontSize: 14),
-                ConsoleThemeHelper.MakeChipButton("All", _perGameAchFilter == "all", () => { _perGameAchFilter = "all"; RenderActiveSection(); }, fontSize: 14, minHeight: 40),
-                ConsoleThemeHelper.MakeChipButton("Unlocked", _perGameAchFilter == "unlocked", () => { _perGameAchFilter = "unlocked"; RenderActiveSection(); }, fontSize: 14, minHeight: 40),
-                ConsoleThemeHelper.MakeChipButton("Locked", _perGameAchFilter == "locked", () => { _perGameAchFilter = "locked"; RenderActiveSection(); }, fontSize: 14, minHeight: 40),
-                syncGameBtn
+                new StackPanel { Children = { unlockedCountText, percentText } },
+                new Border { [Grid.ColumnProperty] = 1, VerticalAlignment = VerticalAlignment.Center, Child = tiersHost }
             }
         };
+
+        var progressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Height = 4,
+            Foreground = new SolidColorBrush(Color.Parse("#D8DCE3")),
+            Background = new SolidColorBrush(Color.FromArgb(65, 255, 255, 255)),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 32, 0)
+        };
+
+        Button MakeAchToolbarButton(string iconData, string tooltip, Action onClick, bool active = false)
+        {
+            var btn = new Button
+            {
+                Width = 56,
+                Height = 56,
+                Background = active ? new SolidColorBrush(Color.FromArgb(55, 255, 255, 255)) : Brushes.Transparent,
+                BorderBrush = active ? ConsoleThemeHelper.AccentBrush : new SolidColorBrush(Color.FromArgb(95, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(1),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Content = ConsoleThemeHelper.MakeIcon(iconData, 22, active ? ConsoleThemeHelper.AccentBrush : new SolidColorBrush(Color.Parse("#D0D4DC")), 1.6)
+            };
+            ToolTip.SetTip(btn, tooltip);
+            btn.Click += (_, _) => onClick();
+            return btn;
+        }
+
+        var searchToolbarBtn = MakeAchToolbarButton(
+            ConsoleThemeHelper.IconSearch,
+            string.IsNullOrWhiteSpace(_perGameAchSearch) ? "Search achievements" : $"Search: \"{_perGameAchSearch}\"",
+            () =>
+            {
+                _virtualKeyboardCustomSubmit = txt => { _perGameAchSearch = txt.Trim(); RenderActiveSection(); };
+                _virtualKeyboard.Open(_perGameAchSearch, $"Search {game.Title} achievements");
+            },
+            active: !string.IsNullOrWhiteSpace(_perGameAchSearch));
+
+        var syncToolbarBtn = MakeAchToolbarButton(
+            ConsoleThemeHelper.IconRefresh,
+            "Sync achievements",
+            () =>
+            {
+                if (_coreServices?.AchievementSync is not { } sync) return;
+                var targetCopy = activeCopy ?? ResolveAchievementCopy(game);
+                if (targetCopy is null) return;
+                ShowConsoleNotice("Syncing achievements…");
+                _ = Task.Run(async () =>
+                {
+                    try { await sync.SyncAsync(targetCopy, _lifetime.Token, forceRefresh: true).ConfigureAwait(false); }
+                    catch { }
+                    try
+                    {
+                        var copySummaries = await _store.GetAchievementCardSummariesAsync(_lifetime.Token).ConfigureAwait(false);
+                        var consoleTrophies = await _store.GetConsoleTrophiesAsync(_lifetime.Token).ConfigureAwait(false);
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            if (_closed) return;
+                            _achievementSummaries = BuildGameAchievementSummaries(_games, copySummaries);
+                            _consoleTrophies = consoleTrophies;
+                            if (_achievementsDetailGame?.Id == game.Id) RenderActiveSection();
+                        });
+                    }
+                    catch { }
+                }, _lifetime.Token);
+            });
+
+        var sortLabel = _perGameAchSort switch
+        {
+            "unlocked" => "Sort: Unlocked first",
+            "rarity" => "Sort: Rarest first",
+            _ => "Sort: Alphabetical"
+        };
+        var sortToolbarBtn = MakeAchToolbarButton(
+            ConsoleThemeHelper.IconLibrary,
+            sortLabel,
+            () =>
+            {
+                _perGameAchSort = _perGameAchSort switch
+                {
+                    "name" => "unlocked",
+                    "unlocked" => "rarity",
+                    _ => "name"
+                };
+                var nextLabel = _perGameAchSort switch
+                {
+                    "unlocked" => "Sorted by: Unlocked first",
+                    "rarity" => "Sorted by: Rarest first",
+                    _ => "Sorted by: Alphabetical"
+                };
+                ShowConsoleNotice(nextLabel);
+                RenderActiveSection();
+            },
+            active: _perGameAchSort != "name");
+
+        var filterLabel = _perGameAchFilter switch
+        {
+            "unlocked" => "Filter: Unlocked only",
+            "locked" => "Filter: Locked only",
+            _ => "Filter: All achievements"
+        };
+        var filterToolbarBtn = MakeAchToolbarButton(
+            ConsoleThemeHelper.IconFilter,
+            filterLabel,
+            () =>
+            {
+                _perGameAchFilter = _perGameAchFilter switch
+                {
+                    "all" => "unlocked",
+                    "unlocked" => "locked",
+                    _ => "all"
+                };
+                var nextLabel = _perGameAchFilter switch
+                {
+                    "unlocked" => "Filter: Unlocked",
+                    "locked" => "Filter: Locked",
+                    _ => "Filter: All"
+                };
+                ShowConsoleNotice(nextLabel);
+                RenderActiveSection();
+            },
+            active: _perGameAchFilter != "all");
+
+        var toolbar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { searchToolbarBtn, syncToolbarBtn, sortToolbarBtn, filterToolbarBtn }
+        };
+
+        var progressRow = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("2*,3*"),
+            Margin = new Thickness(0, 0, 0, 12),
+            Children =
+            {
+                progressBar,
+                new Border { [Grid.ColumnProperty] = 1, Child = toolbar }
+            }
+        };
+
+        // Achievement copy row (matches Windows: trophy icon + "Achievement copy" / "Choose which store's achievements to show." + "Steam >")
+        Border? copySelectorRow = null;
+        if (activeCopy is not null)
+        {
+            var copyRowGrid = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                ColumnSpacing = 14,
+                Children =
+                {
+                    ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 22, ConsoleThemeHelper.TextBrush, 1.5),
+                    new StackPanel
+                    {
+                        [Grid.ColumnProperty] = 1,
+                        Spacing = 2,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Children =
+                        {
+                            new TextBlock { Text = LocalizationService.Translate("Copia de logros"), FontSize = 18.5, Foreground = ConsoleThemeHelper.TextBrush },
+                            new TextBlock { Text = LocalizationService.Translate("Elige la tienda de la que se muestran los logros."), FontSize = 13, Foreground = ConsoleThemeHelper.MutedBrush }
+                        }
+                    },
+                    new StackPanel
+                    {
+                        [Grid.ColumnProperty] = 2,
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 6,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Children =
+                        {
+                            new TextBlock { Text = activeCopy.DisplayLabel, FontSize = 15.5, Foreground = ConsoleThemeHelper.TextBrush, VerticalAlignment = VerticalAlignment.Center },
+                            new TextBlock { Text = "›", FontSize = 18, Foreground = ConsoleThemeHelper.MutedBrush, VerticalAlignment = VerticalAlignment.Center }
+                        }
+                    }
+                }
+            };
+            copySelectorRow = new Border
+            {
+                Background = Brushes.Transparent,
+                BorderBrush = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)),
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(6, 10, 6, 12),
+                Margin = new Thickness(0, 0, 0, 6),
+                Cursor = availableCopies.Length > 1 ? new Cursor(StandardCursorType.Hand) : Cursor.Default,
+                Child = copyRowGrid
+            };
+            if (availableCopies.Length > 1)
+            {
+                copySelectorRow.PointerPressed += (_, e) =>
+                {
+                    var idx = Array.FindIndex(availableCopies, c => c.Id == activeCopy.Id);
+                    var next = availableCopies[(idx + 1) % availableCopies.Length];
+                    _perGameAchCopyId = next.Id;
+                    _uiSounds.Play(UiSound.Navigate);
+                    RenderActiveSection();
+                    e.Handled = true;
+                };
+            }
+        }
+
+        var rowsHost = new StackPanel { Spacing = 0 };
+        rowsHost.Children.Add(new TextBlock
+        {
+            Text = "Loading achievements…",
+            FontSize = 16,
+            Foreground = ConsoleThemeHelper.MutedBrush,
+            Margin = new Thickness(8, 18)
+        });
+
+        void PopulateTrophyTiers(IReadOnlyList<GameAchievement> all, double pct)
+        {
+            tiersHost.Children.Clear();
+            var verified = all.Where(a => a.IsVerified).ToArray();
+            var hasVerified = verified.Length > 0;
+            var sourceList = hasVerified ? verified : all;
+            foreach (var grade in new[] { "Platinum", "Gold", "Silver", "Bronze" })
+            {
+                int unlocked;
+                int total;
+                if (grade == "Platinum")
+                {
+                    total = sourceList.Count > 0 ? 1 : 0;
+                    unlocked = total > 0 && pct >= 100 ? 1 : 0;
+                }
+                else
+                {
+                    var matching = sourceList.Where(a => ResolveTrophyGrade(a) == grade).ToArray();
+                    unlocked = matching.Count(a => a.IsUnlocked);
+                    total = matching.Length;
+                }
+
+                var tierStack = new StackPanel
+                {
+                    Spacing = 2,
+                    Children =
+                    {
+                        new StackPanel
+                        {
+                            Orientation = Orientation.Horizontal,
+                            Spacing = 8,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Children =
+                            {
+                                ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 24, ResolveTrophyBrush(grade), 1.6),
+                                new TextBlock { Text = $"{unlocked} / {total}", FontSize = 21, Foreground = ConsoleThemeHelper.TextBrush, VerticalAlignment = VerticalAlignment.Center }
+                            }
+                        },
+                        new TextBlock
+                        {
+                            Text = ResolveTrophyGradeLabel(grade),
+                            FontSize = 12.5,
+                            Foreground = ConsoleThemeHelper.MutedBrush
+                        }
+                    }
+                };
+                tiersHost.Children.Add(tierStack);
+            }
+        }
 
         _ = Task.Run(async () =>
         {
             try
             {
-                var (all, statusMessage) = await LoadAllAchievementsWithStatusForGameAsync(game, preferredCopy: null, _lifetime.Token).ConfigureAwait(false);
+                var (all, statusMessage) = await LoadAllAchievementsWithStatusForGameAsync(game, preferredCopy: activeCopy, _lifetime.Token).ConfigureAwait(false);
                 var unlockedCount = all.Count(a => a.IsUnlocked);
                 var pct = all.Count > 0 ? unlockedCount * 100.0 / all.Count : 0;
-                var filtered = all.Where(a =>
+                IEnumerable<GameAchievement> query = all.Where(a =>
                     (_perGameAchFilter == "all" || (_perGameAchFilter == "unlocked" ? a.IsUnlocked : !a.IsUnlocked))
                     && (string.IsNullOrWhiteSpace(_perGameAchSearch)
                         || a.Name.Contains(_perGameAchSearch, StringComparison.OrdinalIgnoreCase)
-                        || (!string.IsNullOrWhiteSpace(a.Description) && a.Description.Contains(_perGameAchSearch, StringComparison.OrdinalIgnoreCase))))
-                    .OrderByDescending(a => a.IsUnlocked)
-                    .ThenBy(a => a.RarityPercent ?? 100)
-                    .ToArray();
+                        || (!string.IsNullOrWhiteSpace(a.Description) && a.Description.Contains(_perGameAchSearch, StringComparison.OrdinalIgnoreCase))));
+
+                query = _perGameAchSort switch
+                {
+                    "unlocked" => query.OrderByDescending(a => a.IsUnlocked).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase),
+                    "rarity" => query.OrderBy(a => a.RarityPercent ?? 101).ThenByDescending(a => a.IsUnlocked).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase),
+                    _ => query.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
+                };
+                var filtered = query.ToArray();
 
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (_closed || _achievementsDetailGame?.Id != game.Id) return;
                     if (all.Count > 0)
                         _achievementSummaries[game.Id] = (unlockedCount, all.Count, pct);
-                    summaryText.Text = all.Count > 0
-                        ? $"{unlockedCount} / {all.Count} unlocked ({pct:0}%)  ·  {game.PrimaryStoreLabel}"
-                        : (string.IsNullOrWhiteSpace(statusMessage) ? $"No achievements synced yet  ·  {game.PrimaryStoreLabel}" : $"{statusMessage}  ·  {game.PrimaryStoreLabel}");
+
+                    unlockedCountText.Text = all.Count > 0
+                        ? $"{unlockedCount} of {all.Count} unlocked"
+                        : (string.IsNullOrWhiteSpace(statusMessage) ? "No achievements synced yet" : statusMessage);
+                    percentText.Text = all.Count > 0 ? $"{Math.Floor(pct):0} % complete" : "";
                     progressBar.Value = pct;
+                    PopulateTrophyTiers(all, pct);
                     rowsHost.Children.Clear();
 
                     if (filtered.Length == 0)
                     {
-                        rowsHost.Children.Add(ConsoleThemeHelper.MakeSectionSurface(new TextBlock
+                        rowsHost.Children.Add(new TextBlock
                         {
                             Text = all.Count == 0
                                 ? (string.IsNullOrWhiteSpace(statusMessage) ? "No achievements synced yet for this game. Select Sync above." : statusMessage)
                                 : "No achievements match this filter.",
                             FontSize = 16,
                             Foreground = ConsoleThemeHelper.MutedBrush,
-                            TextWrapping = TextWrapping.Wrap
-                        }));
+                            TextWrapping = TextWrapping.Wrap,
+                            Margin = new Thickness(8, 20)
+                        });
                         return;
                     }
 
+                    var storeLabel = activeCopy?.DisplayLabel ?? game.PrimaryStoreLabel;
                     foreach (var a in filtered)
                     {
                         var captured = a;
-                        var fallbackIcon = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 24, captured.IsUnlocked ? ConsoleThemeHelper.GoldBrush : ConsoleThemeHelper.MutedBrush, 1.6);
+                        var grade = ResolveTrophyGrade(captured);
+                        var gradeBrush = ResolveTrophyBrush(grade);
+                        var gradeSummary = FormatTrophyGradeSummary(captured);
+
+                        var fallbackIcon = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 24, gradeBrush, 1.6);
                         var iconImg = new Image { Stretch = Stretch.UniformToFill, Opacity = captured.IsUnlocked ? 1.0 : 0.42 };
                         var iconSources = BuildAchievementIconSources(captured.IconUrl);
                         if (iconSources.Length > 0)
                             AvaloniaArtworkCache.LoadIntoImage(iconImg, iconSources, 96, ok => { if (ok) fallbackIcon.IsVisible = false; }, _lifetime.Token);
 
-                        var row = new Grid
+                        var statusRow = new WrapPanel { ItemSpacing = 12, LineSpacing = 2, Margin = new Thickness(0, 3, 0, 0) };
+                        statusRow.Children.Add(new TextBlock
                         {
-                            ColumnDefinitions = new ColumnDefinitions("56,*,Auto"),
-                            ColumnSpacing = 14,
+                            Text = captured.IsUnlocked ? LocalizationService.Translate("Conseguido") : LocalizationService.Translate("Bloqueado"),
+                            FontSize = 13.5,
+                            Foreground = captured.IsUnlocked ? ConsoleThemeHelper.MutedBrush : new SolidColorBrush(Color.Parse("#8A8E98"))
+                        });
+                        if (captured.IsUnlocked && captured.UnlockedAtUtc is { } unlockedAt)
+                        {
+                            statusRow.Children.Add(new TextBlock
+                            {
+                                Text = $"{LocalizationService.Translate("Conseguido")} {unlockedAt.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture)}",
+                                FontSize = 13.5,
+                                Foreground = ConsoleThemeHelper.MutedBrush
+                            });
+                        }
+                        else if (!captured.IsUnlocked && captured.ProgressValue is { } cur && captured.ProgressTarget is > 0)
+                        {
+                            statusRow.Children.Add(new TextBlock
+                            {
+                                Text = $"{cur:N0} / {captured.ProgressTarget.Value:N0}",
+                                FontSize = 13.5,
+                                Foreground = ConsoleThemeHelper.MutedBrush
+                            });
+                        }
+
+                        var gradeCell = new StackPanel
+                        {
+                            [Grid.ColumnProperty] = 3,
+                            Orientation = Orientation.Horizontal,
+                            Spacing = 8,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            HorizontalAlignment = HorizontalAlignment.Right,
+                            IsVisible = grade.Length > 0 || gradeSummary.Length > 0
+                        };
+                        if (grade.Length > 0)
+                            gradeCell.Children.Add(ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 20, gradeBrush, 1.5));
+                        if (gradeSummary.Length > 0)
+                        {
+                            gradeCell.Children.Add(new TextBlock
+                            {
+                                Text = gradeSummary,
+                                FontSize = 14,
+                                Foreground = new SolidColorBrush(Color.Parse("#D0D2DA")),
+                                VerticalAlignment = VerticalAlignment.Center
+                            });
+                        }
+
+                        var rowGrid = new Grid
+                        {
+                            ColumnDefinitions = new ColumnDefinitions("56,2*,3*,Auto"),
+                            ColumnSpacing = 18,
                             Children =
                             {
-                                new Border { Width = 56, Height = 56, CornerRadius = new CornerRadius(3), ClipToBounds = true, Background = ConsoleThemeHelper.RaisedBrush, Child = new Grid { Children = { fallbackIcon, iconImg } } },
+                                new Border
+                                {
+                                    Width = 48,
+                                    Height = 48,
+                                    CornerRadius = new CornerRadius(3),
+                                    ClipToBounds = true,
+                                    Background = new SolidColorBrush(Color.FromArgb(140, 22, 24, 30)),
+                                    VerticalAlignment = VerticalAlignment.Center,
+                                    Child = new Grid { Children = { fallbackIcon, iconImg } }
+                                },
                                 new StackPanel
                                 {
                                     [Grid.ColumnProperty] = 1,
                                     VerticalAlignment = VerticalAlignment.Center,
-                                    Spacing = 3,
                                     Children =
                                     {
-                                        new TextBlock { Text = captured.Name, FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = captured.IsUnlocked ? ConsoleThemeHelper.TextBrush : ConsoleThemeHelper.MutedBrush },
-                                        new TextBlock { Text = captured.Description ?? "", FontSize = 14, Foreground = ConsoleThemeHelper.MutedBrush, TextWrapping = TextWrapping.Wrap, MaxLines = 2 }
+                                        new TextBlock
+                                        {
+                                            Text = captured.Name,
+                                            FontSize = 19,
+                                            FontWeight = FontWeight.SemiBold,
+                                            Foreground = captured.IsUnlocked ? Brushes.White : new SolidColorBrush(Color.Parse("#B4B8C2")),
+                                            TextWrapping = TextWrapping.Wrap
+                                        },
+                                        statusRow
                                     }
                                 },
-                                new StackPanel
+                                new TextBlock
                                 {
                                     [Grid.ColumnProperty] = 2,
-                                    VerticalAlignment = VerticalAlignment.Center,
-                                    HorizontalAlignment = HorizontalAlignment.Right,
-                                    Spacing = 2,
-                                    Children =
-                                    {
-                                        new TextBlock { Text = captured.RarityPercent is > 0 ? $"{captured.RarityPercent.Value:0.0}%" : (captured.IsUnlocked ? "Unlocked" : "Locked"), FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = captured.IsUnlocked ? ConsoleThemeHelper.GoldBrush : ConsoleThemeHelper.MutedBrush, HorizontalAlignment = HorizontalAlignment.Right },
-                                        new TextBlock { Text = captured.UnlockedAtUtc?.ToLocalTime().ToString("d", CultureInfo.CurrentCulture) ?? "", FontSize = 12, Foreground = ConsoleThemeHelper.MutedBrush, HorizontalAlignment = HorizontalAlignment.Right }
-                                    }
-                                }
+                                    Text = captured.Description ?? "",
+                                    FontSize = 15.5,
+                                    Foreground = new SolidColorBrush(Color.Parse("#E2E4EC")),
+                                    TextWrapping = TextWrapping.Wrap,
+                                    VerticalAlignment = VerticalAlignment.Center
+                                },
+                                gradeCell
                             }
                         };
-                        var card = ConsoleThemeHelper.MakeSectionSurface(row, new Thickness(14, 10));
-                        card.Cursor = new Cursor(StandardCursorType.Hand);
-                        card.PointerPressed += (_, _) =>
+
+                        var rowSurface = new Border
                         {
-                            if (captured.IsUnlocked)
-                            {
-                                ShowRareTrophyOverlay(new ConsoleTrophyEntry(game.Id, 0, 0, captured));
-                            }
+                            Background = Brushes.Transparent,
+                            BorderBrush = new SolidColorBrush(Color.FromArgb(38, 255, 255, 255)),
+                            BorderThickness = new Thickness(0, 0, 0, 1),
+                            Padding = new Thickness(6, 12),
+                            Cursor = new Cursor(StandardCursorType.Hand),
+                            Child = rowGrid
                         };
-                        rowsHost.Children.Add(card);
+                        rowSurface.PointerEntered += (_, _) => rowSurface.Background = new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
+                        rowSurface.PointerExited += (_, _) => rowSurface.Background = Brushes.Transparent;
+                        rowSurface.PointerPressed += (_, e) =>
+                        {
+                            ShowAchievementDetailOverlay(game.Title, captured, storeLabel);
+                            e.Handled = true;
+                        };
+                        rowsHost.Children.Add(rowSurface);
                     }
                 });
             }
             catch { }
         }, _lifetime.Token);
 
-        return new ScrollViewer
+        var headerStack = new StackPanel
+        {
+            Spacing = 0,
+            Children = { topBar, titleSlot, summaryHeader, progressRow }
+        };
+        if (copySelectorRow is not null)
+            headerStack.Children.Add(copySelectorRow);
+
+        var listScroller = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = new StackPanel
-            {
-                Spacing = 14,
-                Margin = new Thickness(0, 4, 8, 28),
-                MaxWidth = 1180,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Children =
-                {
-                    new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        Spacing = 16,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Children =
-                        {
-                            backBtn,
-                            new StackPanel
-                            {
-                                Children =
-                                {
-                                    new TextBlock { Text = game.Title, FontSize = 32, FontWeight = FontWeight.Normal, Foreground = ConsoleThemeHelper.TextBrush },
-                                    summaryText
-                                }
-                            }
-                        }
-                    },
-                    progressBar,
-                    filterBar,
-                    rowsHost
-                }
-            }
+            VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            Content = rowsHost,
+            Margin = new Thickness(0, 2, 0, 4)
         };
+
+        var root = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,*"),
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        Grid.SetRow(headerStack, 0);
+        Grid.SetRow(listScroller, 1);
+        root.Children.Add(headerStack);
+        root.Children.Add(listScroller);
+        return root;
     }
 
     private async Task SyncAllTrophiesFromConsoleAsync()

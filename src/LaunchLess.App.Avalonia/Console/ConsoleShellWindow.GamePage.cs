@@ -511,40 +511,43 @@ public sealed partial class ConsoleShellWindow
             ApplyConsoleMusic();
         };
 
-        // Top-left identity slot: displays logo/title first, then swaps cleanly to 16:9 corner trailer after 3s (matching Windows ControllerWindow.GamePageTrailer)
+        // Top-left identity slot: displays logo/title first, then swaps cleanly to 16:9 corner trailer after 3s (matching Windows ControllerWindow.GamePage)
+        var slotWidth = Math.Clamp(Bounds.Width * 0.22, 320, 440);
+        var videoHeight = Math.Round(slotWidth * 9.0 / 16.0);
         var titleFallback = new TextBlock
         {
             Text = game.Title,
-            FontSize = 40,
+            FontSize = 36,
             FontWeight = FontWeight.SemiBold,
             Foreground = ConsoleThemeHelper.TextBrush,
             TextWrapping = TextWrapping.Wrap,
-            MaxLines = 2
+            MaxLines = 2,
+            VerticalAlignment = VerticalAlignment.Center
         };
         var logoImg = new Image
         {
-            MaxHeight = 122,
-            MaxWidth = 520,
+            MaxHeight = 116,
+            MaxWidth = slotWidth * 1.15,
             HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
             Stretch = Stretch.Uniform,
             IsVisible = false
         };
         var identitySlot = new Grid
         {
-            MinHeight = 64,
+            MinHeight = 76,
+            MaxHeight = 124,
             HorizontalAlignment = HorizontalAlignment.Left,
             Children = { titleFallback, logoImg }
         };
 
         var cornerTrailerBox = new Border
         {
-            Width = 420,
-            Height = 236,
-            CornerRadius = new CornerRadius(5),
+            Width = slotWidth,
+            Height = videoHeight,
+            CornerRadius = new CornerRadius(3),
             ClipToBounds = true,
-            Background = ConsoleThemeHelper.CanvasBrush,
-            BorderBrush = ConsoleThemeHelper.LineBrush,
-            BorderThickness = new Thickness(1),
+            Background = Brushes.Black,
             HorizontalAlignment = HorizontalAlignment.Left,
             IsVisible = false,
             Child = new Grid
@@ -569,15 +572,16 @@ public sealed partial class ConsoleShellWindow
         var trailerRevealedTitle = new TextBlock
         {
             Text = game.Title,
-            FontSize = 24,
+            FontSize = 23,
             FontWeight = FontWeight.SemiBold,
             Foreground = ConsoleThemeHelper.TextBrush,
+            Margin = new Thickness(0, 4, 0, 0),
             IsVisible = false
         };
 
         var topIdentityOrTrailerSlot = new StackPanel
         {
-            Spacing = 8,
+            Spacing = 6,
             HorizontalAlignment = HorizontalAlignment.Left,
             Children = { identitySlot, cornerTrailerBox, trailerRevealedTitle }
         };
@@ -612,35 +616,37 @@ public sealed partial class ConsoleShellWindow
             }, ct);
         }
 
-        // Developers · Publishers · Store icons
+        // Developer/Publisher stacked above Store icon + name (matches Windows ControllerWindow.GamePage.cs)
         var devs = snapshot?.GetDisplayValue(GameMetadataField.Developers);
         var pubs = snapshot?.GetDisplayValue(GameMetadataField.Publishers);
         var metaLine = string.Join(" · ", new[] { devs, pubs }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase));
 
-        var storeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        var storeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         foreach (var storeName in activeCopies.Select(c => c.Store).Distinct(StringComparer.OrdinalIgnoreCase).Take(4))
         {
-            var sIcon = StorefrontIconView.Create(storeName, 20, ConsoleThemeHelper.TextBrush);
+            var sIcon = StorefrontIconView.Create(storeName, 18, ConsoleThemeHelper.TextBrush);
             if (sIcon is not null) storeRow.Children.Add(sIcon);
         }
         storeRow.Children.Add(new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(game.CopiesLabel) ? game.PrimaryStoreLabel : game.CopiesLabel,
-            FontSize = 17,
+            FontSize = 15.5,
             Foreground = ConsoleThemeHelper.TextBrush,
             VerticalAlignment = VerticalAlignment.Center
         });
+
+        var metaStack = new StackPanel { Spacing = 3 };
         if (!string.IsNullOrWhiteSpace(metaLine))
         {
-            storeRow.Children.Add(new TextBlock
+            metaStack.Children.Add(new TextBlock
             {
-                Text = $" · {metaLine}",
-                FontSize = 16,
+                Text = metaLine,
+                FontSize = 15.5,
                 Foreground = ConsoleThemeHelper.MutedBrush,
-                VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
         }
+        metaStack.Children.Add(storeRow);
 
         // Friends currently playing this game
         var friendsPlaying = _coreServices?.Friends.Friends
@@ -649,10 +655,10 @@ public sealed partial class ConsoleShellWindow
             .Take(4)
             .ToArray() ?? [];
 
-        // Action Buttons Row (Band 0: Play/Install + Copy Switcher + Game Options + Favorite + Cloud + Store)
+        // Action Buttons Row (matches Windows: Play / Install on <Store> + Game options + Heart [+ Copy Switcher when multi-copy])
         var primaryLabel = isCopyInstalled
             ? Loc.T("UiPlay", "Play")
-            : (selectedCopy is not null ? $"Install ({GameCopy.StoreLabel(selectedCopy.Store)})" : Loc.T("UiInstall", "Install"));
+            : (selectedCopy is not null ? $"Install on {GameCopy.StoreLabel(selectedCopy.Store)}" : Loc.T("UiInstall", "Install"));
 
         Action invokePrimary = () =>
         {
@@ -663,18 +669,18 @@ public sealed partial class ConsoleShellWindow
             primaryLabel,
             invokePrimary,
             primary: true,
-            iconData: isCopyInstalled ? ConsoleThemeHelper.IconPlay : ConsoleThemeHelper.IconDownloads,
-            minHeight: 56,
-            fontSize: 20);
-        playBtn.MinWidth = 200;
+            minHeight: 52,
+            fontSize: 19);
+        playBtn.MinWidth = 185;
+        playBtn.CornerRadius = new CornerRadius(2);
 
         Action invokeOptions = () => OpenConsoleGameOptionsModal(game, selectedCopy);
         var optionsBtn = ConsoleThemeHelper.MakeConsoleButton(
             "Game options",
             invokeOptions,
-            iconData: ConsoleThemeHelper.IconSettings,
-            minHeight: 56,
-            fontSize: 18);
+            minHeight: 52,
+            fontSize: 19);
+        optionsBtn.CornerRadius = new CornerRadius(2);
 
         var heartPath = new global::Avalonia.Controls.Shapes.Path
         {
@@ -683,7 +689,7 @@ public sealed partial class ConsoleShellWindow
             Height = 24,
             Stretch = Stretch.Uniform,
             Fill = game.IsFavorite ? new SolidColorBrush(Color.Parse("#FF4D5E")) : Brushes.Transparent,
-            Stroke = new SolidColorBrush(Color.Parse(game.IsFavorite ? "#FF4D5E" : "#D4D4D8")),
+            Stroke = new SolidColorBrush(Color.Parse("#FF4D5E")),
             StrokeThickness = 1.8
         };
         Action invokeFavorite = async () =>
@@ -696,12 +702,12 @@ public sealed partial class ConsoleShellWindow
         };
         var favBtn = new Button
         {
-            Width = 56,
-            Height = 56,
-            CornerRadius = new CornerRadius(28),
-            Background = ConsoleThemeHelper.RaisedBrush,
-            BorderBrush = ConsoleThemeHelper.LineBrush,
-            BorderThickness = new Thickness(1),
+            Width = 52,
+            Height = 52,
+            CornerRadius = new CornerRadius(26),
+            Background = Brushes.Transparent,
+            BorderBrush = Brushes.Transparent,
+            BorderThickness = new Thickness(2),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             Cursor = new Cursor(StandardCursorType.Hand),
@@ -710,15 +716,10 @@ public sealed partial class ConsoleShellWindow
         ToolTip.SetTip(favBtn, Loc.T("UiFavorite", "Favorite"));
         favBtn.Click += (_, _) => invokeFavorite();
 
-        Action invokeCloud = () => CloudSavesRequested?.Invoke(game);
-        var cloudBtn = ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconCloud, Loc.T("UiCloudSaves", "Cloud saves"), invokeCloud, size: 56, iconSize: 22);
-        Action invokeStore = () => OpenUrlInEmbeddedBrowser(ResolveStoreUrlForGame(game));
-        var storeBtn = ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconExternal, Loc.T("UiOpenStorePage", "Open store page"), invokeStore, size: 56, iconSize: 20);
-
         var actionsRow = new WrapPanel
         {
-            ItemSpacing = 12,
-            LineSpacing = 10,
+            ItemSpacing = 10,
+            LineSpacing = 8,
             Margin = new Thickness(0, 6, 0, 0)
         };
         actionsRow.Children.Add(playBtn);
@@ -740,33 +741,29 @@ public sealed partial class ConsoleShellWindow
                 RenderActiveSection();
             };
             var copyBtn = ConsoleThemeHelper.MakeConsoleButton(
-                $"Source: {selectedCopy.DisplayLabel} ▸",
+                $"{selectedCopy.DisplayLabel} ▸",
                 cycleCopy,
-                minHeight: 56,
+                minHeight: 52,
                 fontSize: 16);
+            copyBtn.CornerRadius = new CornerRadius(2);
             actionsRow.Children.Add(copyBtn);
             actionsBand.Items.Add(new ConsoleGameBandItem(copyBtn, cycleCopy));
         }
 
-        actionsRow.Children.Add(cloudBtn);
-        actionsRow.Children.Add(storeBtn);
-        actionsBand.Items.Add(new ConsoleGameBandItem(cloudBtn, invokeCloud));
-        actionsBand.Items.Add(new ConsoleGameBandItem(storeBtn, invokeStore));
-
-        // Facts WrapPanel (Playtime, Last played, Provenance, Release, Status, HowLongToBeat)
-        var factsRow = new WrapPanel { ItemSpacing = 32, LineSpacing = 12, Margin = new Thickness(0, 6, 0, 0) };
+        // Facts WrapPanel (PLAY TIME, LAST PLAYED, ORIGIN, RELEASE, STATUS, HOWLONGTOBEAT — matches Windows GamePage)
+        var factsRow = new WrapPanel { ItemSpacing = 28, LineSpacing = 8, Margin = new Thickness(0, 6, 0, 0) };
         TextBlock? hltbFactValueBlock = null;
         void AddFact(string label, string? value, bool isHltb = false)
         {
             if (string.IsNullOrWhiteSpace(value)) return;
-            var valBlock = new TextBlock { Text = value, FontSize = 17, FontWeight = FontWeight.Normal, Foreground = ConsoleThemeHelper.TextBrush };
+            var valBlock = new TextBlock { Text = value, FontSize = 16, FontWeight = FontWeight.Normal, Foreground = ConsoleThemeHelper.TextBrush };
             if (isHltb) hltbFactValueBlock = valBlock;
             factsRow.Children.Add(new StackPanel
             {
                 Spacing = 2,
                 Children =
                 {
-                    new TextBlock { Text = label.ToUpperInvariant(), FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.MutedBrush },
+                    new TextBlock { Text = label.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.MutedBrush },
                     valBlock
                 }
             });
@@ -774,13 +771,13 @@ public sealed partial class ConsoleShellWindow
 
         var copyPlaytime = selectedCopy is { PlaytimeSeconds: > 0 } ? selectedCopy.PlaytimeLabel : game.PlaytimeLabel;
         var copyLastPlayed = selectedCopy?.LastPlayedAtUtc ?? game.LastPlayedAtUtc;
-        AddFact("Playtime", copyPlaytime);
+        AddFact("Play time", copyPlaytime);
         AddFact("Last played", copyLastPlayed?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) ?? "—");
         if (selectedCopy is not null)
         {
             var prov = string.Join(" · ", new[] { selectedCopy.ProvenanceBadgeText, selectedCopy.WillLaunchWithClientText }
                 .Where(s => !string.IsNullOrWhiteSpace(s)));
-            AddFact("Provenance", prov);
+            AddFact("Origin", prov);
         }
         AddFact("Release", snapshot?.GetDisplayValue(GameMetadataField.ReleaseDate));
         if (game.HasCompletionStatus)
@@ -788,8 +785,8 @@ public sealed partial class ConsoleShellWindow
         if (cachedHltb is { HasAnyEstimate: true })
             AddFact("HowLongToBeat", cachedHltb.CompactSummary, isHltb: true);
 
-        // Genre chips (CornerRadius=4, RaisedBrush)
-        var genresRow = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        // Genre chips (compact raised pills matching Windows GameChip)
+        var genresRow = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         var genresStr = snapshot?.GetDisplayValue(GameMetadataField.Genres);
         if (!string.IsNullOrWhiteSpace(genresStr))
         {
@@ -797,43 +794,52 @@ public sealed partial class ConsoleShellWindow
             {
                 genresRow.Children.Add(new Border
                 {
-                    Background = ConsoleThemeHelper.RaisedBrush,
-                    BorderBrush = ConsoleThemeHelper.LineBrush,
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(10, 4),
+                    Background = new SolidColorBrush(Color.FromArgb(180, 32, 34, 42)),
+                    CornerRadius = new CornerRadius(3),
+                    Padding = new Thickness(9, 3),
                     Child = new TextBlock { Text = genre, FontSize = 13, Foreground = ConsoleThemeHelper.TextBrush }
                 });
             }
         }
 
-        // Scrollable 5-line Description with smooth fade & live enrichment (matches Windows)
+        // Scrollable 5-line Description with smooth bottom fade (matches Windows CreateGameDescription)
         var description = snapshot?.GetDisplayValue(GameMetadataField.Description);
         var descBlock = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(description) ? "" : description,
-            FontSize = 16,
-            LineHeight = 24,
+            FontSize = 15.5,
+            LineHeight = 22,
             Foreground = ConsoleThemeHelper.TextBrush,
-            Opacity = 0.88,
+            Opacity = 0.90,
             TextWrapping = TextWrapping.Wrap
         };
         _gamePageDescriptionScroll = new ScrollViewer
         {
-            MaxHeight = 126,
+            MaxHeight = 112,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
             IsVisible = !string.IsNullOrWhiteSpace(description),
-            Content = descBlock
+            Content = descBlock,
+            OpacityMask = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.0),
+                    new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.72),
+                    new GradientStop(Color.FromArgb(0, 0, 0, 0), 1.0)
+                ]
+            }
         };
 
         var leftHeroCol = new StackPanel
         {
-            MaxWidth = 860,
+            MaxWidth = 760,
             HorizontalAlignment = HorizontalAlignment.Left,
-            Spacing = 12,
-            Margin = new Thickness(0, 8, 0, 10),
-            Children = { topIdentityOrTrailerSlot, storeRow }
+            Spacing = 9,
+            Margin = new Thickness(0, 2, 0, 6),
+            Children = { topIdentityOrTrailerSlot, metaStack }
         };
         if (friendsPlaying.Length > 0)
         {
@@ -855,19 +861,31 @@ public sealed partial class ConsoleShellWindow
         leftHeroCol.Children.Add(_gamePageDescriptionScroll);
 
         // ============================================================
-        // BAND 2: Screenshots & Trailers Carousel (350×197)
+        // BAND 2: Captures Carousel (borderless 16:9 tiles with bottom dissolve, matching Windows GamePage)
         // ============================================================
-        var mediaStrip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
+        var mediaStrip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         var mediaScroller = new ScrollViewer
         {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = mediaStrip
+            Content = mediaStrip,
+            OpacityMask = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.0),
+                    new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.72),
+                    new GradientStop(Color.FromArgb(165, 0, 0, 0), 0.88),
+                    new GradientStop(Color.FromArgb(60, 0, 0, 0), 1.0)
+                ]
+            }
         };
-        var mediaHeading = new TextBlock { Text = Loc.T("UiScreenshotsAndTrailers", "Screenshots & Trailers"), FontSize = 23, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush };
+        var mediaHeading = new TextBlock { Text = Loc.T("UiCaptures", "Captures"), FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush };
         var mediaSection = new StackPanel
         {
-            Spacing = 12,
+            Spacing = 10,
             IsVisible = false,
             Children = { mediaHeading, mediaScroller }
         };
@@ -1179,8 +1197,8 @@ public sealed partial class ConsoleShellWindow
 
         var pageStack = new StackPanel
         {
-            Spacing = 28,
-            Margin = new Thickness(0, 6, 12, 42),
+            Spacing = 20,
+            Margin = new Thickness(0, 2, 12, 42),
             Children = { leftHeroCol, mediaSection, richInfoSection, band3Achievements, band4News }
         };
         if (band5Related is not null) pageStack.Children.Add(band5Related);
@@ -1603,13 +1621,13 @@ public sealed partial class ConsoleShellWindow
                     });
                     var tCard = new Border
                     {
-                        Width = 350,
-                        Height = 197,
-                        CornerRadius = new CornerRadius(4),
+                        Width = 336,
+                        Height = 189,
+                        CornerRadius = new CornerRadius(0),
                         ClipToBounds = true,
                         Background = ConsoleThemeHelper.SurfaceBrush,
-                        BorderBrush = ConsoleThemeHelper.LineBrush,
-                        BorderThickness = new Thickness(1),
+                        BorderBrush = Brushes.Transparent,
+                        BorderThickness = new Thickness(0),
                         Cursor = new Cursor(StandardCursorType.Hand),
                         Child = cardGrid
                     };
@@ -1628,13 +1646,13 @@ public sealed partial class ConsoleShellWindow
                     AvaloniaArtworkCache.LoadIntoImage(img, [s.Source], 540, null, ct);
                     var sCard = new Border
                     {
-                        Width = 350,
-                        Height = 197,
-                        CornerRadius = new CornerRadius(4),
+                        Width = 336,
+                        Height = 189,
+                        CornerRadius = new CornerRadius(0),
                         ClipToBounds = true,
                         Background = ConsoleThemeHelper.RaisedBrush,
-                        BorderBrush = ConsoleThemeHelper.LineBrush,
-                        BorderThickness = new Thickness(1),
+                        BorderBrush = Brushes.Transparent,
+                        BorderThickness = new Thickness(0),
                         Cursor = new Cursor(StandardCursorType.Hand),
                         Child = img
                     };

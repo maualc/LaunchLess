@@ -78,6 +78,9 @@ internal static class ConsoleThemeHelper
     public const string IconCloud = "M7,18 H18 A4,4 0 0 0 18.5,10.1 A5.5,5.5 0 0 0 7.8,8.5 A4,4 0 0 0 7,18 Z";
     public const string IconAccessibility = "M12,4 A2,2 0 1 1 12,8 A2,2 0 1 1 12,4 Z M4,10 H20 M12,10 V15 M9,21 L12,15 L15,21";
     public const string IconPalette = "M12,3 A9,9 0 1 0 12,21 C13.5,21 14,20 14,19 C14,18 13.5,17.5 14.5,17 H16.5 A4.5,4.5 0 0 0 21,12.5 A9,9 0 0 0 12,3 Z";
+    public const string IconEdit = "M3,17.5 L3,21 H6.5 L20,7.5 L16.5,4 Z M14.8,5.7 L18.3,9.2";
+    public const string IconSwitchProfile = "M3,7 H21 M17,3 L21,7 L17,11 M21,17 H3 M7,13 L3,17 L7,21";
+    public const string IconSpeedtest = "M4,18 A10,10 0 1 1 20,18 M12,14 L17,9 M12,14 A1.5,1.5 0 1 1 12,17 A1.5,1.5 0 1 1 12,14";
 
     public static global::Avalonia.Controls.Shapes.Path MakeIcon(
         string data,
@@ -87,11 +90,15 @@ internal static class ConsoleThemeHelper
         bool filled = false)
     {
         var brush = stroke ?? TextBrush;
+        var pad = filled ? 0 : Math.Ceiling(strokeThickness * 0.75);
+        var inner = Math.Max(4, size - pad * 2);
         return new global::Avalonia.Controls.Shapes.Path
         {
             Data = Geometry.Parse(data),
-            Width = size,
-            Height = size,
+            Width = inner,
+            Height = inner,
+            Margin = new Thickness(pad),
+            ClipToBounds = false,
             Stretch = Stretch.Uniform,
             Stroke = filled ? null : brush,
             Fill = filled ? brush : null,

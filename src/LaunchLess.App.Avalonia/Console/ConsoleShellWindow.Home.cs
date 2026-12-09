@@ -45,8 +45,9 @@ public sealed partial class ConsoleShellWindow
     private const double HomeRailSelectedScale = 1.24;
     private const double HomeRailDimOpacity = 0.22;
     private const double HomeRailGlideOmega = 18.0;
-    private const double HomeScreenshotWidth = 356.0;
-    private const double HomeScreenshotHeight = 200.0;
+    // Windows parity: Home screenshots are 10% larger than the 350x197 game page tiles (ControllerWindow.HomeScreenshots.cs)
+    private const double HomeScreenshotWidth = 385.0;
+    private const double HomeScreenshotHeight = 217.0;
     private static readonly TimeSpan HomeRailChainedWindow = TimeSpan.FromMilliseconds(260);
 
     private readonly DispatcherTimer _homeAnimTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
@@ -62,7 +63,7 @@ public sealed partial class ConsoleShellWindow
     private StackPanel? _homeRailRow;
     private TranslateTransform _homeRailGlideTransform = new();
     private TranslateTransform _homeLowerShiftTransform = new();
-    private StackPanel? _homeLowerStack;
+    private Grid? _homeLowerStack;
     private StackPanel? _homeInfoHost;
     private ScrollViewer? _homeScreenshotsScroll;
     private StackPanel? _homeScreenshotsRow;
@@ -99,10 +100,10 @@ public sealed partial class ConsoleShellWindow
     private IReadOnlyList<(string Label, string Source, bool IsLocal)> _lightboxGallery = [];
     private int _lightboxGalleryIndex = -1;
 
-    // In-Console Quick Menu drawer (matches Windows Console Quick Menu, eliminates hidden-owner crash)
+    // In-Console Quick Menu drawer (matches Windows ControllerWindow.QuickMenu.cs floating icon rail)
     private Grid? _consoleQuickMenuOverlay;
-    private StackPanel? _consoleQuickMenuItemsHost;
-    private readonly List<Button> _consoleQuickMenuButtons = [];
+    private UniformGrid? _consoleQuickMenuItemsHost;
+    private readonly List<(Border HitArea, Border Ring, TextBlock Caption, Action Invoke)> _consoleQuickMenuItems = [];
     private int _consoleQuickMenuSelectedIndex;
 
     private void InitializeHomeAnimationSystem()
@@ -259,24 +260,40 @@ public sealed partial class ConsoleShellWindow
 
         _homeInfoHost = new StackPanel
         {
-            Spacing = 14,
-            Margin = new Thickness(14, 18, 0, 12),
+            Spacing = 12,
+            Margin = new Thickness(14, 0, 0, 22),
             HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
             RenderTransform = _homeInfoEntranceShift
         };
 
         _homeScreenshotsRow = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 14,
-            Margin = new Thickness(14, 8, 28, 12)
+            Spacing = 12,
+            Margin = new Thickness(14, 0, 28, 0)
         };
         _homeScreenshotsScroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             IsVisible = false,
-            Content = _homeScreenshotsRow
+            Content = _homeScreenshotsRow,
+            // Smoothstep bottom dissolve into the hero backdrop (matches Windows UpdateHomeBottomFade)
+            OpacityMask = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.0),
+                    new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.54),
+                    new GradientStop(Color.FromArgb(220, 0, 0, 0), 0.68),
+                    new GradientStop(Color.FromArgb(132, 0, 0, 0), 0.81),
+                    new GradientStop(Color.FromArgb(46, 0, 0, 0), 0.92),
+                    new GradientStop(Color.FromArgb(0, 0, 0, 0), 1.0)
+                ]
+            }
         };
 
         _homeTrailerAudioButton = new Button
@@ -291,14 +308,18 @@ public sealed partial class ConsoleShellWindow
             VerticalContentAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, -14, 18, 0),
+            Margin = new Thickness(0, -56, 18, 0),
             IsVisible = false,
             Cursor = new Cursor(StandardCursorType.Hand)
         };
         _homeTrailerAudioButton.Click += (_, _) => ToggleHomeTrailerAudio();
         UpdateHomeTrailerAudioButtonVisual();
 
-        var screenshotsGrid = new Grid();
+        var screenshotsGrid = new Grid
+        {
+            VerticalAlignment = VerticalAlignment.Bottom,
+            ClipToBounds = false
+        };
         screenshotsGrid.Children.Add(_homeScreenshotsScroll);
         screenshotsGrid.Children.Add(_homeTrailerAudioButton);
 
@@ -309,12 +330,19 @@ public sealed partial class ConsoleShellWindow
             IsVisible = false
         };
 
-        _homeLowerStack = new StackPanel
+        _homeLowerStack = new Grid
         {
-            Spacing = 6,
+            RowDefinitions = new RowDefinitions("*,Auto"),
             RenderTransform = _homeLowerShiftTransform,
-            Children = { _homeInfoHost, screenshotsGrid, _homeUtilityPanel }
+            ClipToBounds = false
         };
+        Grid.SetRow(_homeInfoHost, 0);
+        Grid.SetRow(screenshotsGrid, 1);
+        Grid.SetRow(_homeUtilityPanel, 0);
+        Grid.SetRowSpan(_homeUtilityPanel, 2);
+        _homeLowerStack.Children.Add(_homeInfoHost);
+        _homeLowerStack.Children.Add(screenshotsGrid);
+        _homeLowerStack.Children.Add(_homeUtilityPanel);
 
         _homeRootView = new Grid
         {
@@ -1157,17 +1185,16 @@ public sealed partial class ConsoleShellWindow
         _homeScreenshotsRow.Children.Clear();
         _homeScreenshotsScroll.Offset = new Vector(0, 0);
 
-        // Show subtle loading placeholders immediately (matches Windows HomeScreenshots shimmer row!)
+        // Show subtle borderless loading placeholders immediately (matches Windows HomeScreenshots shimmer row!)
         for (var i = 0; i < 4; i++)
         {
             _homeScreenshotsRow.Children.Add(new Border
             {
                 Width = HomeScreenshotWidth,
                 Height = HomeScreenshotHeight,
-                CornerRadius = new CornerRadius(4),
-                Background = new SolidColorBrush(Color.FromArgb(120, 26, 28, 34)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)),
-                BorderThickness = new Thickness(1)
+                CornerRadius = new CornerRadius(0),
+                Background = new SolidColorBrush(Color.FromArgb(105, 22, 24, 30)),
+                BorderThickness = new Thickness(0)
             });
         }
         _homeScreenshotsScroll.IsVisible = true;
@@ -1379,11 +1406,11 @@ public sealed partial class ConsoleShellWindow
             {
                 Width = HomeScreenshotWidth,
                 Height = HomeScreenshotHeight,
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(0),
                 ClipToBounds = true,
-                Background = new SolidColorBrush(Color.FromArgb(190, 20, 22, 28)),
+                Background = new SolidColorBrush(Color.FromArgb(165, 16, 18, 22)),
                 BorderBrush = Brushes.Transparent,
-                BorderThickness = new Thickness(3),
+                BorderThickness = new Thickness(2),
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Child = img
             };
@@ -2577,11 +2604,11 @@ public sealed partial class ConsoleShellWindow
 
     private Grid BuildConsoleQuickMenuOverlay()
     {
-        _consoleQuickMenuItemsHost = new StackPanel
+        _consoleQuickMenuItemsHost = new UniformGrid
         {
-            Spacing = 12,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center
+            Columns = 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
         };
 
         _quickMenuFlyoutHost = new Border
@@ -2589,7 +2616,7 @@ public sealed partial class ConsoleShellWindow
             IsVisible = false,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 128, 0),
+            Margin = new Thickness(0, 0, 148, 0),
             MaxWidth = 420,
             MinWidth = 340,
             Background = ConsoleThemeHelper.CanvasBrush,
@@ -2601,19 +2628,16 @@ public sealed partial class ConsoleShellWindow
 
         var railHost = new Border
         {
+            Width = 112,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Stretch,
-            Margin = new Thickness(0, 68, 28, 28),
+            Margin = new Thickness(0, 58, 30, 18),
             Background = Brushes.Transparent,
-            Child = new ScrollViewer
-            {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = _consoleQuickMenuItemsHost
-            }
+            BorderThickness = new Thickness(0),
+            Child = _consoleQuickMenuItemsHost
         };
 
-        // Windows RadialGradientBrush vignette backdrop
+        // Windows RadialGradientBrush vignette backdrop (exact stops from ControllerWindow.QuickMenu.cs)
         var overlay = new Grid
         {
             IsVisible = false,
@@ -2621,12 +2645,13 @@ public sealed partial class ConsoleShellWindow
             {
                 Center = new RelativePoint(0.5, 0.48, RelativeUnit.Relative),
                 GradientOrigin = new RelativePoint(0.5, 0.48, RelativeUnit.Relative),
-                RadiusX = new RelativeScalar(0.85, RelativeUnit.Relative),
-                RadiusY = new RelativeScalar(0.85, RelativeUnit.Relative),
+                RadiusX = new RelativeScalar(0.72, RelativeUnit.Relative),
+                RadiusY = new RelativeScalar(0.78, RelativeUnit.Relative),
                 GradientStops =
                 [
-                    new GradientStop(Color.FromArgb(72, 0, 0, 0), 0.0),
-                    new GradientStop(Color.FromArgb(140, 0, 0, 0), 0.55),
+                    new GradientStop(Color.FromArgb(48, 0, 0, 0), 0.0),
+                    new GradientStop(Color.FromArgb(92, 0, 0, 0), 0.48),
+                    new GradientStop(Color.FromArgb(160, 0, 0, 0), 0.78),
                     new GradientStop(Color.FromArgb(220, 0, 0, 0), 1.0)
                 ]
             },
@@ -2645,68 +2670,121 @@ public sealed partial class ConsoleShellWindow
         if (_consoleQuickMenuOverlay is null || _consoleQuickMenuItemsHost is null) return;
         _uiSounds.Play(UiSound.OpenPanel);
         _consoleQuickMenuItemsHost.Children.Clear();
-        _consoleQuickMenuButtons.Clear();
+        _consoleQuickMenuItems.Clear();
         _quickMenuCaptions.Clear();
         _quickMenuActiveFlyout = null;
         if (_quickMenuFlyoutHost is not null) _quickMenuFlyoutHost.IsVisible = false;
 
-        void AddRailIcon(string label, string iconData, Action action, bool isFlyout = false)
+        var activeProfile = _profiles.FirstOrDefault(p => string.Equals(p.Id, _activeProfileId, StringComparison.Ordinal))
+            ?? _profiles.FirstOrDefault();
+
+        var availableHeight = Math.Max(480, (Bounds.Height > 0 ? Bounds.Height : 720) - 76);
+        var itemHeight = availableHeight / 10.0;
+        var ringSize = Math.Clamp(itemHeight - 26, 42, 62);
+
+        void AddRailIcon(string label, string iconData, Action action, bool isFlyout = false, Control? customIcon = null)
         {
-            var idx = _consoleQuickMenuButtons.Count;
+            var idx = _consoleQuickMenuItems.Count;
+            var iconVisual = customIcon ?? ConsoleThemeHelper.MakeIcon(iconData, 24, ConsoleThemeHelper.TextBrush, 1.6);
+
+            var ring = new Border
+            {
+                Width = ringSize,
+                Height = ringSize,
+                CornerRadius = new CornerRadius(ringSize / 2.0),
+                Background = Brushes.Transparent,
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(1.2),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+                RenderTransform = new ScaleTransform(1.0, 1.0),
+                Child = iconVisual
+            };
+
             var caption = new TextBlock
             {
                 Text = label,
-                FontSize = 14,
+                FontSize = 13.5,
                 FontWeight = FontWeight.SemiBold,
                 Foreground = ConsoleThemeHelper.TextBrush,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 12, 0),
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 112,
+                Margin = new Thickness(0, 4, 0, 0),
                 Opacity = 0.0
             };
 
-            var ringBtn = new Button
-            {
-                Width = 54,
-                Height = 54,
-                CornerRadius = new CornerRadius(27),
-                Padding = new Thickness(0),
-                Background = new SolidColorBrush(Color.FromArgb(190, 24, 24, 28)),
-                BorderBrush = ConsoleThemeHelper.LineBrush,
-                BorderThickness = new Thickness(1),
-                HorizontalContentAlignment = HorizontalAlignment.Center,
-                VerticalContentAlignment = VerticalAlignment.Center,
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Content = ConsoleThemeHelper.MakeIcon(iconData, 24, ConsoleThemeHelper.TextBrush, 1.8)
-            };
-            ToolTip.SetTip(ringBtn, label);
-            ringBtn.PointerEntered += (_, _) =>
-            {
-                _consoleQuickMenuSelectedIndex = idx;
-                UpdateConsoleQuickMenuFocus();
-            };
-            ringBtn.Click += (_, _) =>
+            Action invoke = () =>
             {
                 if (!isFlyout) CloseConsoleQuickMenu(silent: true);
                 action();
             };
 
-            var row = new StackPanel
+            var hitArea = new Border
             {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Center,
-                Children = { caption, ringBtn }
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Focusable = true,
+                Child = new StackPanel
+                {
+                    Orientation = Orientation.Vertical,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children = { ring, caption }
+                }
             };
-            _consoleQuickMenuButtons.Add(ringBtn);
+            ToolTip.SetTip(hitArea, label);
+            hitArea.PointerEntered += (_, _) =>
+            {
+                _consoleQuickMenuSelectedIndex = idx;
+                UpdateConsoleQuickMenuFocus();
+            };
+            hitArea.PointerPressed += (_, e) =>
+            {
+                _consoleQuickMenuSelectedIndex = idx;
+                UpdateConsoleQuickMenuFocus();
+                invoke();
+                e.Handled = true;
+            };
+
+            _consoleQuickMenuItems.Add((hitArea, ring, caption, invoke));
             _quickMenuCaptions.Add(caption);
-            _consoleQuickMenuItemsHost.Children.Add(row);
+            _consoleQuickMenuItemsHost.Children.Add(hitArea);
         }
 
-        AddRailIcon(Loc.T("UiProfile", "Profile"), ConsoleThemeHelper.IconProfile, () => NavigateToSection((int)ConsoleSection.Profile));
-        AddRailIcon(Loc.T("UiFriends", "Friends"), ConsoleThemeHelper.IconFriends, () => OpenHomeUtilitySubPage(HomeUtilityKind.Friends));
+        // Profile icon: circular user avatar when available, matching Windows ProfileAvatarIcon
+        Control profileAvatarIcon;
+        if (!string.IsNullOrWhiteSpace(activeProfile?.AvatarPath) && File.Exists(activeProfile.AvatarPath))
+        {
+            var avatarImg = new Image { Stretch = Stretch.UniformToFill };
+            AvaloniaArtworkCache.LoadIntoImage(avatarImg, [activeProfile.AvatarPath], 96, null, _lifetime.Token);
+            profileAvatarIcon = new Border
+            {
+                Width = 32,
+                Height = 32,
+                CornerRadius = new CornerRadius(16),
+                ClipToBounds = true,
+                Background = ConsoleThemeHelper.RaisedBrush,
+                Child = avatarImg
+            };
+        }
+        else
+        {
+            profileAvatarIcon = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconProfile, 24, ConsoleThemeHelper.TextBrush, 1.6);
+        }
+
+        // Exact Windows ControllerWindow.QuickMenu.cs right-rail items & order
+        AddRailIcon(Loc.T("UiProfile", "Profile"), ConsoleThemeHelper.IconProfile, () => NavigateToSection((int)ConsoleSection.Profile), customIcon: profileAvatarIcon);
+        AddRailIcon(Loc.T("ConsoleEditProfile", "Edit profile"), ConsoleThemeHelper.IconEdit, () => NavigateToSection((int)ConsoleSection.Profile));
+        AddRailIcon(Loc.T("QuickSwitchProfile", "Switch profile"), ConsoleThemeHelper.IconSwitchProfile, () => ToggleQuickMenuFlyout("switch-profile"), isFlyout: true);
         AddRailIcon(Loc.T("UiConnections", "Connections"), ConsoleThemeHelper.IconConnections, () => NavigateToSection((int)ConsoleSection.Connections));
         AddRailIcon(Loc.T("UiSettings", "Settings"), ConsoleThemeHelper.IconSettings, () => NavigateToSection((int)ConsoleSection.Settings));
-        AddRailIcon("Device", ConsoleThemeHelper.IconDevice, () => ToggleQuickMenuFlyout("device"), isFlyout: true);
+        AddRailIcon("Device", ConsoleThemeHelper.IconSpeedtest, () => ToggleQuickMenuFlyout("device"), isFlyout: true);
         AddRailIcon("Sound", ConsoleThemeHelper.IconSound, () => ToggleQuickMenuFlyout("sound"), isFlyout: true);
         AddRailIcon("Music", ConsoleThemeHelper.IconMusic, () => { CloseConsoleQuickMenu(silent: true); OpenQuickMusic(); });
         AddRailIcon(Loc.T("UiReturnToDesktop", "Desktop"), ConsoleThemeHelper.IconDesktop, RequestExitToDesktop);
@@ -2731,6 +2809,7 @@ public sealed partial class ConsoleShellWindow
         _quickMenuFlyoutHost.BorderBrush = ConsoleThemeHelper.LineBrush;
         _quickMenuFlyoutHost.Child = key switch
         {
+            "switch-profile" => BuildQuickMenuSwitchProfileFlyout(),
             "device" => BuildQuickMenuDeviceFlyout(),
             "sound" => BuildQuickMenuSoundFlyout(),
             "power" => BuildQuickMenuPowerFlyout(),
@@ -2738,6 +2817,54 @@ public sealed partial class ConsoleShellWindow
         };
         _quickMenuFlyoutHost.IsVisible = true;
         _uiSounds.Play(UiSound.OpenPanel);
+    }
+
+    private Control BuildQuickMenuSwitchProfileFlyout()
+    {
+        var stack = new StackPanel { Spacing = 10 };
+        stack.Children.Add(new TextBlock
+        {
+            Text = Loc.T("QuickSwitchProfile", "Switch profile"),
+            FontSize = 22,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ConsoleThemeHelper.TextBrush,
+            Margin = new Thickness(0, 0, 0, 4)
+        });
+
+        var activeProfile = _profiles.FirstOrDefault(p => string.Equals(p.Id, _activeProfileId, StringComparison.Ordinal))
+            ?? _profiles.FirstOrDefault();
+
+        if (_profiles.Count == 0)
+        {
+            stack.Children.Add(new TextBlock
+            {
+                Text = "No local profiles found.",
+                FontSize = 15,
+                Foreground = ConsoleThemeHelper.MutedBrush
+            });
+        }
+        else
+        {
+            foreach (var prof in _profiles)
+            {
+                var captured = prof;
+                var isCur = string.Equals(captured.Id, activeProfile?.Id, StringComparison.Ordinal);
+                var label = isCur ? $"{captured.Name} (Active)" : captured.Name;
+                stack.Children.Add(ConsoleThemeHelper.MakeConsoleButton(
+                    label,
+                    () =>
+                    {
+                        CloseConsoleQuickMenu(silent: true);
+                        if (!isCur) SwitchProfileRequested?.Invoke(captured.Id);
+                    },
+                    primary: isCur,
+                    iconData: ConsoleThemeHelper.IconProfile,
+                    minHeight: 48,
+                    fontSize: 15));
+            }
+        }
+
+        return stack;
     }
 
     private Control BuildQuickMenuDeviceFlyout()
@@ -2869,19 +2996,19 @@ public sealed partial class ConsoleShellWindow
                 }
                 return true;
             case GamepadNavigationAction.Up:
-                _consoleQuickMenuSelectedIndex = (_consoleQuickMenuSelectedIndex - 1 + _consoleQuickMenuButtons.Count) % Math.Max(1, _consoleQuickMenuButtons.Count);
+                _consoleQuickMenuSelectedIndex = (_consoleQuickMenuSelectedIndex - 1 + _consoleQuickMenuItems.Count) % Math.Max(1, _consoleQuickMenuItems.Count);
                 _uiSounds.Play(UiSound.Navigate);
                 UpdateConsoleQuickMenuFocus();
                 return true;
             case GamepadNavigationAction.Down:
-                _consoleQuickMenuSelectedIndex = (_consoleQuickMenuSelectedIndex + 1) % Math.Max(1, _consoleQuickMenuButtons.Count);
+                _consoleQuickMenuSelectedIndex = (_consoleQuickMenuSelectedIndex + 1) % Math.Max(1, _consoleQuickMenuItems.Count);
                 _uiSounds.Play(UiSound.Navigate);
                 UpdateConsoleQuickMenuFocus();
                 return true;
             case GamepadNavigationAction.Play:
-                if (_consoleQuickMenuSelectedIndex >= 0 && _consoleQuickMenuSelectedIndex < _consoleQuickMenuButtons.Count)
+                if (_consoleQuickMenuSelectedIndex >= 0 && _consoleQuickMenuSelectedIndex < _consoleQuickMenuItems.Count)
                 {
-                    _consoleQuickMenuButtons[_consoleQuickMenuSelectedIndex].RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    _consoleQuickMenuItems[_consoleQuickMenuSelectedIndex].Invoke();
                 }
                 return true;
         }
@@ -2890,18 +3017,16 @@ public sealed partial class ConsoleShellWindow
 
     private void UpdateConsoleQuickMenuFocus()
     {
-        for (var i = 0; i < _consoleQuickMenuButtons.Count; i++)
+        for (var i = 0; i < _consoleQuickMenuItems.Count; i++)
         {
             var sel = i == _consoleQuickMenuSelectedIndex;
-            var btn = _consoleQuickMenuButtons[i];
-            btn.BorderBrush = sel ? ConsoleThemeHelper.TextBrush : ConsoleThemeHelper.LineBrush;
-            btn.BorderThickness = new Thickness(sel ? 2 : 1);
-            btn.Background = sel ? ConsoleThemeHelper.HoverBrush : new SolidColorBrush(Color.FromArgb(190, 24, 24, 28));
-            btn.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
-            btn.RenderTransform = new ScaleTransform(sel ? 1.12 : 1.0, sel ? 1.12 : 1.0);
-            if (i < _quickMenuCaptions.Count)
-                _quickMenuCaptions[i].Opacity = sel ? 1.0 : 0.0;
-            if (sel) btn.Focus();
+            var (hitArea, ring, caption, _) = _consoleQuickMenuItems[i];
+            ring.BorderBrush = sel ? ConsoleThemeHelper.TextBrush : Brushes.Transparent;
+            ring.BorderThickness = new Thickness(sel ? 1.5 : 0);
+            ring.Background = sel ? new SolidColorBrush(Color.FromArgb(64, 255, 255, 255)) : Brushes.Transparent;
+            ring.RenderTransform = new ScaleTransform(sel ? 1.12 : 1.0, sel ? 1.12 : 1.0);
+            caption.Opacity = sel ? 1.0 : 0.0;
+            if (sel) hitArea.Focus();
         }
     }
 }
