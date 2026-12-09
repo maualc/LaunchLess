@@ -184,6 +184,7 @@ public struct cef_basetime_t
 [StructLayout(LayoutKind.Sequential)]
 public struct cef_screen_info_t
 {
+    public nuint size;
     public float device_scale_factor;
     public int depth;
     public int depth_per_component;
@@ -203,6 +204,7 @@ public struct cef_mouse_event_t
 [StructLayout(LayoutKind.Sequential)]
 public struct cef_key_event_t
 {
+    public nuint size;
     public CefKeyEventType type;
     public uint modifiers;
     public int windows_key_code;
@@ -216,6 +218,7 @@ public struct cef_key_event_t
 [StructLayout(LayoutKind.Sequential)]
 public struct cef_popup_features_t
 {
+    public nuint size;
     public int x;
     public int xSet;
     public int y;
@@ -230,6 +233,7 @@ public struct cef_popup_features_t
 [StructLayout(LayoutKind.Sequential)]
 public struct cef_cookie_t
 {
+    public nuint size;
     public cef_string_utf16_t name;
     public cef_string_utf16_t value;
     public cef_string_utf16_t domain;
@@ -284,9 +288,9 @@ public struct cef_settings_t
     public cef_string_utf16_t javascript_flags;
     public cef_string_utf16_t resources_dir_path;
     public cef_string_utf16_t locales_dir_path;
-    public uint background_color;
     public int remote_debugging_port;
     public int uncaught_exception_stack_size;
+    public uint background_color;
     public cef_string_utf16_t accept_language_list;
     public cef_string_utf16_t cookieable_schemes_list;
     public int cookieable_schemes_exclude_defaults;
@@ -372,13 +376,26 @@ public unsafe struct cef_command_line_t
 }
 
 [StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_browser_process_handler_t
+{
+    public cef_base_ref_counted_t @base;
+    public nint on_register_custom_preferences;
+    public nint on_context_initialized;
+    public nint on_before_child_process_launch;
+    public nint on_already_running_app_relaunch;
+    public delegate* unmanaged[Cdecl]<cef_browser_process_handler_t*, long, void> on_schedule_message_pump_work;
+    public nint get_default_client;
+    public nint get_default_request_context_handler;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public unsafe struct cef_app_t
 {
     public cef_base_ref_counted_t @base;
     public delegate* unmanaged[Cdecl]<cef_app_t*, cef_string_utf16_t*, cef_command_line_t*, void> on_before_command_line_processing;
     public nint on_register_custom_schemes;
     public nint get_resource_bundle_handler;
-    public nint get_browser_process_handler;
+    public delegate* unmanaged[Cdecl]<cef_app_t*, cef_browser_process_handler_t*> get_browser_process_handler;
     public nint get_render_process_handler;
 }
 
@@ -480,6 +497,8 @@ public unsafe struct cef_request_handler_t
     public nint on_certificate_error;
     public nint on_select_client_certificate;
     public nint on_render_view_ready;
+    public nint on_render_process_unresponsive;
+    public nint on_render_process_responsive;
     public delegate* unmanaged[Cdecl]<cef_request_handler_t*, cef_browser_t*, CefTerminationStatus, int, cef_string_utf16_t*, void> on_render_process_terminated;
     public nint on_document_available_in_main_frame;
 }
@@ -655,9 +674,20 @@ public unsafe struct cef_frame_t
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct cef_request_context_t
+public unsafe struct cef_preference_manager_t
 {
     public cef_base_ref_counted_t @base;
+    public nint has_preference;
+    public nint get_preference;
+    public nint get_all_preferences;
+    public nint can_set_preference;
+    public nint set_preference;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct cef_request_context_t
+{
+    public cef_preference_manager_t @base;
     public nint is_same;
     public nint is_sharing_with;
     public nint is_global;
@@ -666,11 +696,6 @@ public unsafe struct cef_request_context_t
     public delegate* unmanaged[Cdecl]<cef_request_context_t*, cef_completion_callback_t*, cef_cookie_manager_t*> get_cookie_manager;
     public nint register_scheme_handler_factory;
     public nint clear_scheme_handler_factories;
-    public nint has_preference;
-    public nint get_preference;
-    public nint get_all_preferences;
-    public nint can_set_preference;
-    public nint set_preference;
     public nint clear_certificate_exceptions;
     public delegate* unmanaged[Cdecl]<cef_request_context_t*, cef_completion_callback_t*, void> clear_http_auth_credentials;
     public nint close_all_connections;
@@ -738,6 +763,11 @@ public unsafe struct cef_download_item_t
 /// </summary>
 public sealed unsafe class CefNativeLibrary : IDisposable
 {
+    /// <summary>
+    /// Pinned CEF C API version (133.x ABI, supported by CEF 133 through 156+ via cef_api_hash).
+    /// </summary>
+    public const int TargetCefApiVersion = 13300;
+
     private nint _handle;
     private int _disposed;
 
@@ -867,15 +897,22 @@ public sealed unsafe class CefNativeLibrary : IDisposable
 
         if (NativeLibrary.TryGetExport(handle, "cef_api_hash", out var apiHashPtr) && apiHashPtr != nint.Zero)
         {
-            // CEF 133+ uses cef_api_hash(int version, int entry) whereas older builds used cef_api_hash(int entry).
-            // Probe cef_api_version first to determine signature safely.
+            // CEF 133+ requires configuring the C API version by calling cef_api_hash(CEF_API_VERSION, 0)
+            // before any versioned C API wrapper runs; calling cef_api_version() first returns -1 and causes
+            // LOG(FATAL) on the first CEF call. Pinning 13300 freezes all C API struct layouts across CEF 133-156+.
             if (NativeLibrary.TryGetExport(handle, "cef_api_version", out var apiVerPtr) && apiVerPtr != nint.Zero)
             {
                 var getVersion = (delegate* unmanaged[Cdecl]<int>)apiVerPtr;
-                var version = getVersion();
                 var getHash = (delegate* unmanaged[Cdecl]<int, int, byte*>)apiHashPtr;
-                var hashPtr = getHash(version, 0);
-                if (hashPtr is not null) apiHash = Marshal.PtrToStringUTF8((nint)hashPtr);
+                var hashPtr = getHash(TargetCefApiVersion, 0);
+                var configuredVersion = getVersion();
+                if (hashPtr is null || configuredVersion != TargetCefApiVersion)
+                {
+                    NativeLibrary.Free(handle);
+                    error = $"Installed CEF library '{libCefPath}' does not support pinned CEF C API version {TargetCefApiVersion} (active={configuredVersion}).";
+                    return false;
+                }
+                apiHash = Marshal.PtrToStringUTF8((nint)hashPtr);
             }
             else
             {
@@ -909,9 +946,9 @@ public sealed unsafe class CefNativeLibrary : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        var handle = Interlocked.Exchange(ref _handle, nint.Zero);
-        if (handle != nint.Zero)
-            NativeLibrary.Free(handle);
+        // Never dlclose(libcef.so) after CEF symbols have been loaded/configured: Chromium registers
+        // global atexit handlers and TLS destructors that SIGSEGV on process exit if libcef is unmapped.
+        Interlocked.Exchange(ref _handle, nint.Zero);
     }
 }
 

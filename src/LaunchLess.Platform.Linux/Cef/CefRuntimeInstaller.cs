@@ -543,7 +543,12 @@ public sealed class CefRuntimeInstaller : IDisposable
         if (args is null || args.Length == 0) return false;
         foreach (var arg in args)
         {
+            if (string.IsNullOrEmpty(arg)) continue;
             if (string.Equals(arg, SubprocessFlag, StringComparison.Ordinal))
+                return true;
+            // Match any Chromium subprocess type (--type=renderer, --type=gpu-process, --type=gpu-broker,
+            // --type=utility, --type=audio, --type=zygote, --type=crashpad-handler, etc.).
+            if (arg.StartsWith("--type=", StringComparison.Ordinal) && arg.Length > "--type=".Length)
                 return true;
             foreach (var prefix in ChromiumSubprocessPrefixes)
             {
@@ -620,16 +625,13 @@ public sealed class CefRuntimeInstaller : IDisposable
             return true;
         }
 
-        using (lib!)
-        {
-            var forwarded = args.Where(a => !string.Equals(a, SubprocessFlag, StringComparison.Ordinal)).ToArray();
-            var exe = Environment.ProcessPath ?? "launchless";
-            using var mainArgs = CefNativeHelpers.AllocMainArgs(exe, forwarded);
-            var argsCopy = mainArgs.Args;
-            var code = lib!.ExecuteProcess(&argsCopy, null, nint.Zero);
-            exitCode = code >= 0 ? code : 0;
-            return true;
-        }
+        var forwarded = args.Where(a => !string.Equals(a, SubprocessFlag, StringComparison.Ordinal)).ToArray();
+        var exe = Environment.ProcessPath ?? "launchless";
+        using var mainArgs = CefNativeHelpers.AllocMainArgs(exe, forwarded);
+        var argsCopy = mainArgs.Args;
+        var code = lib!.ExecuteProcess(&argsCopy, null, nint.Zero);
+        exitCode = code >= 0 ? code : 0;
+        return true;
     }
 
     #endregion

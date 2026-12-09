@@ -301,6 +301,10 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
             var (width, height, scale) = await Dispatcher.UIThread.InvokeAsync(ReadViewportMetrics);
             Uri.TryCreate(_pendingUrl, UriKind.Absolute, out var initialUri);
 
+            _cefRuntime.ConfigureUiThreadDispatcher(
+                action => Dispatcher.UIThread.InvokeAsync(action).GetTask(),
+                action => Dispatcher.UIThread.Post(action, DispatcherPriority.Background));
+
             var created = await _cefRuntime.CreateSessionAsync(
                 _profileKey,
                 initialUri,

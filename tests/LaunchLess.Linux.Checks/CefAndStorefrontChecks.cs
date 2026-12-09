@@ -1,6 +1,7 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -43,6 +44,10 @@ internal static class CefAndStorefrontChecks
             "IsSubprocessInvocation must detect Chromium --type=gpu-process subprocesses.");
         check(CefRuntimeInstaller.IsSubprocessInvocation(["--type=utility"]),
             "IsSubprocessInvocation must detect Chromium --type=utility subprocesses.");
+        check(CefRuntimeInstaller.IsSubprocessInvocation(["--type=gpu-broker"]),
+            "IsSubprocessInvocation must detect arbitrary Chromium --type=* subprocesses (e.g. gpu-broker).");
+        check(CefRuntimeInstaller.IsSubprocessInvocation(["--type=audio"]),
+            "IsSubprocessInvocation must detect Chromium --type=audio subprocesses.");
         check(!CefRuntimeInstaller.IsSubprocessInvocation(["--gamescope", "--console"]),
             "IsSubprocessInvocation must ignore normal LaunchLess application flags.");
         check(!CefRuntimeInstaller.TryRunSubprocess(["--gamescope"], out var normalExit, paths) && normalExit == 0,
@@ -243,6 +248,47 @@ internal static class CefAndStorefrontChecks
         var roundTrip = CefNativeHelpers.FromCefBaseTime(baseTime);
         check(roundTrip is { } rt && Math.Abs((rt - sampleDate).TotalSeconds) < 1,
             "CefNativeHelpers must round-trip cef_basetime_t microseconds accurately.");
+
+        // Pin CEF C API version 13300 and verify exact 64-bit struct sizes & field ordering so ABI drift can never silently SIGSEGV.
+        check(CefNativeLibrary.TargetCefApiVersion == 13300,
+            "CefNativeLibrary must pin CEF C API version 13300 for ABI stability across CEF 133-156+.");
+        if (nint.Size == 8)
+        {
+            check(Marshal.SizeOf<cef_screen_info_t>() == 56, $"cef_screen_info_t must be 56 bytes (got {Marshal.SizeOf<cef_screen_info_t>()}).");
+            check(Marshal.SizeOf<cef_key_event_t>() == 40, $"cef_key_event_t must be 40 bytes (got {Marshal.SizeOf<cef_key_event_t>()}).");
+            check(Marshal.SizeOf<cef_popup_features_t>() == 48, $"cef_popup_features_t must be 48 bytes (got {Marshal.SizeOf<cef_popup_features_t>()}).");
+            check(Marshal.SizeOf<cef_cookie_t>() == 152, $"cef_cookie_t must be 152 bytes (got {Marshal.SizeOf<cef_cookie_t>()}).");
+            check(Marshal.SizeOf<cef_request_handler_t>() == 128, $"cef_request_handler_t must be 128 bytes (got {Marshal.SizeOf<cef_request_handler_t>()}).");
+            check(Marshal.SizeOf<cef_display_handler_t>() == 128, $"cef_display_handler_t must be 128 bytes (got {Marshal.SizeOf<cef_display_handler_t>()}).");
+            check(Marshal.SizeOf<cef_browser_process_handler_t>() == 96, $"cef_browser_process_handler_t must be 96 bytes (got {Marshal.SizeOf<cef_browser_process_handler_t>()}).");
+            check(Marshal.SizeOf<cef_preference_manager_t>() == 80, $"cef_preference_manager_t must be 80 bytes (got {Marshal.SizeOf<cef_preference_manager_t>()}).");
+            check(Marshal.OffsetOf<cef_settings_t>(nameof(cef_settings_t.remote_debugging_port)).ToInt32()
+                  < Marshal.OffsetOf<cef_settings_t>(nameof(cef_settings_t.uncaught_exception_stack_size)).ToInt32()
+                  && Marshal.OffsetOf<cef_settings_t>(nameof(cef_settings_t.uncaught_exception_stack_size)).ToInt32()
+                  < Marshal.OffsetOf<cef_settings_t>(nameof(cef_settings_t.background_color)).ToInt32(),
+                "cef_settings_t field order must match CEF C API: remote_debugging_port, uncaught_exception_stack_size, background_color.");
+            check(Marshal.OffsetOf<cef_request_context_t>(nameof(cef_request_context_t.get_cookie_manager)).ToInt32() == 80 + 5 * 8,
+                "cef_request_context_t must embed cef_preference_manager_t (80 bytes) before is_same..get_cookie_manager.");
+        }
+
+        // Verify PolyphonicPcm16Mixer handles rapid overlapping console navigation without clipping or runaway voices.
+        var mixer = new PolyphonicPcm16Mixer();
+        var cue = new short[2048];
+        for (var i = 0; i < cue.Length; i++)
+            cue[i] = (short)(Math.Sin(i * 0.2) * 24000);
+        for (var n = 0; n < 24; n++)
+            mixer.Enqueue(cue, gain: 0.7f, cueKey: 0);
+        check(mixer.ActiveVoiceCount > 0 && mixer.ActiveVoiceCount <= PolyphonicPcm16Mixer.MaxVoices,
+            "PolyphonicPcm16Mixer must bound simultaneous voices cleanly under rapid input.");
+        var frame = new short[512];
+        var anySignal = false;
+        var steps = 0;
+        while (mixer.RenderFrame(frame) && steps++ < 64)
+        {
+            if (frame.Any(s => s != 0)) anySignal = true;
+        }
+        check(anySignal && !mixer.HasActiveVoices,
+            "PolyphonicPcm16Mixer must render non-zero mixed audio and drain cleanly to idle.");
     }
 
     private static void CheckProfileIsolation(string root, Action<bool, string> check)
