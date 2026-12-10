@@ -848,7 +848,7 @@
               </ListBox.Template>
               <ListBox.Resources>
                 <DataTemplate DataType="{x:Type viewModels:LibraryGridRow}">
-                  <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource LibraryGridCoverCard}">
+                  <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource LibraryGridCoverCard}" Margin="0,0,0,18">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><layout:JustifiedCoverPanel MinimumItemWidth="{DynamicResource LibraryGridCoverWidth}" RowSpacing="20" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   </ItemsControl>
                 </DataTemplate>

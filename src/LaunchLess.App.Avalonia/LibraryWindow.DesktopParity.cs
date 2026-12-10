@@ -375,8 +375,8 @@ public sealed partial class LibraryWindow
         var panel = new JustifiedCoverPanel
         {
             ItemWidth = 166,
-            TargetRowHeight = 316,
-            ItemSpacing = 16
+            TargetRowHeight = 296,
+            ItemSpacing = 14
         };
         _activeCoverGridPanel = panel;
 
