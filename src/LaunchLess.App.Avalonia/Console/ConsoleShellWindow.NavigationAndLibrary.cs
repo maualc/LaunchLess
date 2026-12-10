@@ -1547,7 +1547,7 @@ public sealed partial class ConsoleShellWindow
 
     private void OpenBrowserOskForWebView(LinuxWebViewControl webView)
     {
-        if (ActiveSection is not (ConsoleSection.Browser or ConsoleSection.Stores)) return;
+        if (ActiveSection is not (ConsoleSection.Browser or ConsoleSection.Stores) && _connectionAuthOverlay is not { IsVisible: true }) return;
         _browserOskAddressBox = null;
         _browserOskAddressSubmit = null;
         _browserOskWebView = webView;

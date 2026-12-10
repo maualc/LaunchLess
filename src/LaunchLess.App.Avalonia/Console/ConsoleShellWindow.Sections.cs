@@ -317,7 +317,12 @@ public sealed partial class ConsoleShellWindow
 
         // Right/Main Games Grid
         var platinumBmp = GetPlatinumTrophyBitmap();
-        var gamesGrid = new UniformGrid { Columns = _trophiesPageIndex == 0 ? 2 : 3 };
+        var gamesGrid = new UniformGrid
+        {
+            Columns = _trophiesPageIndex == 0 ? 2 : 3,
+            Rows = 4,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
         foreach (var (game, summary) in pageGames)
         {
             var captured = game;
@@ -368,11 +373,12 @@ public sealed partial class ConsoleShellWindow
             var gameCard = new Border
             {
                 Margin = new Thickness(6),
+                MinHeight = 172,
                 Background = ConsoleThemeHelper.SurfaceBrush,
                 BorderBrush = ConsoleThemeHelper.LineBrush,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(0),
-                Padding = new Thickness(12, 10),
+                Padding = new Thickness(14, 12),
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Child = cardContent
             };
@@ -2001,7 +2007,439 @@ public sealed partial class ConsoleShellWindow
         };
     }
 
-    // ==================== 6. CONNECTIONS (Windows Centered Single-Column Rows with Brand Logos & Health Pills) ====================
+    // ==================== 6. CONNECTIONS (Windows Centered Single-Column Rows + In-Console Options & Controller Auth Browser) ====================
+
+    private Border? _connectionOptionsOverlay;
+    private StackPanel? _connectionOptionsHost;
+    private Border? _connectionAuthOverlay;
+    private Grid? _connectionAuthWebHost;
+    private TextBlock? _connectionAuthTitle;
+    private TextBlock? _connectionAuthStatus;
+    private Button? _connectionAuthCaptureBtn;
+    private LinuxWebViewControl? _connectionAuthWebView;
+    private string? _connectionAuthProvider;
+    private bool _connectionAuthCapturing;
+
+    private Control BuildConsoleConnectionOptionsOverlay()
+    {
+        _connectionOptionsHost = new StackPanel { Spacing = 10 };
+        var card = new Border
+        {
+            Width = 460,
+            Background = ConsoleThemeHelper.SurfaceBrush,
+            BorderBrush = ConsoleThemeHelper.LineBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(24, 20),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = _connectionOptionsHost
+        };
+        _connectionOptionsOverlay = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(200, 8, 10, 14)),
+            IsVisible = false,
+            Child = card
+        };
+        _connectionOptionsOverlay.PointerPressed += (_, e) =>
+        {
+            if (ReferenceEquals(e.Source, _connectionOptionsOverlay))
+            {
+                CloseConsoleConnectionOptionsOverlay();
+                e.Handled = true;
+            }
+        };
+        return _connectionOptionsOverlay;
+    }
+
+    private void CloseConsoleConnectionOptionsOverlay()
+    {
+        if (_connectionOptionsOverlay is not null)
+            _connectionOptionsOverlay.IsVisible = false;
+    }
+
+    private void ShowConsoleConnectionOptionsOverlay(string provider, string label, string signInUrl, bool connected, int gameCount)
+    {
+        if (_connectionOptionsOverlay is null || _connectionOptionsHost is null) return;
+        _connectionOptionsHost.Children.Clear();
+        _connectionOptionsHost.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 26,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ConsoleThemeHelper.TextBrush,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+
+        Button? firstBtn = null;
+        if (connected)
+        {
+            var syncBtn = ConsoleThemeHelper.MakeConsoleButton("Sync now", () =>
+            {
+                CloseConsoleConnectionOptionsOverlay();
+                _ = TriggerSyncProviderAsync(provider, label);
+            }, primary: true, iconData: ConsoleThemeHelper.IconRefresh, minHeight: 50, fontSize: 16);
+            firstBtn ??= syncBtn;
+            _connectionOptionsHost.Children.Add(syncBtn);
+        }
+
+        var signInBtn = ConsoleThemeHelper.MakeConsoleButton(connected ? "Change account" : "Sign in", () =>
+        {
+            CloseConsoleConnectionOptionsOverlay();
+            OpenConsoleConnectionAuthOverlay(provider, label, signInUrl);
+        }, primary: !connected, iconData: ConsoleThemeHelper.IconBrowser, minHeight: 50, fontSize: 16);
+        firstBtn ??= signInBtn;
+        _connectionOptionsHost.Children.Add(signInBtn);
+
+        if (connected)
+        {
+            var disconnectBtn = ConsoleThemeHelper.MakeConsoleButton("Disconnect", () =>
+            {
+                CloseConsoleConnectionOptionsOverlay();
+                _ = DisconnectConsoleProviderAsync(provider, label);
+            }, minHeight: 50, fontSize: 16);
+            _connectionOptionsHost.Children.Add(disconnectBtn);
+        }
+
+        if (gameCount > 0)
+        {
+            var removeBtn = ConsoleThemeHelper.MakeConsoleButton($"Remove {gameCount} imported game(s)", () =>
+            {
+                CloseConsoleConnectionOptionsOverlay();
+                _ = RemoveConsoleProviderGamesAsync(provider, label);
+            }, minHeight: 50, fontSize: 16);
+            _connectionOptionsHost.Children.Add(removeBtn);
+        }
+
+        var closeBtn = ConsoleThemeHelper.MakeConsoleButton(Loc.T("UiClose", "Close"), CloseConsoleConnectionOptionsOverlay, minHeight: 46, fontSize: 15);
+        _connectionOptionsHost.Children.Add(closeBtn);
+
+        _connectionOptionsOverlay.IsVisible = true;
+        Dispatcher.UIThread.Post(() => firstBtn?.Focus(), DispatcherPriority.Loaded);
+    }
+
+    private Control BuildConsoleConnectionAuthOverlay()
+    {
+        _connectionAuthTitle = new TextBlock
+        {
+            Text = "Sign in",
+            FontSize = 22,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ConsoleThemeHelper.TextBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _connectionAuthStatus = new TextBlock
+        {
+            Text = "Use the left stick to move the cursor, A to click, and Keyboard to type.",
+            FontSize = 13.5,
+            Foreground = ConsoleThemeHelper.MutedBrush,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        _connectionAuthCaptureBtn = ConsoleThemeHelper.MakeConsoleButton("Capture & Connect", () => _ = CaptureConsoleAuthSessionAsync(), primary: true, minHeight: 42, fontSize: 14);
+        var oskBtn = ConsoleThemeHelper.MakeConsoleButton("Keyboard", () =>
+        {
+            if (_connectionAuthWebView is not null)
+                OpenBrowserOskForWebView(_connectionAuthWebView);
+        }, iconData: ConsoleThemeHelper.IconKeyboard, minHeight: 42, fontSize: 14);
+        var closeBtn = ConsoleThemeHelper.MakeConsoleButton(Loc.T("UiClose", "Close"), CloseConsoleConnectionAuthOverlay, iconData: ConsoleThemeHelper.IconClose, minHeight: 42, fontSize: 14);
+
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 12,
+            Margin = new Thickness(0, 0, 0, 10),
+            Children =
+            {
+                new StackPanel
+                {
+                    Spacing = 2,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children = { _connectionAuthTitle, _connectionAuthStatus }
+                },
+                new StackPanel
+                {
+                    [Grid.ColumnProperty] = 1,
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children = { _connectionAuthCaptureBtn, oskBtn, closeBtn }
+                }
+            }
+        };
+
+        _connectionAuthWebHost = new Grid { ClipToBounds = true };
+        var frame = new Border
+        {
+            Margin = new Thickness(32, 24),
+            Background = ConsoleThemeHelper.SurfaceBrush,
+            BorderBrush = ConsoleThemeHelper.LineBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(16),
+            Child = new Grid
+            {
+                RowDefinitions = new RowDefinitions("Auto,*"),
+                Children =
+                {
+                    header,
+                    new Border
+                    {
+                        [Grid.RowProperty] = 1,
+                        Background = ConsoleThemeHelper.CanvasBrush,
+                        BorderBrush = ConsoleThemeHelper.LineBrush,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(8),
+                        ClipToBounds = true,
+                        Child = _connectionAuthWebHost
+                    }
+                }
+            }
+        };
+
+        _connectionAuthOverlay = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(225, 6, 8, 12)),
+            IsVisible = false,
+            Child = frame
+        };
+        return _connectionAuthOverlay;
+    }
+
+    private void OpenConsoleConnectionAuthOverlay(string provider, string label, string signInUrl)
+    {
+        if (_coreServices is not { } core || _connectionAuthOverlay is null || _connectionAuthWebHost is null)
+        {
+            OpenUrlInEmbeddedBrowser(signInUrl);
+            return;
+        }
+
+        DisposeConsoleAuthWebView();
+        _connectionAuthProvider = provider;
+        _connectionAuthCapturing = false;
+
+        var profile = CefStorefrontWebCapture.FindProfile(provider);
+        var profileKey = profile?.ProfileKey ?? $"storefront-{provider.ToLowerInvariant()}";
+        var targetUrl = provider.Equals("GOG", StringComparison.OrdinalIgnoreCase)
+            ? LinuxDownloadQueue.GogLoginUri.AbsoluteUri
+            : profile?.LoginUri.AbsoluteUri ?? signInUrl;
+
+        Func<Uri, bool>? navFilter = CefStorefrontWebCapture.Supports(provider)
+            || provider.Equals("GOG", StringComparison.OrdinalIgnoreCase)
+            ? CefStorefrontWebCapture.CreateNavigationFilter(provider)
+            : null;
+
+        if (_connectionAuthTitle is not null) _connectionAuthTitle.Text = $"{label} Sign-In";
+        if (_connectionAuthStatus is not null)
+        {
+            _connectionAuthStatus.Text = provider.Equals("GOG", StringComparison.OrdinalIgnoreCase)
+                ? "Sign in to GOG below with your controller. LaunchLess connects automatically when sign-in completes."
+                : $"Sign in to {label} below with your controller, then press 'Capture & Connect'.";
+        }
+        if (_connectionAuthCaptureBtn is not null)
+        {
+            _connectionAuthCaptureBtn.IsVisible = CefStorefrontWebCapture.Supports(provider);
+            _connectionAuthCaptureBtn.IsEnabled = true;
+        }
+
+        var webView = new LinuxWebViewControl(core, profileKey, targetUrl, navFilter);
+        webView.NavigationStateChanged += (_, e) =>
+        {
+            if (_connectionAuthCapturing || _connectionAuthOverlay is not { IsVisible: true }) return;
+            if (string.Equals(_connectionAuthProvider, "GOG", StringComparison.OrdinalIgnoreCase)
+                && Uri.TryCreate(e.CurrentUrl, UriKind.Absolute, out var callbackUri)
+                && LaunchLess.Desktop.Services.Downloads.GogAuthorization.TryGetCode(callbackUri, out string _))
+            {
+                _ = CompleteConsoleGogOAuthAsync(callbackUri);
+            }
+        };
+
+        _connectionAuthWebView = webView;
+        _connectionAuthWebHost.Children.Clear();
+        _connectionAuthWebHost.Children.Add(webView);
+        _connectionAuthOverlay.IsVisible = true;
+        if (_gamepad is { ConnectedControllerCount: > 0 })
+            _virtualPointer.ShowCentered(Bounds.Size);
+    }
+
+    private void CloseConsoleConnectionAuthOverlay()
+    {
+        if (_connectionAuthOverlay is not null)
+            _connectionAuthOverlay.IsVisible = false;
+        DisposeConsoleAuthWebView();
+        _connectionAuthProvider = null;
+        _connectionAuthCapturing = false;
+        if (ActiveSection is not (ConsoleSection.Browser or ConsoleSection.Stores))
+            _virtualPointer.Hide();
+    }
+
+    private void DisposeConsoleAuthWebView()
+    {
+        if (_connectionAuthWebView is { } wv)
+        {
+            _connectionAuthWebView = null;
+            _connectionAuthWebHost?.Children.Clear();
+            _ = wv.DisposeAsync();
+        }
+    }
+
+    private async Task CompleteConsoleGogOAuthAsync(Uri callbackUri)
+    {
+        if (_connectionAuthCapturing || _coreServices is not { } core) return;
+        if (_downloads is null)
+        {
+            if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = "GOG download service is not ready yet.";
+            return;
+        }
+        _connectionAuthCapturing = true;
+        if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = "Connecting GOG account and syncing library…";
+        try
+        {
+            var report = await _downloads.ConnectGogAsync(callbackUri, _lifetime.Token);
+            await core.NotifyAccountConnectedAsync("GOG", _lifetime.Token);
+            _syncStatusText = $"GOG connected · {report.Total} game(s) ({report.Added} new).";
+            CloseConsoleConnectionAuthOverlay();
+            _connectionsProbed = false;
+            await ReloadLibraryAsync();
+            RenderActiveSection();
+        }
+        catch (Exception ex)
+        {
+            if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = $"GOG sign-in failed: {ex.Message}";
+            _connectionAuthCapturing = false;
+        }
+    }
+
+    private async Task CaptureConsoleAuthSessionAsync()
+    {
+        if (_connectionAuthCapturing || _coreServices is not { } core || _connectionAuthWebView?.Session is not { } session || string.IsNullOrWhiteSpace(_connectionAuthProvider))
+            return;
+        var provider = _connectionAuthProvider;
+        _connectionAuthCapturing = true;
+        if (_connectionAuthCaptureBtn is not null) _connectionAuthCaptureBtn.IsEnabled = false;
+        if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = $"Capturing {provider} session and importing library…";
+
+        try
+        {
+            if (provider.Equals("Steam", StringComparison.OrdinalIgnoreCase))
+            {
+                var steamSession = await core.StorefrontWebCapture.CaptureSteamWebSessionAsync(session, _lifetime.Token);
+                if (steamSession is null)
+                {
+                    if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = "No active Steam session found yet. Complete sign-in first.";
+                    return;
+                }
+                await core.SteamCredentials.SaveWebSessionAsync(steamSession, _lifetime.Token);
+                await core.NotifyAccountConnectedAsync("Steam", _lifetime.Token);
+                _syncStatusText = "Steam web session connected.";
+            }
+            else
+            {
+                var report = await core.StorefrontWebCapture.CaptureAndImportStorefrontAsync(
+                    provider,
+                    session,
+                    interactive: true,
+                    progress: null,
+                    _lifetime.Token);
+                await core.NotifyAccountConnectedAsync(provider, _lifetime.Token);
+                _syncStatusText = $"{provider} connected · {report.Total} game(s) ({report.Added} new).";
+            }
+
+            CloseConsoleConnectionAuthOverlay();
+            _connectionsProbed = false;
+            await ReloadLibraryAsync();
+            RenderActiveSection();
+        }
+        catch (Exception ex)
+        {
+            if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = $"Capture failed: {ex.Message}";
+        }
+        finally
+        {
+            _connectionAuthCapturing = false;
+            if (_connectionAuthCaptureBtn is not null && _connectionAuthOverlay is { IsVisible: true })
+                _connectionAuthCaptureBtn.IsEnabled = true;
+        }
+    }
+
+    private async Task TriggerSyncProviderAsync(string provider, string label)
+    {
+        if (_coreServices is not { } core || _syncInProgress) return;
+        _syncInProgress = true;
+        _syncStatusText = $"Syncing {label}…";
+        RenderActiveSection();
+        try
+        {
+            await core.SyncCoordinator.SyncDomainAsync(CoreSyncDomain.Library, force: true, providerFilter: provider, _lifetime.Token);
+            _syncStatusText = $"{label} synced.";
+            _connectionsProbed = false;
+            await ReloadLibraryAsync();
+        }
+        catch (Exception ex) { _syncStatusText = $"{label} sync failed: {ex.Message}"; }
+        finally
+        {
+            _syncInProgress = false;
+            RenderActiveSection();
+        }
+    }
+
+    private async Task DisconnectConsoleProviderAsync(string provider, string label)
+    {
+        if (_coreServices is not { } core) return;
+        try
+        {
+            if (CefStorefrontWebCapture.Supports(provider))
+                await core.StorefrontWebCapture.DisconnectStorefrontAsync(provider, core.CefRuntime);
+            _syncStatusText = $"Disconnected {label}.";
+            _connectionsProbed = false;
+            RenderActiveSection();
+        }
+        catch (Exception ex) { _syncStatusText = $"Could not disconnect {label}: {ex.Message}"; RenderActiveSection(); }
+    }
+
+    private async Task RemoveConsoleProviderGamesAsync(string provider, string label)
+    {
+        try
+        {
+            var removed = await _store.RetireImportedProviderCopiesAsync(provider, _lifetime.Token);
+            _syncStatusText = $"Removed {removed} imported {label} game(s).";
+            _connectionsProbed = false;
+            await ReloadLibraryAsync();
+            RenderActiveSection();
+        }
+        catch (Exception ex) { _syncStatusText = $"Could not remove {label} games: {ex.Message}"; RenderActiveSection(); }
+    }
+
+    internal static bool MatchesConnectionStore(string? store, string providerKey)
+    {
+        if (string.IsNullOrWhiteSpace(store)) return false;
+        var s = store.Trim();
+        return providerKey.ToUpperInvariant() switch
+        {
+            "STEAM" => s.Equals("Steam", StringComparison.OrdinalIgnoreCase),
+            "EPIC" => s.Equals("Epic", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Epic Games", StringComparison.OrdinalIgnoreCase),
+            "GOG" => s.Equals("GOG", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("GOG.com", StringComparison.OrdinalIgnoreCase),
+            "AMAZON" => s.Equals("Amazon", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Amazon Games", StringComparison.OrdinalIgnoreCase),
+            "BATTLENET" => s.Equals("Battle.net", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("BattleNet", StringComparison.OrdinalIgnoreCase),
+            "XBOX" => s.Equals("Xbox", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Xbox Game Pass", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Microsoft Store", StringComparison.OrdinalIgnoreCase),
+            "EA" => s.Equals("EA", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("EA App", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Origin", StringComparison.OrdinalIgnoreCase),
+            "UBISOFT" => s.Equals("Ubisoft", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Ubisoft Connect", StringComparison.OrdinalIgnoreCase),
+            "ROCKSTAR" => s.Equals("Rockstar", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Rockstar Games", StringComparison.OrdinalIgnoreCase),
+            "ITCH" => s.Equals("itch.io", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Itch", StringComparison.OrdinalIgnoreCase),
+            _ => s.Equals(providerKey, StringComparison.OrdinalIgnoreCase)
+        };
+    }
 
     private Control BuildConnectionsView()
     {
@@ -2012,25 +2450,27 @@ public sealed partial class ConsoleShellWindow
         {
             ("Steam", "Steam", "https://steamcommunity.com/login/home/"),
             ("Epic", "Epic Games", "https://www.epicgames.com/id/login"),
-            ("GOG", "GOG", "https://www.gog.com/account"),
-            ("Xbox", "Xbox", "https://www.xbox.com/"),
-            ("Ubisoft", "Ubisoft Connect", "https://connect.ubisoft.com/"),
-            ("BattleNet", "Battle.net", "https://account.battle.net/"),
-            ("EA", "EA", "https://www.ea.com/"),
-            ("Itch", "itch.io", "https://itch.io/login"),
+            ("GOG", "GOG", LinuxDownloadQueue.GogLoginUri.AbsoluteUri),
             ("Amazon", "Amazon Games", "https://gaming.amazon.com/"),
-            ("Rockstar", "Rockstar Games", "https://socialclub.rockstargames.com/")
+            ("BattleNet", "Battle.net", "https://account.battle.net/"),
+            ("Xbox", "Xbox", "https://www.xbox.com/"),
+            ("EA", "EA", "https://myaccount.ea.com/cp-ui/aboutme/index"),
+            ("Ubisoft", "Ubisoft Connect", CefStorefrontWebCapture.FindProfile("Ubisoft")?.LoginUri.AbsoluteUri ?? "https://connect.ubisoft.com/"),
+            ("Rockstar", "Rockstar Games", "https://socialclub.rockstargames.com/"),
+            ("Itch", "itch.io", "https://itch.io/login")
         };
 
-        var rows = new StackPanel { Spacing = 10, MaxWidth = 1220, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var contentWidth = Math.Max(480, Math.Min(1280, (Bounds.Width > 0 ? Bounds.Width : 1280) - 104));
+        var rows = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Stretch };
         foreach (var (key, label, signInUrl) in platforms)
         {
             var ck = key;
+            var clabel = label;
             var curl = signInUrl;
-            var gameCount = _games.Count(g => g.SourceCopies.Any(c => !c.IsRetired && c.Store.Contains(ck, StringComparison.OrdinalIgnoreCase)));
+            var gameCount = _games.Count(g => g.SourceCopies.Any(c => !c.IsRetired && MatchesConnectionStore(c.Store, ck)));
             var connected = _connectionStatuses.TryGetValue(ck, out var statusText) && statusText.Contains("Connected", StringComparison.OrdinalIgnoreCase)
                 || gameCount > 0;
-            var pillText = connected ? "Connected" : "Not connected";
+            var pillText = connected ? "Connected" : "Not configured";
             var pillFg = connected ? ConsoleThemeHelper.AccentBrush : ConsoleThemeHelper.MutedBrush;
 
             var logoBox = new Border
@@ -2069,20 +2509,24 @@ public sealed partial class ConsoleShellWindow
                 }
             };
 
+            var primaryBtn = ConsoleThemeHelper.MakeConsoleButton(connected ? "Sync" : "Connect", () =>
+            {
+                if (connected) _ = TriggerSyncProviderAsync(ck, clabel);
+                else OpenConsoleConnectionAuthOverlay(ck, clabel, curl);
+            }, primary: connected, minHeight: 48, fontSize: 15);
+            primaryBtn.MinWidth = 140;
+
+            var optionsBtn = ConsoleThemeHelper.MakeConsoleButton("···", () =>
+                ShowConsoleConnectionOptionsOverlay(ck, clabel, curl, connected, gameCount), minHeight: 48, fontSize: 16);
+            optionsBtn.MinWidth = 54;
+            ToolTip.SetTip(optionsBtn, $"{clabel} options");
+
             var actions = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 8,
                 VerticalAlignment = VerticalAlignment.Center,
-                Children =
-                {
-                    ConsoleThemeHelper.MakeConsoleButton(connected ? "Sync" : "Sign in", () =>
-                    {
-                        if (connected) _ = TriggerSyncAllAsync();
-                        else OpenUrlInEmbeddedBrowser(curl);
-                    }, primary: connected, minHeight: 44, fontSize: 15),
-                    ConsoleThemeHelper.MakeConsoleButton("Options", () => OpenConnectionsRequested?.Invoke(), minHeight: 44, fontSize: 14)
-                }
+                Children = { primaryBtn, optionsBtn }
             };
 
             var rowGrid = new Grid
@@ -2130,7 +2574,11 @@ public sealed partial class ConsoleShellWindow
                 {
                     [Grid.ColumnProperty] = 2,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Child = ConsoleThemeHelper.MakeConsoleButton("Manage in Desktop", RequestExitToDesktop, minHeight: 44, fontSize: 15)
+                    Child = ConsoleThemeHelper.MakeConsoleButton("Open Consoles & Emulation", () =>
+                    {
+                        _libraryQuickFilter = "emulated";
+                        NavigateToSection(ConsoleSection.Library);
+                    }, minHeight: 48, fontSize: 15)
                 }
             }
         }, new Thickness(18, 14), cornerRadius: 10);
@@ -2142,7 +2590,7 @@ public sealed partial class ConsoleShellWindow
             {
                 Spacing = 16,
                 Margin = new Thickness(0, 4, 8, 32),
-                MaxWidth = 1220,
+                Width = contentWidth,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Children =
                 {

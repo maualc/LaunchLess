@@ -1153,7 +1153,15 @@ public sealed partial class ConsoleShellWindow
 
         var playBtn = new Button
         {
-            Content = primaryText,
+            Content = new TextBlock
+            {
+                Text = primaryText,
+                FontSize = 20,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = ConsoleThemeHelper.AccentTextBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center
+            },
             MinWidth = 190,
             Height = 54,
             Padding = new Thickness(26, 0),
@@ -1164,10 +1172,9 @@ public sealed partial class ConsoleShellWindow
             BorderThickness = new Thickness(2),
             BorderBrush = Brushes.Transparent,
             CornerRadius = new CornerRadius(2),
-            FontSize = 20,
-            FontWeight = FontWeight.SemiBold,
             Cursor = new Cursor(StandardCursorType.Hand)
         };
+        playBtn.Classes.Add("accent");
         playBtn.Click += (_, _) =>
         {
             if (isInstalled || InstallGameRequested is null) InvokePlayGame(game);

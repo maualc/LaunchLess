@@ -146,7 +146,7 @@ public sealed class CefStorefrontWebCapture : IDisposable
             Provider: "EA",
             DisplayName: "EA",
             ProfileKey: "storefront-ea",
-            LoginUri: new Uri("https://www.ea.com/login"),
+            LoginUri: new Uri("https://myaccount.ea.com/cp-ui/aboutme/index"),
             StoreUri: new Uri("https://www.ea.com/games"),
             RefreshUri: new Uri("https://www.ea.com/"),
             ChatUri: null,

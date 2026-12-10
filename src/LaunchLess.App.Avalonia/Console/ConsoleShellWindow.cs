@@ -250,6 +250,11 @@ public sealed partial class ConsoleShellWindow : Window
         _notificationCenter = notificationCenter;
 
         Title = "LaunchLess Console";
+        try
+        {
+            Icon = new WindowIcon(global::Avalonia.Platform.AssetLoader.Open(new Uri("avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png")));
+        }
+        catch { }
         Width = 680;
         Height = 350;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -741,6 +746,8 @@ public sealed partial class ConsoleShellWindow : Window
         root.Children.Add(shellGrid);
         root.Children.Add(_rareTrophyOverlay);
         root.Children.Add(_lightboxOverlay);
+        root.Children.Add(BuildConsoleConnectionOptionsOverlay());
+        root.Children.Add(BuildConsoleConnectionAuthOverlay());
         root.Children.Add(BuildConsoleGameOptionsOverlay());
         root.Children.Add(BuildConsoleLibraryFiltersOverlay());
         root.Children.Add(BuildConsoleQuickMenuOverlay());
@@ -820,6 +827,7 @@ public sealed partial class ConsoleShellWindow : Window
 
         if (_downloads is not null)
             _downloads.Changed -= OnDownloadsChanged;
+        _friendsChangeDebounce?.Stop();
         if (_coreServices?.Friends is { } friends)
             friends.Changed -= OnFriendsChanged;
         if (_coreServices?.OffersCatalog is { } offersCatalog)
@@ -972,13 +980,15 @@ public sealed partial class ConsoleShellWindow : Window
         if (_gamepad.ActiveGlyphFamily != _glyphs.Family)
             UpdateGlyphFamily(_gamepad.ActiveGlyphFamily);
 
-        var inWebSection = ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores
+        var inWebSection = (ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores
+                || _connectionAuthOverlay is { IsVisible: true })
             && !IsConsoleLoading
-            && !_topHeaderFocused
+            && !(_topHeaderFocused && _connectionAuthOverlay is not { IsVisible: true })
             && !_entryBanner.IsVisible
             && !_idleScreen.IsVisible
             && _consoleQuickMenuOverlay is not { IsVisible: true }
             && _libraryFiltersOverlay is not { IsVisible: true }
+            && _connectionOptionsOverlay is not { IsVisible: true }
             && !_globalSearch.IsVisible
             && !_quickMusicOverlay.IsVisible
             && !_virtualKeyboard.IsVisible
@@ -1530,6 +1540,8 @@ public sealed partial class ConsoleShellWindow : Window
                 break;
             case GamepadNavigationAction.Back:
                 _uiSounds.Play(UiSound.Back);
+                if (_connectionOptionsOverlay is { IsVisible: true }) { CloseConsoleConnectionOptionsOverlay(); break; }
+                if (_connectionAuthOverlay is { IsVisible: true }) { CloseConsoleConnectionAuthOverlay(); break; }
                 if (_virtualPointer.IsVisible && ActiveSection is not (ConsoleSection.Browser or ConsoleSection.Stores)) { _virtualPointer.Hide(); break; }
                 if (ActiveSection == ConsoleSection.Browser && _embeddedBrowserView is { CanGoBack: true } bv) { bv.GoBack(); break; }
                 if (ActiveSection == ConsoleSection.Stores && _storesWebView is { CanGoBack: true } sv) { sv.GoBack(); break; }
@@ -2959,24 +2971,54 @@ public sealed partial class ConsoleShellWindow : Window
         catch { }
     }
 
+    private DispatcherTimer? _friendsChangeDebounce;
+    private string? _lastConsoleFriendsSignature;
+
     private void OnFriendsChanged(object? sender, EventArgs e)
     {
         Dispatcher.UIThread.Post(() =>
         {
             if (_closed) return;
-            UpdateHeaderClockAndStatus();
-            UpdateFriendsTileBadge();
-            if (_idleScreen.IsVisible) _idleScreen.UpdateStatusPill(BuildIdleStatusPillText());
-            if (ActiveSection == ConsoleSection.Home && _activeHomeSubPage is null && _homeRailBuilt && _homeRailIndex < _homeRailItems.Count
-                && _homeRailItems[_homeRailIndex].UtilityKind == HomeUtilityKind.Friends)
-            {
-                BuildHomeUtilityPreviewPanel(HomeUtilityKind.Friends);
-            }
-            else if (ActiveSection == ConsoleSection.Offers && _offersSubTab == 2)
-            {
-                RenderActiveSection();
-            }
+            _friendsChangeDebounce ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+            _friendsChangeDebounce.Stop();
+            _friendsChangeDebounce.Tick -= OnConsoleFriendsDebounceTick;
+            _friendsChangeDebounce.Tick += OnConsoleFriendsDebounceTick;
+            _friendsChangeDebounce.Start();
         });
+    }
+
+    private void OnConsoleFriendsDebounceTick(object? sender, EventArgs e)
+    {
+        _friendsChangeDebounce?.Stop();
+        if (_closed) return;
+        var friends = _coreServices?.Friends.Friends.ToArray() ?? [];
+        if (friends.Length == 0 && _coreServices?.Friends.IsRefreshing == true && _lastConsoleFriendsSignature is not null)
+            return;
+        var sb = new System.Text.StringBuilder(friends.Length * 40 + 16);
+        sb.Append(friends.Length);
+        foreach (var f in friends)
+        {
+            sb.Append(';').Append(f.PersonId).Append('|').Append(f.Name).Append('|')
+              .Append((int)f.Availability).Append('|').Append(f.GameTitle ?? "").Append('|')
+              .Append(f.AvatarPath ?? "");
+        }
+        var sig = sb.ToString();
+        if (string.Equals(sig, _lastConsoleFriendsSignature, StringComparison.Ordinal))
+            return;
+        _lastConsoleFriendsSignature = sig;
+
+        UpdateHeaderClockAndStatus();
+        UpdateFriendsTileBadge();
+        if (_idleScreen.IsVisible) _idleScreen.UpdateStatusPill(BuildIdleStatusPillText());
+        if (ActiveSection == ConsoleSection.Home && _activeHomeSubPage is null && _homeRailBuilt && _homeRailIndex < _homeRailItems.Count
+            && _homeRailItems[_homeRailIndex].UtilityKind == HomeUtilityKind.Friends)
+        {
+            BuildHomeUtilityPreviewPanel(HomeUtilityKind.Friends);
+        }
+        else if (ActiveSection == ConsoleSection.Offers && _offersSubTab == 2)
+        {
+            RenderActiveSection();
+        }
     }
 
     private void OnOffersCatalogUpdated(LaunchLess.Desktop.Services.Offers.OfferFeedSnapshot feed)
