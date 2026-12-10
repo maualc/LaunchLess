@@ -102,9 +102,13 @@ public sealed partial class ConsoleShellWindow
 
     // In-Console Quick Menu drawer (matches Windows ControllerWindow.QuickMenu.cs floating icon rail)
     private Grid? _consoleQuickMenuOverlay;
+    private Button? _consoleQuickMenuButton;
+    private Border? _consoleQuickMenuRail;
     private UniformGrid? _consoleQuickMenuItemsHost;
     private readonly List<(Border HitArea, Border Ring, TextBlock Caption, Action Invoke)> _consoleQuickMenuItems = [];
     private int _consoleQuickMenuSelectedIndex;
+    private readonly DispatcherTimer _quickMenuEntranceTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
+    private long _quickMenuOpenedAt;
 
     private void InitializeHomeAnimationSystem()
     {
@@ -201,6 +205,7 @@ public sealed partial class ConsoleShellWindow
         _homeScreenshotEntries.Clear();
         _homeUtilityCardBorders.Clear();
         _homeUtilityCardActions.Clear();
+        _homeUtilityPreviewKind = null;
         _homeActionButtons.Clear();
 
         _homeRailGlideTransform = new TranslateTransform();
@@ -310,8 +315,7 @@ public sealed partial class ConsoleShellWindow
 
         _homeUtilityPanel = new StackPanel
         {
-            Spacing = 14,
-            Margin = new Thickness(14, 22, 14, 12),
+            VerticalAlignment = VerticalAlignment.Top,
             IsVisible = false
         };
 
@@ -359,6 +363,7 @@ public sealed partial class ConsoleShellWindow
             bottomFade.StartPoint = new RelativePoint(0, height - fadeHeight, RelativeUnit.Absolute);
             bottomFade.EndPoint = new RelativePoint(0, height, RelativeUnit.Absolute);
             viewport.OpacityMask = height >= fadeHeight * 3 ? bottomFade : null;
+            UpdateHomeUtilityPreviewLayout();
         };
 
         // Open on first game (or matching _selectedGame), just like Windows ResolveHomeInitialFocus!
@@ -391,12 +396,12 @@ public sealed partial class ConsoleShellWindow
 
     private HomeRailItem CreateHomeUtilityRailItem(HomeUtilityKind kind, int railIndex)
     {
-        var (title, pathData) = kind switch
+        var (titleKey, pathData) = kind switch
         {
-            HomeUtilityKind.Activity => ("Activity", "M4,18 H20 M7,14 V10 M12,14 V6 M17,14 V9"),
-            HomeUtilityKind.Surprise => ("Surprise me", "M4,4 H20 V20 H4 Z M8,8 H8.1 M16,8 H16.1 M12,12 H12.1 M8,16 H8.1 M16,16 H16.1"),
-            HomeUtilityKind.News => ("News", "M3,4 H17 V20 H3 Z M17,8 H21 V19 C21,19.6 20.6,20 20,20 H17 M6,8 H14 M6,12 H14 M6,16 H11"),
-            _ => ("Friends", "M9,11 A4,4 0 1 1 9,3 A4,4 0 1 1 9,11 Z M1,21 C1,16 4.5,13.5 9,13.5 C13.5,13.5 17,16 17,21 M16,3.3 A4,4 0 0 1 16,10.7 M19,13.8 C21.5,14.8 23,17.3 23,21")
+            HomeUtilityKind.Activity => ("HomeTileActivityTitle", HomeActivityGlyph),
+            HomeUtilityKind.Surprise => ("HomeTileSurpriseTitle", HomeSurpriseGlyph),
+            HomeUtilityKind.News => ("HomeTileNewsTitle", ConsoleThemeHelper.IconNews),
+            _ => ("HomeTileFriendsTitle", ConsoleThemeHelper.IconFriends)
         };
 
         var icon = new global::Avalonia.Controls.Shapes.Path
@@ -427,7 +432,7 @@ public sealed partial class ConsoleShellWindow
                         icon,
                         new TextBlock
                         {
-                            Text = title,
+                            Text = LocalizationService.TranslateKey(titleKey),
                             FontSize = 13,
                             FontWeight = FontWeight.SemiBold,
                             Foreground = new SolidColorBrush(Color.Parse("#F2F2F2")),
@@ -845,6 +850,7 @@ public sealed partial class ConsoleShellWindow
         }
 
         if (current.Game is not { } game) return;
+        _homeUtilityPreviewKind = null;
         _homeUtilityPanel.IsVisible = false;
         _homeInfoHost.IsVisible = true;
         _selectedGame = game;
@@ -1438,428 +1444,6 @@ public sealed partial class ConsoleShellWindow
         UpdateHomeSubFocusVisuals();
     }
 
-    private void BuildHomeUtilityPreviewPanel(HomeUtilityKind kind)
-    {
-        if (_homeUtilityPanel is null) return;
-        _homeUtilityPanel.Children.Clear();
-        _homeUtilityCardBorders.Clear();
-        _homeUtilityCardActions.Clear();
-        _homeUtilityCardIndex = 0;
-
-        string headline;
-        string about;
-        var stats = new List<(string Value, string Label)>();
-        var cardsStrip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Margin = new Thickness(0, 6, 24, 10) };
-
-        if (kind == HomeUtilityKind.Friends)
-        {
-            var friendsSvc = _coreServices?.Friends;
-            if (friendsSvc is null || friendsSvc.TotalCount == 0)
-            {
-                headline = "Friends";
-                about = "Connect Steam, Epic, GOG, Xbox, EA, or Ubisoft in Connections to see who is online and playing.";
-            }
-            else
-            {
-                var playing = friendsSvc.PlayingFriends;
-                headline = playing.Count switch
-                {
-                    0 when friendsSvc.OnlineCount == 0 => "No friends online right now",
-                    0 => $"{friendsSvc.OnlineCount} friend(s) online",
-                    1 => "1 friend playing right now",
-                    _ => $"{playing.Count} friends playing right now"
-                };
-                about = playing.Count > 0
-                    ? string.Join(" · ", playing.Take(3).Select(f => $"{f.Name} ({f.GameTitle})")) + " — Press Down to browse friend cards."
-                    : "Press Down to browse friend cards or Accept to open the full Friends view.";
-                stats.Add((playing.Count.ToString(CultureInfo.InvariantCulture), "PLAYING"));
-                stats.Add((friendsSvc.OnlineCount.ToString(CultureInfo.InvariantCulture), "ONLINE"));
-                stats.Add((friendsSvc.TotalCount.ToString(CultureInfo.InvariantCulture), "TOTAL"));
-
-                var shown = friendsSvc.Friends.Where(f => f.IsOnline).Take(8).ToList();
-                if (shown.Count == 0) shown = friendsSvc.Friends.Take(8).ToList();
-                foreach (var friend in shown)
-                {
-                    var card = BuildHomeFriendPreviewCard(friend);
-                    _homeUtilityCardBorders.Add(card);
-                    _homeUtilityCardActions.Add(() => OpenConsoleFriendsScreen());
-                    cardsStrip.Children.Add(card);
-                }
-            }
-            if (_homeUtilityCardBorders.Count == 0)
-            {
-                var openFriends = BuildUtilityActionCard("Open Friends & Steam Chat", "Manage connected friend lists and refresh presence", () => OpenConsoleFriendsScreen());
-                _homeUtilityCardBorders.Add(openFriends);
-                _homeUtilityCardActions.Add(() => OpenConsoleFriendsScreen());
-                cardsStrip.Children.Add(openFriends);
-            }
-        }
-        else if (kind == HomeUtilityKind.News)
-        {
-            headline = "Gaming News";
-            about = _cachedNews.Count > 0
-                ? $"Latest headlines from {_cachedNews.Select(n => n.FeedTitle).Distinct().Count()} followed feeds. Press Down to browse."
-                : "Latest gaming headlines and updates from your RSS feeds.";
-            stats.Add((_cachedNews.Count.ToString(CultureInfo.InvariantCulture), "ARTICLES"));
-            foreach (var article in _cachedNews.Take(8))
-            {
-                var captured = article;
-                Action open = () =>
-                {
-                    if (!string.IsNullOrWhiteSpace(captured.ArticleUrl))
-                        OpenUrlInEmbeddedBrowser(captured.ArticleUrl);
-                };
-                var card = BuildUtilityMediaCard(captured.Title, captured.FeedTitle, captured.ImageUrl, open);
-                _homeUtilityCardBorders.Add(card);
-                _homeUtilityCardActions.Add(open);
-                cardsStrip.Children.Add(card);
-            }
-            if (_homeUtilityCardBorders.Count == 0)
-            {
-                var refreshCard = BuildUtilityActionCard("Refresh gaming news", "Load latest RSS gaming headlines", () => { _newsLoadStarted = false; _ = LoadNewsHeadlinesAsync(); });
-                _homeUtilityCardBorders.Add(refreshCard);
-                _homeUtilityCardActions.Add(() => { _newsLoadStarted = false; _ = LoadNewsHeadlinesAsync(); });
-                cardsStrip.Children.Add(refreshCard);
-            }
-        }
-        else if (kind == HomeUtilityKind.Activity)
-        {
-            var weekHours = _recent7DaySeconds / 3600.0;
-            headline = "Your Activity";
-            about = _streakSummary.CurrentStreakDays > 0
-                ? $"You're on a {_streakSummary.CurrentStreakDays}-day play streak! Press Down to jump back into recent games."
-                : "Your recent play sessions, hours, and most played games.";
-            stats.Add(($"{weekHours:0.0} h", "LAST 7 DAYS"));
-            stats.Add((_recent7DaySessions.ToString(CultureInfo.InvariantCulture), "SESSIONS"));
-            stats.Add(($"{_streakSummary.CurrentStreakDays} d", "STREAK"));
-            stats.Add((_games.Count.ToString(CultureInfo.InvariantCulture), "LIBRARY"));
-
-            foreach (var g in _games.OrderByDescending(x => x.LastPlayedAtUtc ?? DateTimeOffset.MinValue).ThenByDescending(x => x.PlaytimeSeconds).Take(8))
-            {
-                var captured = g;
-                Action open = () => OpenGamePage(captured);
-                var art = AvaloniaArtworkCache.GetHeroCandidates(captured).FirstOrDefault() ?? AvaloniaArtworkCache.GetCoverCandidates(captured).FirstOrDefault();
-                var card = BuildUtilityMediaCard(captured.Title, captured.PlaytimeLabel, art, open);
-                _homeUtilityCardBorders.Add(card);
-                _homeUtilityCardActions.Add(open);
-                cardsStrip.Children.Add(card);
-            }
-        }
-        else // Surprise
-        {
-            headline = "Surprise me";
-            about = $"Can't decide what to play? Spin the wheel or pick from {_games.Count} game(s) in your library.";
-            stats.Add((_games.Count.ToString(CultureInfo.InvariantCulture), "GAMES IN POOL"));
-            var installedCount = _games.Count(IsGameInstalledLocally);
-            stats.Add((installedCount.ToString(CultureInfo.InvariantCulture), "INSTALLED"));
-
-            var spinCard = BuildUtilityActionCard("Spin the Surprise Wheel", "Let LaunchLess pick a random game for you", () =>
-            {
-                _surpriseWheelExpanded = true;
-                if (_surpriseWheel.Parent is Panel prev) prev.Children.Remove(_surpriseWheel);
-                _surpriseWheel.IsVisible = true;
-                if (!_homeUtilityPanel.Children.Contains(_surpriseWheel))
-                    _homeUtilityPanel.Children.Add(_surpriseWheel);
-                _surpriseWheel.StartSpin();
-            });
-            _homeUtilityCardBorders.Add(spinCard);
-            _homeUtilityCardActions.Add(() =>
-            {
-                _surpriseWheelExpanded = true;
-                if (_surpriseWheel.Parent is Panel prev) prev.Children.Remove(_surpriseWheel);
-                _surpriseWheel.IsVisible = true;
-                if (!_homeUtilityPanel.Children.Contains(_surpriseWheel))
-                    _homeUtilityPanel.Children.Add(_surpriseWheel);
-                _surpriseWheel.StartSpin();
-            });
-            cardsStrip.Children.Add(spinCard);
-
-            var randomPicks = _games.OrderBy(_ => Random.Shared.Next()).Take(5).ToArray();
-            foreach (var pick in randomPicks)
-            {
-                var captured = pick;
-                Action open = () => OpenGamePage(captured);
-                var art = AvaloniaArtworkCache.GetHeroCandidates(captured).FirstOrDefault() ?? AvaloniaArtworkCache.GetCoverCandidates(captured).FirstOrDefault();
-                var card = BuildUtilityMediaCard(captured.Title, captured.PrimaryStoreLabel, art, open);
-                _homeUtilityCardBorders.Add(card);
-                _homeUtilityCardActions.Add(open);
-                cardsStrip.Children.Add(card);
-            }
-        }
-
-        _homeUtilityPanel.Children.Add(new TextBlock
-        {
-            Text = headline,
-            FontSize = 38,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = new SolidColorBrush(Color.Parse("#F5F5F5"))
-        });
-        _homeUtilityPanel.Children.Add(new TextBlock
-        {
-            Text = about,
-            FontSize = 17,
-            Foreground = new SolidColorBrush(Color.Parse("#D0D0D6")),
-            TextWrapping = TextWrapping.Wrap,
-            MaxWidth = 820
-        });
-
-        if (stats.Count > 0)
-        {
-            var statsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 34, Margin = new Thickness(0, 4, 0, 6) };
-            foreach (var (val, lbl) in stats)
-            {
-                statsRow.Children.Add(new StackPanel
-                {
-                    Spacing = 2,
-                    Children =
-                    {
-                        new TextBlock { Text = lbl, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.FromArgb(165, 240, 240, 245)) },
-                        new TextBlock { Text = val, FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(Color.Parse("#F5F5F5")) }
-                    }
-                });
-            }
-            _homeUtilityPanel.Children.Add(statsRow);
-        }
-
-        _homeUtilityPanel.Children.Add(new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = cardsStrip
-        });
-    }
-
-    private Border BuildHomeFriendPreviewCard(FriendEntry friend)
-    {
-        var surface = new Grid
-        {
-            Background = new SolidColorBrush(Color.FromArgb(225, 26, 28, 36)),
-            ClipToBounds = true
-        };
-
-        // Game background art if playing a library game
-        if (friend.LinkedGameId is { } gid && _games.FirstOrDefault(g => g.Id == gid) is { } linkedGame)
-        {
-            var heroCandidates = AvaloniaArtworkCache.GetHeroCandidates(linkedGame);
-            if (heroCandidates.Count > 0)
-            {
-                var bgImg = new Image { Stretch = Stretch.UniformToFill, Opacity = 0.55 };
-                AvaloniaArtworkCache.LoadIntoImage(bgImg, heroCandidates, 420, null, _lifetime.Token);
-                surface.Children.Add(bgImg);
-            }
-        }
-
-        surface.Children.Add(new Border
-        {
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Height = 100,
-            Background = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-                GradientStops =
-                [
-                    new GradientStop(Color.FromArgb(0, 0, 0, 0), 0),
-                    new GradientStop(Color.FromArgb(220, 0, 0, 0), 1)
-                ]
-            }
-        });
-
-        // Avatar circle + availability dot
-        var dotColor = friend.Availability switch
-        {
-            FriendAvailability.Playing => "#4ADE80",
-            FriendAvailability.Online => "#60A5FA",
-            FriendAvailability.Away or FriendAvailability.Busy => "#FBBF24",
-            _ => "#6B7280"
-        };
-        var avatarGrid = new Grid
-        {
-            Width = 58,
-            Height = 58,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(14, 14, 0, 0)
-        };
-        var avatarBack = new Border
-        {
-            Width = 56,
-            Height = 56,
-            CornerRadius = new CornerRadius(28),
-            ClipToBounds = true,
-            Background = new SolidColorBrush(Color.Parse("#2D3240")),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(160, 255, 255, 255)),
-            BorderThickness = new Thickness(2),
-            Child = new TextBlock
-            {
-                Text = friend.Initials,
-                FontSize = 20,
-                FontWeight = FontWeight.SemiBold,
-                Foreground = Brushes.White,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            }
-        };
-        if (!string.IsNullOrWhiteSpace(friend.AvatarPath) && File.Exists(friend.AvatarPath))
-        {
-            var avImg = new Image { Stretch = Stretch.UniformToFill };
-            AvaloniaArtworkCache.LoadIntoImage(avImg, [friend.AvatarPath], 128, loaded =>
-            {
-                if (loaded) avatarBack.Child = avImg;
-            }, _lifetime.Token);
-        }
-        avatarGrid.Children.Add(avatarBack);
-        avatarGrid.Children.Add(new Ellipse
-        {
-            Width = 15,
-            Height = 15,
-            Fill = new SolidColorBrush(Color.Parse(dotColor)),
-            Stroke = Brushes.Black,
-            StrokeThickness = 2,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom
-        });
-        surface.Children.Add(avatarGrid);
-
-        // Provider badges top-right
-        var providersRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 6,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 14, 14, 0)
-        };
-        foreach (var p in friend.Providers.Take(3))
-        {
-            if (StorefrontIconView.Create(p, 20, Brushes.White) is { } ico)
-                providersRow.Children.Add(ico);
-        }
-        surface.Children.Add(providersRow);
-
-        // Name & activity bottom
-        surface.Children.Add(new StackPanel
-        {
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(14, 0, 14, 12),
-            Spacing = 2,
-            Children =
-            {
-                new TextBlock
-                {
-                    Text = friend.Name,
-                    FontSize = 17,
-                    FontWeight = FontWeight.SemiBold,
-                    Foreground = Brushes.White,
-                    TextTrimming = TextTrimming.CharacterEllipsis
-                },
-                new TextBlock
-                {
-                    Text = friend.ActivityText,
-                    FontSize = 13,
-                    Foreground = new SolidColorBrush(Color.Parse(friend.Availability == FriendAvailability.Playing ? "#86EFAC" : "#D4D4DC")),
-                    TextTrimming = TextTrimming.CharacterEllipsis
-                }
-            }
-        });
-
-        var card = new Border
-        {
-            Width = 324,
-            Height = 184,
-            CornerRadius = new CornerRadius(5),
-            ClipToBounds = true,
-            BorderBrush = Brushes.Transparent,
-            BorderThickness = new Thickness(3),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Child = surface
-        };
-        card.PointerPressed += (_, args) =>
-        {
-            _uiSounds.Play(UiSound.Confirm);
-            OpenConsoleFriendsScreen();
-            args.Handled = true;
-        };
-        return card;
-    }
-
-    private Border BuildUtilityMediaCard(string title, string subtitle, string? imageSource, Action onOpen)
-    {
-        var surface = new Grid { Background = new SolidColorBrush(Color.FromArgb(225, 26, 28, 36)) };
-        if (!string.IsNullOrWhiteSpace(imageSource))
-        {
-            var img = new Image { Stretch = Stretch.UniformToFill };
-            AvaloniaArtworkCache.LoadIntoImage(img, [imageSource], 420, null, _lifetime.Token);
-            surface.Children.Add(img);
-        }
-        surface.Children.Add(new Border
-        {
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Height = 96,
-            Background = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-                GradientStops =
-                [
-                    new GradientStop(Color.FromArgb(0, 0, 0, 0), 0),
-                    new GradientStop(Color.FromArgb(220, 0, 0, 0), 1)
-                ]
-            }
-        });
-        surface.Children.Add(new StackPanel
-        {
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(14, 0, 14, 12),
-            Spacing = 2,
-            Children =
-            {
-                new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2, TextWrapping = TextWrapping.Wrap },
-                new TextBlock { Text = subtitle, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#D0D0D8")), TextTrimming = TextTrimming.CharacterEllipsis }
-            }
-        });
-        var card = new Border
-        {
-            Width = 324,
-            Height = 184,
-            CornerRadius = new CornerRadius(5),
-            ClipToBounds = true,
-            BorderBrush = Brushes.Transparent,
-            BorderThickness = new Thickness(3),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Child = surface
-        };
-        card.PointerPressed += (_, args) => { _uiSounds.Play(UiSound.Confirm); onOpen(); args.Handled = true; };
-        return card;
-    }
-
-    private Border BuildUtilityActionCard(string title, string subtitle, Action onOpen)
-    {
-        var card = new Border
-        {
-            Width = 324,
-            Height = 184,
-            CornerRadius = new CornerRadius(5),
-            Padding = new Thickness(18),
-            Background = new SolidColorBrush(Color.FromArgb(225, 28, 32, 42)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(90, 200, 200, 215)),
-            BorderThickness = new Thickness(2),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Child = new StackPanel
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Spacing = 8,
-                Children =
-                {
-                    new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap },
-                    new TextBlock { Text = subtitle, FontSize = 13, Foreground = new SolidColorBrush(Color.Parse("#C8C8D2")), TextWrapping = TextWrapping.Wrap }
-                }
-            }
-        };
-        card.PointerPressed += (_, args) => { _uiSounds.Play(UiSound.Confirm); onOpen(); args.Handled = true; };
-        return card;
-    }
-
     private string _surprisePoolFilter = "all";
     private string _surpriseDurationFilter = "any";
     private string _friendsSubPageSearch = "";
@@ -1870,6 +1454,7 @@ public sealed partial class ConsoleShellWindow
     private void ActivateHomeUtilityTile(HomeUtilityKind kind)
     {
         _uiSounds.Play(UiSound.Confirm);
+        if (kind == HomeUtilityKind.Friends) _friendsSubPageSearch = "";
         OpenHomeUtilitySubPage(kind);
     }
 
@@ -2669,6 +2254,10 @@ public sealed partial class ConsoleShellWindow
         {
             if (args.Source == overlay) CloseConsoleQuickMenu();
         };
+        KeyboardNavigation.SetTabNavigation(overlay, KeyboardNavigationMode.Cycle);
+        overlay.SizeChanged += (_, _) => PositionQuickMenuRail();
+        _quickMenuEntranceTimer.Tick += (_, _) => UpdateQuickMenuEntrance();
+        _consoleQuickMenuRail = railHost;
         _consoleQuickMenuOverlay = overlay;
         return overlay;
     }
@@ -2676,6 +2265,11 @@ public sealed partial class ConsoleShellWindow
     private void OpenConsoleQuickMenu()
     {
         if (_consoleQuickMenuOverlay is null || _consoleQuickMenuItemsHost is null) return;
+        if (_consoleQuickMenuOverlay.IsVisible)
+        {
+            CloseConsoleQuickMenu();
+            return;
+        }
         _uiSounds.Play(UiSound.OpenPanel);
         _consoleQuickMenuItemsHost.Children.Clear();
         _consoleQuickMenuItems.Clear();
@@ -2686,8 +2280,7 @@ public sealed partial class ConsoleShellWindow
         var activeProfile = _profiles.FirstOrDefault(p => string.Equals(p.Id, _activeProfileId, StringComparison.Ordinal))
             ?? _profiles.FirstOrDefault();
 
-        var availableHeight = Math.Max(480, (Bounds.Height > 0 ? Bounds.Height : 720) - 76);
-        var itemHeight = availableHeight / 10.0;
+        var itemHeight = Math.Max(1, ClientSize.Height - 110) / 10;
         var ringSize = Math.Clamp(itemHeight - 26, 42, 62);
 
         void AddRailIcon(string label, string iconData, Action action, bool isFlyout = false, Control? customIcon = null)
@@ -2738,6 +2331,7 @@ public sealed partial class ConsoleShellWindow
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Focusable = true,
+                RenderTransform = new TranslateTransform(),
                 Child = new StackPanel
                 {
                     Orientation = Orientation.Vertical,
@@ -2799,8 +2393,45 @@ public sealed partial class ConsoleShellWindow
         AddRailIcon("Power", ConsoleThemeHelper.IconPower, () => ToggleQuickMenuFlyout("power"), isFlyout: true);
 
         _consoleQuickMenuSelectedIndex = 0;
+        _quickMenuOpenedAt = Stopwatch.GetTimestamp();
+        UpdateQuickMenuEntrance();
         _consoleQuickMenuOverlay.IsVisible = true;
+        PositionQuickMenuRail();
+        if (!_accessibility.ReducedMotion) _quickMenuEntranceTimer.Start();
         UpdateConsoleQuickMenuFocus();
+    }
+
+    private void PositionQuickMenuRail()
+    {
+        if (_consoleQuickMenuRail is not { } rail || ClientSize.Width <= 0) return;
+        var railWidth = Math.Clamp(ClientSize.Width / 14, 96, 128);
+        var button = _consoleQuickMenuButton;
+        var anchor = button is { IsEffectivelyVisible: true }
+            ? button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height), this)
+            : null;
+        var x = anchor?.X ?? ClientSize.Width - 64;
+        var y = Math.Clamp((anchor?.Y ?? 58) + 14, 18, Math.Max(18, ClientSize.Height - 120));
+        var right = Math.Max(18, ClientSize.Width - x - railWidth / 2);
+        rail.Width = railWidth;
+        rail.Margin = new Thickness(0, y, right, 18);
+        if (_quickMenuFlyoutHost is { } flyout)
+            flyout.Margin = new Thickness(0, 0, right + railWidth + 8, 0);
+    }
+
+    private void UpdateQuickMenuEntrance()
+    {
+        var elapsed = Stopwatch.GetElapsedTime(_quickMenuOpenedAt).TotalMilliseconds;
+        var finished = true;
+        for (var index = 0; index < _consoleQuickMenuItems.Count; index++)
+        {
+            var item = _consoleQuickMenuItems[index].HitArea;
+            var progress = _accessibility.ReducedMotion ? 1 : Math.Clamp((elapsed - index * 58) / 190, 0, 1);
+            var eased = 1 - (Math.Exp(5 * (1 - progress)) - 1) / (Math.Exp(5) - 1);
+            item.Opacity = eased;
+            ((TranslateTransform)item.RenderTransform!).Y = -12 * (1 - eased);
+            finished &= progress == 1;
+        }
+        if (finished) _quickMenuEntranceTimer.Stop();
     }
 
     private void ToggleQuickMenuFlyout(string key)
@@ -2980,10 +2611,15 @@ public sealed partial class ConsoleShellWindow
     private void CloseConsoleQuickMenu(bool silent = false)
     {
         if (_consoleQuickMenuOverlay is null || !_consoleQuickMenuOverlay.IsVisible) return;
+        _quickMenuEntranceTimer.Stop();
         _consoleQuickMenuOverlay.IsVisible = false;
         _quickMenuActiveFlyout = null;
         if (_quickMenuFlyoutHost is not null) _quickMenuFlyoutHost.IsVisible = false;
-        if (!silent) _uiSounds.Play(UiSound.Back);
+        if (!silent)
+        {
+            _consoleQuickMenuButton?.Focus();
+            _uiSounds.Play(UiSound.Back);
+        }
     }
 
     private bool HandleConsoleQuickMenuGamepad(GamepadNavigationAction action)

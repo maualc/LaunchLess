@@ -75,7 +75,7 @@ public sealed partial class LibraryWindow
 
         if (_activeConsoleShell is { } existing)
         {
-            existing.WindowState = WindowState.FullScreen;
+            if (!existing.IsConsoleLoading) existing.WindowState = WindowState.FullScreen;
             existing.Show();
             existing.Activate();
             return;

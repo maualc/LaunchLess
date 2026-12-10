@@ -258,7 +258,7 @@ public sealed class SurpriseWheelView : Border
         if (_store is not null) _ = LoadCachedHltbAsync();
     }
 
-    public void StartSpin()
+    public void StartSpin(Game? preset = null)
     {
         if (_pool.Count == 0)
         {
@@ -276,7 +276,8 @@ public sealed class SurpriseWheelView : Border
         var eligible = _pool.Count > 1 && _lastPickedId is { } prev
             ? _pool.Where(g => g.Id != prev).ToArray()
             : _pool;
-        var winner = eligible[_random.Next(eligible.Count)];
+        var winner = preset is null ? null : _pool.FirstOrDefault(game => game.Id == preset.Id);
+        winner ??= eligible[_random.Next(eligible.Count)];
         _lastPickedId = winner.Id;
 
         _spin = SurpriseWheelSpin<Game>.Create(_pool, winner, _random, _geometry.VisibleEachSide, travel: 30, seconds: 3.2);

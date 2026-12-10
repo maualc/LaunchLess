@@ -213,6 +213,7 @@ public sealed partial class ConsoleShellWindow : Window
     public bool CanPresentInAppNotification =>
         !_closed
         && IsVisible
+        && !IsConsoleLoading
         && !_idleScreen.IsVisible
         && !_launchScene.IsVisible
         && !_globalSearch.IsVisible
@@ -248,9 +249,10 @@ public sealed partial class ConsoleShellWindow : Window
         _notificationCenter = notificationCenter;
 
         Title = "LaunchLess Console";
-        Width = 1280;
-        Height = 720;
-        WindowState = WindowState.FullScreen;
+        Width = 680;
+        Height = 350;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        WindowDecorations = WindowDecorations.None;
         AvaloniaAppearanceService.ApplyToWindow(this, AvaloniaAppearanceService.Current);
 
         // Layer 0: Theme-reactive AvaloniaConsoleBackdrop + aligned video backdrop
@@ -380,6 +382,7 @@ public sealed partial class ConsoleShellWindow : Window
         var searchBtn = BuildConsoleTopIconButton(ConsoleThemeHelper.IconSearch, "Global Search (/)", OpenGlobalSearch);
         var refreshBtn = BuildConsoleTopIconButton(ConsoleThemeHelper.IconRefresh, "Refresh Library & Sync", () => { _ = TriggerSyncAllAsync(); });
         var quickBtn = BuildConsoleTopIconButton(ConsoleThemeHelper.IconMenu, Loc.T("UiQuickMenu", "Quick Menu"), OpenConsoleQuickMenu);
+        _consoleQuickMenuButton = quickBtn;
 
         _headerSeparator = new Border
         {
@@ -722,6 +725,7 @@ public sealed partial class ConsoleShellWindow : Window
             root.Children.Add(_notificationHost);
         }
         root.Children.Add(_virtualPointer);
+        root.Children.Add(BuildConsoleLoadingOverlay(shellGrid));
         Content = root;
 
         InitializeHomeAnimationSystem();
@@ -758,11 +762,7 @@ public sealed partial class ConsoleShellWindow : Window
         }
 
         _coreServices?.Friends.SetActive(true);
-        await LoadShellPreferencesAndMediaAsync();
-        PlayConsoleEntryAnimation();
-        await ReloadLibraryAsync();
-        NavigateToSection(0);
-        _ = LoadNewsHeadlinesAsync();
+        await PrepareConsoleEntryAsync();
     }
 
     protected override void OnClosed(EventArgs e)
@@ -773,6 +773,8 @@ public sealed partial class ConsoleShellWindow : Window
         _gamepadTimer.Stop();
         _clockTimer.Stop();
         _heroCrossfadeTimer.Stop();
+        _quickMenuEntranceTimer.Stop();
+        _consoleLoadingLogo?.Dispose();
         _steamArtworkTimer?.Stop();
         _entryAnimationControl.Dispose();
         DisposeHomeAnimationSystem();
@@ -877,7 +879,7 @@ public sealed partial class ConsoleShellWindow : Window
     private void ApplyConsoleMusic()
     {
         if (_closed) return;
-        var paused = _musicPausedByMedia || _launchScene.IsVisible || _lightboxVideo.IsVisible || _localMusicPlayer.IsPlaying;
+        var paused = IsConsoleLoading || _musicPausedByMedia || _launchScene.IsVisible || _lightboxVideo.IsVisible || _localMusicPlayer.IsPlaying;
         _ambientMusic.Apply(_musicSettings, inConsole: true, paused: paused);
     }
 
@@ -938,7 +940,9 @@ public sealed partial class ConsoleShellWindow : Window
         if (action is { } input) HandleGamepad(input);
     }
 
-    public async Task ReloadLibraryAsync()
+    public Task ReloadLibraryAsync() => ReloadLibraryAsync(prepareOnly: false);
+
+    private async Task ReloadLibraryAsync(bool prepareOnly)
     {
         var ct = _lifetime.Token;
         _games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, ct);
@@ -956,6 +960,7 @@ public sealed partial class ConsoleShellWindow : Window
         try
         {
             var ids = _games.Select(g => g.Id).ToArray();
+            _homeLocalGameActivity = await _store.GetLocalGameActivityAsync(ct);
             if (ids.Length > 0)
             {
                 _metadataSnapshots = await _store.GetMetadataSnapshotsAsync(ids, ct);
@@ -1033,6 +1038,7 @@ public sealed partial class ConsoleShellWindow : Window
         _surpriseWheel.SetPool(_games);
         InvalidateHomeView();
         UpdateHeaderClockAndStatus();
+        if (prepareOnly) return;
         UpdateHeroBackdropForSelectedGame();
         RenderActiveSection();
         StartBackgroundSteamArtworkLookup();
@@ -1314,6 +1320,11 @@ public sealed partial class ConsoleShellWindow : Window
     public void HandleGamepad(GamepadNavigationAction action)
     {
         NoteUserActivity();
+        if (IsConsoleLoading)
+        {
+            HandleConsoleLoadingInput(action);
+            return;
+        }
         if (_entryBanner.IsVisible)
         {
             DismissEntryAnimation();
@@ -2930,11 +2941,10 @@ public sealed partial class ConsoleShellWindow : Window
             var articles = await reader.RefreshAsync(feeds, ct);
             if (_closed) return;
             _cachedNews = articles;
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (!_closed && ActiveSection == ConsoleSection.Home)
-                    RenderActiveSection();
-            });
+            if (IsConsoleLoading || ActiveSection != ConsoleSection.Home) return;
+            if (_activeHomeSubPage == HomeUtilityKind.News) RenderActiveSection();
+            else if (_activeHomeSubPage is null && _homeUtilityPreviewKind == HomeUtilityKind.News)
+                BuildHomeUtilityPreviewPanel(HomeUtilityKind.News);
         }
         catch { }
     }
@@ -2947,7 +2957,7 @@ public sealed partial class ConsoleShellWindow : Window
             UpdateHeaderClockAndStatus();
             UpdateFriendsTileBadge();
             if (_idleScreen.IsVisible) _idleScreen.UpdateStatusPill(BuildIdleStatusPillText());
-            if (ActiveSection == ConsoleSection.Home && _homeRailBuilt && _homeRailIndex < _homeRailItems.Count
+            if (ActiveSection == ConsoleSection.Home && _activeHomeSubPage is null && _homeRailBuilt && _homeRailIndex < _homeRailItems.Count
                 && _homeRailItems[_homeRailIndex].UtilityKind == HomeUtilityKind.Friends)
             {
                 BuildHomeUtilityPreviewPanel(HomeUtilityKind.Friends);
@@ -2982,6 +2992,13 @@ public sealed partial class ConsoleShellWindow : Window
 
     private void OnShellKeyDown(object? sender, KeyEventArgs e)
     {
+        if (IsConsoleLoading && e.Key == Key.Escape)
+        {
+            RequestExitToDesktop();
+            e.Handled = true;
+            return;
+        }
+        if (IsConsoleLoading) return;
         NoteUserActivity();
         if (_entryBanner.IsVisible) { DismissEntryAnimation(); e.Handled = true; return; }
         if (_idleScreen.IsVisible) { _idleScreen.Dismiss(); e.Handled = true; return; }
@@ -2989,7 +3006,7 @@ public sealed partial class ConsoleShellWindow : Window
         {
             switch (e.Key)
             {
-                case Key.Escape or Key.F6: CloseConsoleQuickMenu(); e.Handled = true; return;
+                case Key.Escape or Key.F6 or Key.F10: CloseConsoleQuickMenu(); e.Handled = true; return;
                 case Key.Up: HandleConsoleQuickMenuGamepad(GamepadNavigationAction.Up); e.Handled = true; return;
                 case Key.Down: HandleConsoleQuickMenuGamepad(GamepadNavigationAction.Down); e.Handled = true; return;
                 case Key.Enter: HandleConsoleQuickMenuGamepad(GamepadNavigationAction.Play); e.Handled = true; return;
@@ -3052,7 +3069,7 @@ public sealed partial class ConsoleShellWindow : Window
             case Key.Down: HandleGamepad(GamepadNavigationAction.Down); e.Handled = true; break;
             case Key.Enter: HandleGamepad(GamepadNavigationAction.Play); e.Handled = true; break;
             case Key.Escape: HandleGamepad(GamepadNavigationAction.Back); e.Handled = true; break;
-            case Key.F6: HandleGamepad(GamepadNavigationAction.QuickMenu); e.Handled = true; break;
+            case Key.F6 or Key.F10: HandleGamepad(GamepadNavigationAction.QuickMenu); e.Handled = true; break;
             case Key.Tab when e.KeyModifiers.HasFlag(KeyModifiers.Shift):
                 HandleGamepad(GamepadNavigationAction.PrevTab);
                 e.Handled = true;

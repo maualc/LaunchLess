@@ -47,9 +47,16 @@ internal static class ExtendedAvaloniaChecks
                 "Loc.T must return fallback when key is not in resource table.");
 
             // 3. ConsoleShellWindow + SurpriseWheel + ConsoleIdleScreen + GameLaunchScene + VirtualPointer
+            await store.SetPreferenceAsync("controller.reducedMotion", "true");
+            await store.SetPreferenceAsync(LaunchLess.Desktop.Services.NewsFeedCatalog.PreferenceKey, "");
             var consoleShell = new ConsoleShellWindow(store, paths);
+            check(consoleShell.IsConsoleLoading && consoleShell.WindowState == WindowState.Normal,
+                "Console starts with a compact loading window.");
             consoleShell.Show();
-            await consoleShell.ReloadLibraryAsync();
+            using (var startupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+                while (consoleShell.IsConsoleLoading)
+                    await Task.Delay(20, startupTimeout.Token);
+            check(consoleShell.WindowState == WindowState.FullScreen, "Console switches to fullscreen after preparation.");
             check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Home, "ConsoleShellWindow must start on Home.");
             consoleShell.HandleGamepad(GamepadNavigationAction.NextTab);
             check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Library, "RB (NextTab) must advance Console section.");
