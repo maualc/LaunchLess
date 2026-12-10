@@ -846,6 +846,8 @@ public sealed partial class LibraryWindow
 
         _desktopMediaIndex = ((_desktopMediaIndex % _desktopMediaItems.Count) + _desktopMediaItems.Count) % _desktopMediaItems.Count;
         var item = _desktopMediaItems[_desktopMediaIndex];
+        var status = this.FindControl<TextBlock>("DesktopMediaStatusText");
+        if (status is not null) status.IsVisible = false;
 
         if (item.IsVideo)
         {
@@ -856,31 +858,17 @@ public sealed partial class LibraryWindow
                 AvaloniaArtworkCache.LoadIntoImage(poster, [item.ThumbnailUrl], 640, null, ct);
                 grid.Children.Add(poster);
             }
-            try
+            var surface = new VideoSurface { MuteAndLoop = true };
+            surface.SetVolume(_desktopMediaMuted ? 0 : 45);
+            surface.PlaybackFailed += error =>
             {
-                var surface = new VideoSurface { MuteAndLoop = true, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-                surface.SetMuted(_desktopMediaMuted);
-                surface.SetVolume(_desktopMediaMuted ? 0 : 45);
-                surface.SetSource(item.SourceUrl);
-                _desktopMediaVideo = surface;
-                grid.Children.Add(surface);
-            }
-            catch
-            {
-                var playBadge = new Border
-                {
-                    Background = new SolidColorBrush(Color.FromArgb(190, 0, 0, 0)),
-                    CornerRadius = new CornerRadius(24),
-                    Width = 48,
-                    Height = 48,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Child = new TextBlock { Text = "▶", FontSize = 20, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-                };
-                grid.Children.Add(playBadge);
-                grid.Cursor = new Cursor(StandardCursorType.Hand);
-                grid.PointerPressed += (_, _) => VideoClicked(null, new RoutedEventArgs());
-            }
+                if (status is null || ct.IsCancellationRequested || _desktopMediaVideo != surface) return;
+                status.Text = error;
+                status.IsVisible = true;
+            };
+            surface.SetSource(item.SourceUrl);
+            _desktopMediaVideo = surface;
+            grid.Children.Add(surface);
             host.Content = grid;
         }
         else

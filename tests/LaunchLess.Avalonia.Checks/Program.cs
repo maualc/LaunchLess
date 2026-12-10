@@ -21,6 +21,7 @@ if (!OperatingSystem.IsLinux())
 }
 
 if (args is ["--video-preview", var fixture]) return VideoCheckApplication.Check(fixture);
+if (args is ["--steam-description-preview", var description]) return VideoCheckApplication.Check(description, steamDescription: true);
 if (args is ["--plugin-host-check", var application, var plugin])
     return await LinuxPluginHostCheck.RunAsync(application, plugin);
 

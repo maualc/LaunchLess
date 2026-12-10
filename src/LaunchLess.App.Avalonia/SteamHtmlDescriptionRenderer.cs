@@ -13,7 +13,7 @@ namespace LaunchLess.App.Avalonia;
 
 /// <summary>
 /// Renders sanitized Steam Store HTML descriptions (section headers, formatted paragraphs, bullet lists,
-/// and inline Steam CDN images/GIFs) into native Avalonia controls matching Windows' DesktopGameDescription.
+/// and inline Steam CDN images and videos) into native Avalonia controls.
 /// </summary>
 internal static class SteamHtmlDescriptionRenderer
 {
@@ -83,7 +83,7 @@ internal static class SteamHtmlDescriptionRenderer
     }
 
     private static void RenderNodes(
-        HtmlNodeCollection nodes,
+        IEnumerable<HtmlNode> nodes,
         Panel host,
         List<Inline> pendingInlines,
         Action flushParagraph,
@@ -130,6 +130,7 @@ internal static class SteamHtmlDescriptionRenderer
                             Margin = new Thickness(0, host.Children.Count == 0 ? 2 : 12, 0, 4)
                         });
                     }
+                    RenderEmbeddedMedia(node, host);
                     break;
                 }
                 case "img":
@@ -144,18 +145,15 @@ internal static class SteamHtmlDescriptionRenderer
                 {
                     flushParagraph();
                     var poster = WebUtility.HtmlDecode(node.GetAttributeValue("poster", ""));
-                    var sources = node.Elements("source")
+                    var sources = node.Descendants("source")
                         .Select(s => WebUtility.HtmlDecode(s.GetAttributeValue("src", "")))
                         .Where(s => !string.IsNullOrWhiteSpace(s))
                         .Distinct(StringComparer.Ordinal)
                         .ToArray();
-                    var preferredSrc = sources.FirstOrDefault(s => s.Contains(".mp4", StringComparison.OrdinalIgnoreCase))
-                        ?? sources.FirstOrDefault(s => s.Contains(".webm", StringComparison.OrdinalIgnoreCase))
-                        ?? sources.FirstOrDefault();
                     var widthAttr = node.GetAttributeValue("width", 0);
                     var heightAttr = node.GetAttributeValue("height", 0);
-                    if (!string.IsNullOrWhiteSpace(preferredSrc) || !string.IsNullOrWhiteSpace(poster))
-                        host.Children.Add(CreateInlineVideoCard(preferredSrc, poster, widthAttr, heightAttr, surfaceBrush, ct));
+                    if (sources.Length > 0)
+                        host.Children.Add(CreateInlineVideoCard(sources, poster, widthAttr, heightAttr, surfaceBrush, ct));
                     break;
                 }
                 case "hr":
@@ -214,14 +212,16 @@ internal static class SteamHtmlDescriptionRenderer
                     {
                         var inlines = new List<Inline>();
                         CollectInlines(li, inlines, bold: false, italic: false, underline: false, strike: false);
-                        if (!inlines.Any(i => i is Run r && !string.IsNullOrWhiteSpace(r.Text))) continue;
-
-                        var bullet = tag == "ol" ? $"{index++}. " : "• ";
-                        var tb = CreateParagraphTextBlock(textBrush);
-                        tb.Margin = new Thickness(0, 0, 0, 2);
-                        tb.Inlines!.Add(new Run(bullet) { Foreground = accentBrush, FontWeight = FontWeight.SemiBold });
-                        foreach (var inline in inlines) tb.Inlines!.Add(inline);
-                        listStack.Children.Add(tb);
+                        if (inlines.Any(i => i is Run r && !string.IsNullOrWhiteSpace(r.Text)))
+                        {
+                            var bullet = tag == "ol" ? $"{index++}. " : "• ";
+                            var tb = CreateParagraphTextBlock(textBrush);
+                            tb.Margin = new Thickness(0, 0, 0, 2);
+                            tb.Inlines!.Add(new Run(bullet) { Foreground = accentBrush, FontWeight = FontWeight.SemiBold });
+                            foreach (var inline in inlines) tb.Inlines!.Add(inline);
+                            listStack.Children.Add(tb);
+                        }
+                        RenderEmbeddedMedia(li, listStack);
                     }
                     if (listStack.Children.Count > 0)
                         host.Children.Add(listStack);
@@ -230,10 +230,15 @@ internal static class SteamHtmlDescriptionRenderer
                 default:
                 {
                     CollectInlines(node, pendingInlines, bold: false, italic: false, underline: false, strike: false);
+                    RenderEmbeddedMedia(node, host);
                     break;
                 }
             }
         }
+
+        void RenderEmbeddedMedia(HtmlNode node, Panel container) =>
+            RenderNodes(node.Descendants().Where(child => child.Name is "img" or "video"), container,
+                pendingInlines, flushParagraph, accentBrush, textBrush, mutedBrush, lineBrush, surfaceBrush, ct);
     }
 
     private static void CollectInlines(
@@ -321,17 +326,15 @@ internal static class SteamHtmlDescriptionRenderer
     }
 
     private static Control CreateInlineVideoCard(
-        string? videoUrl,
+        string[] sources,
         string? posterUrl,
         int widthHint,
         int heightHint,
         IBrush surfaceBrush,
         CancellationToken ct)
     {
-        var targetWidth = widthHint is >= 160 and <= 640 ? widthHint : 640;
-        var targetHeight = widthHint > 0 && heightHint > 0
-            ? Math.Clamp((int)Math.Round(targetWidth * ((double)heightHint / widthHint)), 120, 400)
-            : 360;
+        var targetWidth = widthHint > 0 ? Math.Min(widthHint, 780) : 640;
+        var heightPerWidth = widthHint > 0 && heightHint > 0 ? (double)heightHint / widthHint : 9d / 16;
 
         var grid = new Grid();
         var fallbackImage = new Image
@@ -342,75 +345,62 @@ internal static class SteamHtmlDescriptionRenderer
         };
         grid.Children.Add(fallbackImage);
 
-        var frame = new Border
+        var frame = new InlineVideoFrame(heightPerWidth)
         {
             Background = surfaceBrush,
             CornerRadius = new CornerRadius(5),
             ClipToBounds = true,
             Margin = new Thickness(0, 6, 0, 10),
             MaxWidth = targetWidth,
-            Height = targetHeight,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            IsVisible = false,
             Child = grid
         };
 
         if (!string.IsNullOrWhiteSpace(posterUrl))
+            AvaloniaArtworkCache.LoadIntoImage(fallbackImage, [posterUrl], 780, null, ct);
+
+        var nextSource = 1;
+        var inViewport = false;
+        var usingGifFallback = false;
+        var surface = new VideoSurface { MuteAndLoop = true };
+        surface.FirstFrameRendered += () => fallbackImage.IsVisible = false;
+        surface.PlaybackFailed += OnPlaybackFailed;
+        grid.Children.Add(surface);
+        frame.EffectiveViewportChanged += (_, e) =>
         {
-            AvaloniaArtworkCache.LoadIntoImage(fallbackImage, [posterUrl], 720, loaded =>
-            {
-                if (loaded) frame.IsVisible = true;
-            }, ct);
-        }
-
-        if (!string.IsNullOrWhiteSpace(videoUrl))
-        {
-            var fallbackTriggered = 0;
-            void TriggerGifFallback()
-            {
-                if (Interlocked.Exchange(ref fallbackTriggered, 1) != 0) return;
-                _ = LoadVideoAsAnimatedGifFallbackAsync(fallbackImage, frame, videoUrl, ct);
-            }
-
-            var surface = new VideoSurface
-            {
-                MuteAndLoop = true
-            };
-            surface.SetMuted(true);
-            surface.SetSource(videoUrl);
-            surface.FirstFrameRendered += () =>
-            {
-                frame.IsVisible = true;
-                fallbackImage.IsVisible = false;
-            };
-            surface.PlaybackFailed += _ =>
-            {
-                surface.IsVisible = false;
-                TriggerGifFallback();
-            };
-            grid.Children.Add(surface);
-
-            // If libmpv did not render a frame within 4s (e.g. missing codec/network), fall back to ffmpeg GIF loop.
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await Task.Delay(4000, ct).ConfigureAwait(false);
-                    if (ct.IsCancellationRequested) return;
-                    Dispatcher.UIThread.Post(() =>
-                    {
-                        if (!surface.IsPlaying)
-                        {
-                            surface.IsVisible = false;
-                            TriggerGifFallback();
-                        }
-                    });
-                }
-                catch (OperationCanceledException) { }
-            }, ct);
-        }
+            var visible = new Rect(frame.Bounds.Size).Intersects(e.EffectiveViewport);
+            if (visible == inViewport || ct.IsCancellationRequested || usingGifFallback) return;
+            inViewport = visible;
+            nextSource = 1;
+            fallbackImage.IsVisible = true;
+            surface.SetSource(visible ? sources[0] : null);
+        };
 
         return frame;
+
+        void OnPlaybackFailed(string error) => Dispatcher.UIThread.Post(() =>
+        {
+            if (ct.IsCancellationRequested || !inViewport || !surface.IsAttachedToVisualTree()) return;
+            fallbackImage.IsVisible = true;
+            if (nextSource < sources.Length)
+            {
+                surface.SetSource(sources[nextSource++]);
+                return;
+            }
+            usingGifFallback = true;
+            surface.SetSource(null);
+            _ = LoadVideoAsAnimatedGifFallbackAsync(fallbackImage, frame, sources[0], ct);
+        });
+    }
+
+    private sealed class InlineVideoFrame(double heightPerWidth) : Border
+    {
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            var width = Math.Min(availableSize.Width, MaxWidth);
+            var size = new Size(width, Math.Min(width * heightPerWidth, 400));
+            base.MeasureOverride(size);
+            return size;
+        }
     }
 
     private static async Task LoadVideoAsAnimatedGifFallbackAsync(Image target, Border frame, string videoUrl, CancellationToken ct)

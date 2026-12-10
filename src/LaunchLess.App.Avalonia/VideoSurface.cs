@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using LaunchLess.Desktop.Services.Media;
 
 namespace LaunchLess.App.Avalonia;
 
@@ -16,8 +17,6 @@ namespace LaunchLess.App.Avalonia;
 /// </summary>
 public sealed class VideoSurface : UserControl
 {
-    private const int DefaultRenderWidth = 640;
-    private const int DefaultRenderHeight = 360;
     private const int MaxRenderDimension = 1280;
 
     private readonly Image _image;
@@ -25,14 +24,14 @@ public sealed class VideoSurface : UserControl
     private WriteableBitmap? _bitmap;
     private string? _source;
     private bool _attached;
-    private bool _muted;
+    private bool? _muted;
+    private bool _tryingDashFallback;
     private double _volumePercent = 100;
     private int _frameQueued;
     private bool _rendered;
     private int _renderWidth;
     private int _renderHeight;
 
-    internal bool IsPlayerReady => _player is not null;
     internal bool IsPlaying => _rendered && _player?.HasPlaybackPosition() == true;
     internal bool MuteAndLoop { get; set; }
     internal string? CurrentSource => _source;
@@ -56,34 +55,11 @@ public sealed class VideoSurface : UserControl
     internal void SetSource(string? source)
     {
         if (string.Equals(_source, source, StringComparison.Ordinal)) return;
-        var previousIsRemote = IsRemoteUrl(_source);
-        var nextIsRemote = IsRemoteUrl(source);
         _source = source;
-        _rendered = false;
-
-        if (!_attached) return;
-
-        if (string.IsNullOrWhiteSpace(source))
-        {
-            if (_player is { } existing)
-                RunPlaybackAction(() => existing.SetPaused(true));
-            return;
-        }
-
-        if (_player is null || previousIsRemote != nextIsRemote)
-        {
-            ReleasePlayer();
-            TryEnsurePlayer();
-            return;
-        }
-
-        var player = _player;
-        RunPlaybackAction(() =>
-        {
-            player.LoadFile(source);
-            player.SetMuted(MuteAndLoop || _muted);
-            player.SetPaused(false);
-        });
+        _tryingDashFallback = false;
+        ReleasePlayer();
+        if (_attached && !string.IsNullOrWhiteSpace(source))
+            StartPlayer(source);
     }
 
     internal void TogglePause()
@@ -108,38 +84,30 @@ public sealed class VideoSurface : UserControl
     internal void SetVolume(double volumePercent)
     {
         _volumePercent = Math.Clamp(volumePercent, 0, 100);
+        var muted = _volumePercent <= 0.1;
+        _muted = muted;
         if (_player is { } player)
         {
             RunPlaybackAction(() =>
             {
                 player.SetVolume(_volumePercent);
-                player.SetMuted(_volumePercent <= 0.1);
+                player.SetMuted(muted);
             });
         }
-    }
-
-    internal void CheckPlaybackError()
-    {
-        if (_player?.ReadPlaybackError() is { } error) PlaybackFailed?.Invoke(error);
     }
 
     private void OnAttached(object? sender, VisualTreeAttachmentEventArgs e)
     {
         _attached = true;
-        _image.Stretch = MuteAndLoop ? Stretch.UniformToFill : Stretch.Uniform;
         if (!string.IsNullOrWhiteSpace(_source))
-            TryEnsurePlayer();
+            StartPlayer(_source);
     }
 
     private void OnDetached(object? sender, VisualTreeAttachmentEventArgs e)
     {
         _attached = false;
         ReleasePlayer();
-        _image.Source = null;
-        _bitmap?.Dispose();
-        _bitmap = null;
-        _renderWidth = 0;
-        _renderHeight = 0;
+        _tryingDashFallback = false;
     }
 
     private void OnSurfaceSizeChanged(object? sender, SizeChangedEventArgs e)
@@ -148,17 +116,12 @@ public sealed class VideoSurface : UserControl
             QueueFrame();
     }
 
-    private void TryEnsurePlayer()
+    private void StartPlayer(string source)
     {
-        if (!_attached || _player is not null || string.IsNullOrWhiteSpace(_source)) return;
+        _image.Stretch = MuteAndLoop ? Stretch.UniformToFill : Stretch.Uniform;
         try
         {
-            _player = new LibMpvPlayer(QueueFrame, _source, MuteAndLoop);
-            if (!MuteAndLoop)
-            {
-                _player.SetVolume(_volumePercent);
-                _player.SetMuted(_muted);
-            }
+            _player = new LibMpvPlayer(QueueFrame, source, MuteAndLoop, _muted ?? MuteAndLoop, _volumePercent);
             QueueFrame();
         }
         catch (DllNotFoundException) { PlaybackFailed?.Invoke("Install libmpv to play videos inside LaunchLess."); }
@@ -171,17 +134,34 @@ public sealed class VideoSurface : UserControl
     private void QueueFrame()
     {
         if (Interlocked.Exchange(ref _frameQueued, 1) != 0) return;
-        Dispatcher.UIThread.Post(RenderPendingFrame, DispatcherPriority.Render);
+        Dispatcher.UIThread.Post(RenderPendingFrame, DispatcherPriority.Background);
     }
 
     private void RenderPendingFrame()
     {
         Volatile.Write(ref _frameQueued, 0);
         if (!_attached || _player is not { } player) return;
+        if (player.ReadPlaybackError() is { } error)
+        {
+            ReleasePlayer();
+            if (!_tryingDashFallback && SteamStoreTrailerProvider.GetDashFallbackUri(_source) is { } dash)
+            {
+                _tryingDashFallback = true;
+                StartPlayer(dash.AbsoluteUri);
+            }
+            else
+            {
+                PlaybackFailed?.Invoke(error);
+            }
+            return;
+        }
+
+        if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
+        if (!_rendered && !player.HasVideo) return;
 
         var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
-        var targetW = Bounds.Width > 8 ? (int)Math.Round(Bounds.Width * scale) : DefaultRenderWidth;
-        var targetH = Bounds.Height > 8 ? (int)Math.Round(Bounds.Height * scale) : DefaultRenderHeight;
+        var targetW = (int)Math.Round(Bounds.Width * scale);
+        var targetH = (int)Math.Round(Bounds.Height * scale);
         if (targetW > MaxRenderDimension || targetH > MaxRenderDimension)
         {
             var ratio = Math.Min((double)MaxRenderDimension / targetW, (double)MaxRenderDimension / targetH);
@@ -192,7 +172,10 @@ public sealed class VideoSurface : UserControl
         targetW = Math.Max(16, targetW & ~1);
         targetH = Math.Max(16, targetH & ~1);
 
-        if (_bitmap is null || _renderWidth != targetW || _renderHeight != targetH)
+        var resize = _bitmap is null || _renderWidth != targetW || _renderHeight != targetH;
+        if (!player.HasPendingFrame() && !(_rendered && resize)) return;
+
+        if (resize)
         {
             _image.Source = null;
             _bitmap?.Dispose();
@@ -203,17 +186,16 @@ public sealed class VideoSurface : UserControl
                 AlphaFormat.Opaque);
             _renderWidth = targetW;
             _renderHeight = targetH;
-            _image.Source = _bitmap;
         }
 
         RunPlaybackAction(() =>
         {
-            if (!player.HasPendingFrame() && _rendered) return;
-            using (var fb = _bitmap.Lock())
+            using (var fb = _bitmap!.Lock())
             {
                 if (!player.RenderSoftware(fb.Address, targetW, targetH, fb.RowBytes))
                     return;
             }
+            _image.Source = _bitmap;
             _image.InvalidateVisual();
             var wasRendered = _rendered;
             _rendered = true;
@@ -222,16 +204,14 @@ public sealed class VideoSurface : UserControl
         });
     }
 
-    private static bool IsRemoteUrl(string? source) =>
-        !string.IsNullOrWhiteSpace(source)
-        && Uri.TryCreate(source, UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
-
     private void ReleasePlayer()
     {
         _player?.Dispose();
         _player = null;
         _rendered = false;
+        _image.Source = null;
+        _bitmap?.Dispose();
+        _bitmap = null;
     }
 
     private void RunPlaybackAction(Action action)

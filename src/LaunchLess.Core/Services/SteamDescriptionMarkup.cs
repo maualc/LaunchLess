@@ -49,7 +49,7 @@ public static class SteamDescriptionMarkup
         {
             var poster = Asset(node.GetAttributeValue("poster", ""));
             var sources = videos
-                ? node.Elements("source").Select(item => Asset(item.GetAttributeValue("src", "")))
+                ? node.Descendants("source").Select(item => Asset(item.GetAttributeValue("src", "")))
                     .Concat([Asset(node.GetAttributeValue("src", ""))])
                     .Where(value => value is not null)
                     .Distinct(StringComparer.Ordinal)
@@ -61,6 +61,11 @@ public static class SteamDescriptionMarkup
                 output.Append("<video autoplay muted loop playsinline disablepictureinpicture disableremoteplayback preload='auto'");
                 if (poster is not null)
                     output.Append(" poster='").Append(WebUtility.HtmlEncode(poster)).Append('\'');
+                if (node.GetAttributeValue("width", 0) is > 0 and <= 4096 and var width
+                    && node.GetAttributeValue("height", 0) is > 0 and <= 4096 and var height)
+                {
+                    output.Append(" width='").Append(width).Append("' height='").Append(height).Append('\'');
+                }
                 output.Append('>');
                 foreach (var source in sources)
                     output.Append("<source src='").Append(WebUtility.HtmlEncode(source!)).Append("'>");

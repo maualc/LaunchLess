@@ -656,13 +656,21 @@ internal static class AvaloniaAppearanceChecks
     {
         var host = new StackPanel();
         SteamHtmlDescriptionRenderer.Render(host, """
-            <video><source src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/extras/demo.webm"></video>
+            <p>About the game<br><span class="bb_img_ctn"><video width=780 height=252>
+            <source src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/extras/demo.webm?t=123">
+            <source src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/extras/demo.mp4?t=123">
+            </video></span></p>
+            <h2><span class="bb_img_ctn"><video src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/extras/second.mp4"></video></span></h2>
             """, null, CancellationToken.None);
         host.Measure(new Size(620, double.PositiveInfinity));
         host.Arrange(new Rect(0, 0, 620, 400));
-        Check(host.Children.SingleOrDefault() is Border { Child: Grid inlineVideo }
-            && inlineVideo.Children.SingleOrDefault() is VideoSurface { Bounds.Width: > 0 },
-            "A Steam description video without a poster fills the space available for playback.");
+        var frames = host.Children.OfType<Border>().ToArray();
+        Check(frames is [{ IsVisible: true, Child: Grid inlineVideo }, { Child: Grid headingVideo }]
+            && inlineVideo.Children.OfType<VideoSurface>().SingleOrDefault() is { } inlineSurface
+            && inlineSurface.Bounds.Width == 620
+            && Math.Abs(inlineSurface.Bounds.Height - 620d * 252 / 780) < 1
+            && headingVideo.Children.OfType<VideoSurface>().Count() == 1,
+            "Steam clips inside paragraphs and headings remain visible and keep their aspect ratio before playback.");
 
         var nonSteamGame = new Game(99, "Assassin's Creed II", "Linux", "", "", "", null, "", false, false, 0, null, "",
             [new GameCopy(1, 99, "Ubisoft", "ubi-ac2", "uplay://launch/4/0", "", "", 0, null, SourceTitle: "Assassin's Creed II")])

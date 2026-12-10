@@ -231,6 +231,18 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
     private static bool IsRedirect(HttpStatusCode statusCode) => statusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect
         or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
+    internal static Uri? GetDashFallbackUri(string? source)
+    {
+        var hls = NormalizeApprovedVideoUri(source);
+        if (hls is null || !hls.AbsolutePath.EndsWith("/hls_264_master.m3u8", StringComparison.Ordinal)) return null;
+
+        var parts = hls.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 6 || !IsDigits(parts[1])) return null;
+
+        var dash = new Uri(hls, "dash_h264.mpd" + hls.Query);
+        return IsApprovedManifestUri(dash, parts[1]) ? dash : null;
+    }
+
     internal static bool IsApprovedManifestUri(Uri uri, string appId)
     {
         if (!uri.IsAbsoluteUri || uri.Scheme != Uri.UriSchemeHttps || uri.Port != 443

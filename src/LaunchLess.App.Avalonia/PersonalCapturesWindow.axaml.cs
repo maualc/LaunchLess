@@ -1067,7 +1067,6 @@ internal sealed partial class PersonalCapturesWindow : Window
     private void UpdateVideoPlaybackUi()
     {
         if (_closed || !_lightboxOverlay.IsVisible || !_lightboxVideoHost.IsVisible) return;
-        _lightboxVideo.CheckPlaybackError();
         var pos = _lightboxVideo.Position;
         var dur = _lightboxVideo.Duration;
         if (pos is { } p && dur is > 0 and { } d)

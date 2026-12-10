@@ -1553,6 +1553,16 @@ public sealed partial class ConsoleShellWindow
                 {
                     var firstTrailerSrc = trailers[0].Source;
                     _activeGamePageTrailerSource = firstTrailerSrc;
+                    heroTrailer.PlaybackFailed += _ =>
+                    {
+                        if (ct.IsCancellationRequested) return;
+                        heroTrailer.IsVisible = false;
+                        cornerTrailerBox.IsVisible = false;
+                        trailerRevealedTitle.IsVisible = false;
+                        identitySlot.IsVisible = true;
+                        muteBtn.IsVisible = false;
+                        fullBtn.IsVisible = false;
+                    };
                     _gamePageTrailerSwapTimer?.Stop();
                     _gamePageTrailerSwapTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
                     _gamePageTrailerSwapTimer.Tick += (_, _) =>
@@ -1562,13 +1572,13 @@ public sealed partial class ConsoleShellWindow
                             return;
                         heroTrailer.MuteAndLoop = true;
                         heroTrailer.SetMuted(true);
-                        heroTrailer.SetSource(firstTrailerSrc);
                         heroTrailer.IsVisible = true;
                         identitySlot.IsVisible = false;
                         cornerTrailerBox.IsVisible = true;
                         trailerRevealedTitle.IsVisible = true;
                         muteBtn.IsVisible = true;
                         fullBtn.IsVisible = true;
+                        heroTrailer.SetSource(firstTrailerSrc);
                     };
                     _gamePageTrailerSwapTimer.Start();
                 }

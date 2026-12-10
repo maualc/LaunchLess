@@ -25,6 +25,11 @@ internal static partial class Program
             """u8.ToArray(), "570");
         Check(playableTrailers is [{ Format: "hls", DisplayName: "Launch trailer", ThumbnailUri: not null }],
             "Steam trailer import handles HLS and approved artwork after an invalid trailer entry.");
+        const string trailerDirectory = "https://video.akamai.steamstatic.com/store_trailers/570/1/0123456789abcdef0123456789abcdef01234567/2/";
+        Check(SteamStoreTrailerProvider.GetDashFallbackUri(trailerDirectory + "hls_264_master.m3u8?t=123")?.AbsoluteUri
+                == trailerDirectory + "dash_h264.mpd?t=123"
+            && SteamStoreTrailerProvider.GetDashFallbackUri("https://example.com/hls_264_master.m3u8") is null,
+            "Official Steam HLS trailers can retry the DASH manifest from the same trailer directory.");
 
         // Non-Steam background artwork resolution (Steam title fallback + GOG catalog fallback)
         var artworkRoot = Directory.CreateTempSubdirectory("launchless-core-artwork-");

@@ -20,16 +20,14 @@ internal sealed class LibMpvPlayer : IDisposable
     private const int SwFormat = 18;
     private const int SwStride = 19;
     private const int SwPointer = 20;
-    private static int _resolverRegistered;
     private nint _handle;
     private nint _renderer;
     private nint _swFormatPtr;
     private GlProcAddress? _gl;
     private UpdateCallback? _renderUpdated;
 
-    private static void EnsureLibraryResolver()
+    static LibMpvPlayer()
     {
-        if (Interlocked.Exchange(ref _resolverRegistered, 1) != 0) return;
         NativeLibrary.SetDllImportResolver(typeof(LibMpvPlayer).Assembly, static (name, assembly, searchPath) =>
         {
             if (!string.Equals(name, Library, StringComparison.Ordinal)) return 0;
@@ -87,16 +85,19 @@ internal sealed class LibMpvPlayer : IDisposable
     }
 
     /// <summary>Creates a CPU software-rendered libmpv player (MPV_RENDER_API_TYPE_SW) that works across X11, Wayland, Vulkan, and software compositors.</summary>
-    public unsafe LibMpvPlayer(Action requestFrame, string source, bool muteAndLoop = false)
+    public unsafe LibMpvPlayer(Action requestUpdate, string source, bool loop, bool muted, double volume)
     {
-        _renderUpdated = _ => requestFrame();
+        _renderUpdated = _ => requestUpdate();
         Initialize(source, () =>
         {
             SetOption("hwdec", "no");
             SetOption("vo", "libmpv");
-            if (muteAndLoop)
+            SetOption("video-timing-offset", "0");
+            SetOption("mute", muted ? "yes" : "no");
+            SetOption("volume", FormatVolume(volume));
+            SetOption("network-timeout", "15");
+            if (loop)
             {
-                SetOption("mute", "yes");
                 SetOption("loop-file", "inf");
                 SetOption("keep-open", "yes");
             }
@@ -111,6 +112,7 @@ internal sealed class LibMpvPlayer : IDisposable
             }
             finally { Marshal.FreeCoTaskMem(api); }
             mpv_render_context_set_update_callback(_renderer, _renderUpdated, 0);
+            mpv_set_wakeup_callback(_handle, _renderUpdated, 0);
             Command("loadfile", source, "replace");
         });
     }
@@ -119,7 +121,6 @@ internal sealed class LibMpvPlayer : IDisposable
 
     private void Initialize(string source, Action configure, Action load)
     {
-        EnsureLibraryResolver();
         _handle = mpv_create();
         if (_handle == 0) throw new InvalidOperationException("Could not create a libmpv player.");
         try
@@ -157,6 +158,7 @@ internal sealed class LibMpvPlayer : IDisposable
     public double? Duration => ReadNumber("duration");
     public bool EndReached => mpv_get_property_flag(_handle, "eof-reached", FlagFormat, out var value) >= 0 && value != 0;
     public bool HasPlaybackPosition() => Position is > 0;
+    public bool HasVideo => ReadNumber("dwidth") is > 0;
 
     private double? ReadNumber(string property) => mpv_get_property(_handle, property, DoubleFormat, out var value) >= 0
         && double.IsFinite(value) ? value : null;
@@ -243,6 +245,8 @@ internal sealed class LibMpvPlayer : IDisposable
         }
         if (_handle != 0)
         {
+            if (_renderUpdated is not null)
+                mpv_set_wakeup_callback(_handle, null, 0);
             mpv_terminate_destroy(_handle);
             _handle = 0;
         }
@@ -276,6 +280,7 @@ internal sealed class LibMpvPlayer : IDisposable
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern unsafe int mpv_command_async(nint handle, ulong userData, nint* arguments);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern nint mpv_error_string(int error);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern nint mpv_wait_event(nint handle, double timeout);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern void mpv_set_wakeup_callback(nint handle, UpdateCallback? callback, nint context);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern int mpv_get_property(nint handle,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int format, out double value);
     [DllImport(Library, EntryPoint = "mpv_get_property", CallingConvention = CallingConvention.Cdecl)]

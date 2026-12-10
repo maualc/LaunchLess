@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -133,12 +132,8 @@ internal sealed partial class VideoWindow : Window
         _surface.PlaybackFailed += ShowFailure;
         LoadGalleryItem(_currentIndex);
 
-        var started = Stopwatch.StartNew();
         _timer.Tick += (_, _) =>
         {
-            _surface.CheckPlaybackError();
-            if (!_surface.IsPlayerReady && started.Elapsed > TimeSpan.FromSeconds(5) && string.IsNullOrEmpty(_status.Text))
-                ShowFailure("The OpenGL video surface is unavailable.");
             if (_surface.Duration is { } dur and > 0 && _surface.Position is { } pos and >= 0)
             {
                 _syncingSeek = true;
