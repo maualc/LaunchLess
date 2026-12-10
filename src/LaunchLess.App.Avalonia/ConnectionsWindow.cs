@@ -26,6 +26,7 @@ internal sealed record LinuxConnectionsCallbacks(
     Func<Task>? RefreshSteamAsync = null,
     Func<Task>? OpenEpicAsync = null,
     Func<string, Task>? OpenStoreAsync = null,
+    Func<string, Task>? DisconnectStoreAsync = null,
     Func<Task>? OpenExternalImportAsync = null,
     Func<Task>? OnLibraryChangedAsync = null);
 
@@ -734,7 +735,28 @@ internal sealed class ConnectionsWindow : Window
                     advancedActions.Children.Add(TrackButton("Sync Playtime & Artwork", () => SyncProviderDomainAsync("Epic")));
                 break;
 
-            case "GOG" or "Amazon":
+            case "GOG":
+                advancedActions.Children.Add(TrackButton(connected ? "Sign in with GOG (CEF)" : "Connect GOG (CEF)", async () =>
+                {
+                    if (_callbacks.OpenStoreAsync is not null) await _callbacks.OpenStoreAsync("GOG");
+                    await RefreshAsync();
+                }));
+                if (connected)
+                {
+                    advancedActions.Children.Add(TrackButton("Sync Playtime & Artwork", () => SyncProviderDomainAsync("GOG")));
+                    if (_callbacks.DisconnectStoreAsync is not null)
+                    {
+                        advancedActions.Children.Add(TrackButton("Disconnect GOG", async () =>
+                        {
+                            await _callbacks.DisconnectStoreAsync("GOG");
+                            _statusText.Text = "GOG account disconnected.";
+                            await RefreshAsync();
+                        }));
+                    }
+                }
+                break;
+
+            case "Amazon":
                 advancedActions.Children.Add(TrackButton(connected ? $"Manage {provider.Name}" : $"Connect {provider.Name}", async () =>
                 {
                     if (_callbacks.OpenStoreAsync is not null) await _callbacks.OpenStoreAsync(provider.Id);

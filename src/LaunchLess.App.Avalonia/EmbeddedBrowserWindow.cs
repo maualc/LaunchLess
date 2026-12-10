@@ -7,7 +7,10 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using LaunchLess.App.Avalonia.Controls;
+using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
+using LaunchLess.Desktop.Services.Downloads;
+using LaunchLess.Platform.Linux;
 using LaunchLess.Platform.Linux.Cef;
 
 namespace LaunchLess.App.Avalonia;
@@ -62,6 +65,8 @@ public sealed class EmbeddedBrowserWindow : Window
     private readonly CancellationTokenSource _lifetime = new();
 
     private readonly string? _captureProvider;
+    private readonly Func<Uri, bool>? _oauthCallbackMatcher;
+    private readonly Func<Uri, CancellationToken, Task<string>>? _oauthCallbackCapture;
     private readonly bool _steamChatMode;
     private readonly bool _storefrontMode;
     private readonly string _homeUrl;
@@ -81,7 +86,7 @@ public sealed class EmbeddedBrowserWindow : Window
         string? title = null,
         bool storefrontMode = false,
         bool steamChatMode = false)
-        : this(services, initialUrl, profileKey, title, storefrontMode, steamChatMode, captureProvider: null)
+        : this(services, initialUrl, profileKey, title, storefrontMode, steamChatMode, captureProvider: null, oauthCallbackMatcher: null, oauthCallbackCapture: null)
     {
     }
 
@@ -92,13 +97,17 @@ public sealed class EmbeddedBrowserWindow : Window
         string? title,
         bool storefrontMode,
         bool steamChatMode,
-        string? captureProvider)
+        string? captureProvider,
+        Func<Uri, bool>? oauthCallbackMatcher = null,
+        Func<Uri, CancellationToken, Task<string>>? oauthCallbackCapture = null)
     {
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _palette = AvaloniaAppearanceService.Current;
         _steamChatMode = steamChatMode;
         _storefrontMode = storefrontMode;
         _captureProvider = captureProvider;
+        _oauthCallbackMatcher = oauthCallbackMatcher;
+        _oauthCallbackCapture = oauthCallbackCapture;
 
         var startUrl = !string.IsNullOrWhiteSpace(initialUrl)
             ? initialUrl
@@ -433,20 +442,29 @@ public sealed class EmbeddedBrowserWindow : Window
             var profile = CefStorefrontWebCapture.FindProfile(_captureProvider);
             var displayName = profile?.DisplayName ?? _captureProvider;
             var isSteam = string.Equals(_captureProvider, "Steam", StringComparison.OrdinalIgnoreCase);
+            var isOAuth = _oauthCallbackCapture is not null;
 
             _captureButton = new Button
             {
-                Content = isSteam ? "Capture Steam Web Session" : "Capture & Import Library",
+                Content = isSteam ? "Capture Steam Web Session" : isOAuth ? $"Capture {displayName} Session" : "Capture & Import Library",
                 Classes = { "accent" },
                 Padding = new Thickness(14, 7)
             };
-            _captureButton.Click += async (_, _) => await CaptureStorefrontSessionAsync(_captureProvider);
+            _captureButton.Click += async (_, _) =>
+            {
+                if (isOAuth)
+                    await CaptureCurrentOAuthCallbackAsync();
+                else
+                    await CaptureStorefrontSessionAsync(_captureProvider);
+            };
 
             _captureStatusText = new TextBlock
             {
                 Text = isSteam
                     ? "Sign in to Steam below, then click 'Capture Steam Web Session' to link your library, friends, and achievements."
-                    : $"Sign in to {displayName} below, then click 'Capture & Import Library' once logged in.",
+                    : isOAuth
+                        ? $"Sign in to {displayName} below. LaunchLess will automatically connect your account when sign-in completes."
+                        : $"Sign in to {displayName} below, then click 'Capture & Import Library' once logged in.",
                 Foreground = textBrush,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap
@@ -520,7 +538,7 @@ public sealed class EmbeddedBrowserWindow : Window
             try { _activeTab?.WebView.Session?.SetFocus(false); } catch { }
         };
 
-        Func<Uri, bool>? navFilter = !string.IsNullOrWhiteSpace(_captureProvider) && CefStorefrontWebCapture.Supports(_captureProvider)
+        Func<Uri, bool>? navFilter = !string.IsNullOrWhiteSpace(_captureProvider) && (CefStorefrontWebCapture.Supports(_captureProvider) || _oauthCallbackCapture is not null)
             ? CefStorefrontWebCapture.CreateNavigationFilter(_captureProvider)
             : steamChatMode
                 ? CefStorefrontWebCapture.CreateNavigationFilter("Steam")
@@ -583,6 +601,28 @@ public sealed class EmbeddedBrowserWindow : Window
             storefrontMode: false,
             steamChatMode: false,
             captureProvider: profile.Provider);
+    }
+
+    public static EmbeddedBrowserWindow CreateGogLogin(
+        AvaloniaCoreServices services,
+        Func<Uri, CancellationToken, Task<AccountLibraryReport>> connectGogAsync)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(connectGogAsync);
+        return new EmbeddedBrowserWindow(
+            services,
+            initialUrl: LinuxDownloadQueue.GogLoginUri.AbsoluteUri,
+            profileKey: "storefront-gog",
+            title: "GOG Sign-In",
+            storefrontMode: false,
+            steamChatMode: false,
+            captureProvider: "GOG",
+            oauthCallbackMatcher: uri => GogAuthorization.TryGetCode(uri, out _),
+            oauthCallbackCapture: async (callbackUri, ct) =>
+            {
+                var report = await connectGogAsync(callbackUri, ct);
+                return $"Imported {report.Total} GOG games ({report.Added} new).";
+            });
     }
 
     private void OpenOrActivateStorefrontTab(StorefrontQuickItem item)
@@ -662,6 +702,14 @@ public sealed class EmbeddedBrowserWindow : Window
             }
             if (ReferenceEquals(_activeTab, tab))
                 SyncToolbarFromTab(tab);
+
+            if (_oauthCallbackMatcher is not null && _oauthCallbackCapture is not null
+                && !_capturing && !CapturedSession && !_closed
+                && Uri.TryCreate(e.CurrentUrl, UriKind.Absolute, out var callbackUri)
+                && _oauthCallbackMatcher(callbackUri))
+            {
+                _ = CaptureOAuthCallbackAsync(callbackUri);
+            }
         };
 
         webView.PopupRequested += (_, e) =>
@@ -749,6 +797,56 @@ public sealed class EmbeddedBrowserWindow : Window
 
     internal static bool ShouldAutoCloseAfterCapture(string? captureProvider, bool capturedSession, bool closed) =>
         !closed && capturedSession && !string.IsNullOrWhiteSpace(captureProvider);
+
+    private async Task CaptureCurrentOAuthCallbackAsync()
+    {
+        var currentUrl = _activeTab?.WebView.CurrentUrl;
+        if (!string.IsNullOrWhiteSpace(currentUrl)
+            && Uri.TryCreate(currentUrl, UriKind.Absolute, out var uri)
+            && _oauthCallbackMatcher?.Invoke(uri) == true)
+        {
+            await CaptureOAuthCallbackAsync(uri);
+        }
+        else
+        {
+            SetCaptureStatus($"Complete sign-in to {_captureProvider} in the browser below first.");
+        }
+    }
+
+    private async Task CaptureOAuthCallbackAsync(Uri callbackUri)
+    {
+        if (_capturing || _closed || _oauthCallbackCapture is null) return;
+        _capturing = true;
+        var shouldClose = false;
+        if (_captureButton is not null) _captureButton.IsEnabled = false;
+        SetCaptureStatus($"Connecting {_captureProvider} account and syncing library…");
+
+        try
+        {
+            var summary = await _oauthCallbackCapture(callbackUri, _lifetime.Token);
+            CapturedSession = true;
+            SetCaptureStatus(summary);
+            shouldClose = ShouldAutoCloseAfterCapture(_captureProvider, CapturedSession, _closed);
+        }
+        catch (OperationCanceledException)
+        {
+            SetCaptureStatus("Sign-in cancelled.");
+        }
+        catch (Exception ex)
+        {
+            AppDiagnosticsLog.Warning("EmbeddedBrowserWindow", $"OAuth sign-in capture failed for {_captureProvider}.", ex);
+            SetCaptureStatus($"Sign-in failed: {ex.Message}");
+        }
+        finally
+        {
+            _capturing = false;
+            if (_captureButton is not null && !_closed && !shouldClose)
+                _captureButton.IsEnabled = true;
+        }
+
+        if (shouldClose && !_closed)
+            Close();
+    }
 
     private async Task CaptureStorefrontSessionAsync(string provider)
     {

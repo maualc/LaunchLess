@@ -145,13 +145,22 @@ public sealed partial class LibraryWindow
             OpenStoreAsync: async store =>
             {
                 if (_downloads is not { } downloads || _closed) return;
+                if (string.Equals(store, "GOG", StringComparison.OrdinalIgnoreCase) && _coreServices is { } gogCore)
+                {
+                    await OpenGogEmbeddedLoginAsync(gogCore, downloads);
+                    return;
+                }
                 var dialog = new StoreConnectionWindow(store, session.Store, downloads);
                 _storeDialog = dialog;
                 _gamepadBaseline = true;
                 try { await ShowOwnedDialogAsync(dialog); }
                 finally { _storeDialog = null; }
-                if (_coreServices is { } core && string.Equals(store, "GOG", StringComparison.OrdinalIgnoreCase))
-                    await core.NotifyAccountConnectedAsync("GOG", _closing.Token);
+                if (!_closed) await RefreshLibraryAsync();
+            },
+            DisconnectStoreAsync: async store =>
+            {
+                if (_downloads is not { } downloads || _closed) return;
+                await downloads.DisconnectStoreAsync(store, _closing.Token);
                 if (!_closed) await RefreshLibraryAsync();
             },
             OpenExternalImportAsync: () =>

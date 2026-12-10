@@ -1520,15 +1520,31 @@ public sealed partial class LibraryWindow : Window
         if (sender is not Button { Tag: string store } || _session is not { } library || _downloads is not { } downloads) return;
         await RunLibraryOperationAsync(async () =>
         {
+            if (string.Equals(store, "GOG", StringComparison.OrdinalIgnoreCase) && _coreServices is { } gogCore)
+            {
+                await OpenGogEmbeddedLoginAsync(gogCore, downloads);
+                return;
+            }
             var dialog = new StoreConnectionWindow(store, library.Store, downloads);
             _storeDialog = dialog;
             _gamepadBaseline = true;
             try { await ShowOwnedDialogAsync(dialog); }
             finally { _storeDialog = null; if (!_closed) _gamesView.Focus(); }
-            if (_coreServices is { } core && string.Equals(store, "GOG", StringComparison.OrdinalIgnoreCase))
-                await core.NotifyAccountConnectedAsync("GOG", _closing.Token);
             if (!_closed) await RefreshLibraryAsync();
         });
+    }
+
+    private async Task OpenGogEmbeddedLoginAsync(AvaloniaCoreServices core, LinuxDownloadQueue downloads)
+    {
+        var browser = EmbeddedBrowserWindow.CreateGogLogin(core, (callback, ct) => downloads.ConnectGogAsync(callback, ct));
+        _gamepadBaseline = true;
+        try { await ShowOwnedDialogAsync(browser); }
+        finally { if (!_closed) _gamesView.Focus(); }
+        if (browser.CapturedSession && !_closed)
+        {
+            await core.NotifyAccountConnectedAsync("GOG", _closing.Token);
+            if (!_closed) await RefreshLibraryAsync();
+        }
     }
 
     private async void ProfilesClicked(object? sender, RoutedEventArgs e)
