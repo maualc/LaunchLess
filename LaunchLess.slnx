@@ -1,6 +1,18 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/LaunchLess.App.Avalonia/LaunchLess.App.Avalonia.csproj" />
+    <Project Path="src/LaunchLess.Core/LaunchLess.Core.csproj" />
+    <Project Path="src/LaunchLess.Platform.Windows/LaunchLess.Platform.Windows.csproj" />
+    <Project Path="src/LaunchLess.Platform.Linux/LaunchLess.Platform.Linux.csproj" />
     <Project Path="src/LaunchLess.PluginSdk/LaunchLess.PluginSdk.csproj" />
-    <Project Path="src/LaunchLess.Desktop/LaunchLess.Desktop.csproj" />
+    <Project Path="src/LaunchLess.PluginHost/LaunchLess.PluginHost.csproj" />
+    <Project Path="src/LaunchLess.Desktop.Wpf/LaunchLess.Desktop.Wpf.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LaunchLess.Avalonia.Checks/LaunchLess.Avalonia.Checks.csproj" />
+    <Project Path="tests/LaunchLess.Desktop.Wpf.Checks/LaunchLess.Desktop.Wpf.Checks.csproj" />
+    <Project Path="tests/LaunchLess.Core.Checks/LaunchLess.Core.Checks.csproj" />
+    <Project Path="tests/LaunchLess.Linux.Checks/LaunchLess.Linux.Checks.csproj" />
+    <Project Path="tests/LaunchLess.SamplePlugin/LaunchLess.SamplePlugin.csproj" />
   </Folder>
 </Solution>

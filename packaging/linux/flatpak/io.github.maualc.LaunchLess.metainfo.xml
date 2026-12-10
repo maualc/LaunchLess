@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.maualc.LaunchLess</id>
+  <name>LaunchLess</name>
+  <summary>Organize and launch the games on your computer</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.maualc"><name>LaunchLess</name></developer>
+  <description>
+    <p>LaunchLess brings your local game library into one window. Browse installed Steam titles, add native Linux games and launch Windows executables through Proton using umu-launcher.</p>
+    <p>Open the full-screen Console to browse and launch games with a supported gamepad, manage GE-Proton and Wine prefixes, monitor performance with MangoHud, and run inside a dedicated Gamescope session.</p>
+  </description>
+  <launchable type="desktop-id">io.github.maualc.LaunchLess.desktop</launchable>
+  <url type="homepage">https://github.com/maualc/LaunchLess</url>
+  <url type="bugtracker">https://github.com/maualc/LaunchLess/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Desktop Library view</caption>
+      <image>https://raw.githubusercontent.com/maualc/LaunchLess/main/docs/screenshots/desktop-library.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>Full-screen Console Mode</caption>
+      <image>https://raw.githubusercontent.com/maualc/LaunchLess/main/docs/screenshots/console-home.jpg</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.18.0" date="2026-12-07">
+      <description>
+        <p>First full Linux release supporting Ubuntu 24.04+ LTS, Fedora 41/42+, and CachyOS with Avalonia UI, Steam/Epic/GOG/Amazon/itch.io/Emulation integration, umu-launcher + GE-Proton manager, PipeWire per-game mixer, Console Mode, Game Overlay, and Gamescope session.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1" />
+</component>

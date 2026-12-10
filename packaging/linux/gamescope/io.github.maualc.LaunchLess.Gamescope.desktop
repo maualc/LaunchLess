@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=LaunchLess Gaming Mode
+Comment=Start the LaunchLess Console in Gamescope
+Exec=launchless-gamescope-session
+TryExec=launchless-gamescope-session
+Type=Application

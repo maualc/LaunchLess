@@ -1,0 +1,378 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LaunchLess.App.Avalonia"
+        x:Class="LaunchLess.App.Avalonia.OffersWindow"
+        Title="{app:Loc UiOffersTitle, Fallback='Offers and wishlist'}" Width="1120" Height="740" MinWidth="720" MinHeight="500"
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner">
+  <Grid Margin="27,17,27,15" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+    <!-- Row 0: Windows-matching Header -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <Button x:Name="WishlistBackButton" Content="← Offers" IsVisible="False" Click="WishlistBackClicked" Padding="10,5" />
+        <TextBlock x:Name="OffersHeaderTitle" Text="{app:Loc UiOffersHeading, Fallback='Offers'}" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <TextBlock x:Name="OfferStatus" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                   VerticalAlignment="Center" MaxWidth="360" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+        <Button x:Name="CheckAlertsButton" Content="Check alerts" Click="CheckAlertsClicked" Height="34" Padding="10,4" IsVisible="False" />
+        <ToggleButton x:Name="GridViewToggle" Classes="view-toggle" Width="34" Height="34" CornerRadius="3" IsChecked="True"
+                      ToolTip.Tip="Grid view" AutomationProperties.Name="Grid view" Click="GridViewToggleClicked">
+          <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z"
+                Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.3" />
+        </ToggleButton>
+        <ToggleButton x:Name="ListViewToggle" Classes="view-toggle" Width="34" Height="34" CornerRadius="3" IsChecked="False"
+                      ToolTip.Tip="List view" AutomationProperties.Name="List view" Click="ListViewToggleClicked">
+          <Path Data="M1,3 H15 M1,8 H15 M1,13 H15"
+                Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.5" />
+        </ToggleButton>
+        <Button x:Name="RefreshButton" Width="34" Height="34" Padding="0" CornerRadius="3" Click="RefreshClicked"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                ToolTip.Tip="{app:Loc UiRefresh, Fallback='Refresh offers'}" AutomationProperties.Name="Refresh offers">
+          <Path Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5"
+                Width="15" Height="15" Margin="0" Stretch="Uniform"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" />
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Row 1: Unified Windows-style Toolbar -->
+    <Border Grid.Row="1" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}"
+            BorderThickness="1" Padding="7" CornerRadius="6">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <ComboBox x:Name="FilterBox" AutomationProperties.Name="Offer type" SelectionChanged="FilterChanged" Width="153" Height="36" />
+          <ComboBox x:Name="StoreFilterBox" AutomationProperties.Name="Store filter" SelectionChanged="StoreFilterChanged" Width="136" Height="36" />
+          <ComboBox x:Name="CurrencyBox" AutomationProperties.Name="Offer currency" SelectionChanged="CurrencyChanged" Width="152" Height="36" />
+          <TextBox x:Name="CountryBox" IsVisible="False" AutomationProperties.Name="Store country code" MaxLength="2" />
+        </StackPanel>
+
+        <TextBox x:Name="SearchBox" Grid.Column="1" Height="36" VerticalContentAlignment="Center"
+                 PlaceholderText="{app:Loc UiOffersSearch, Fallback='Search offers'}" TextChanged="SearchChanged" />
+
+        <Button x:Name="OfferWishlistHeaderButton" Grid.Column="2" Height="36" Padding="10,4"
+                Click="WishlistHeaderClicked" AutomationProperties.Name="Wishlist">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Path Data="M10,0 L12.8,6.6 L20,7.4 L14.7,12.1 L16.2,19.2 L10,15.5 L3.8,19.2 L5.3,12.1 L0,7.4 L7.2,6.6 Z"
+                  Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" />
+            <TextBlock Text="Wishlist" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Border Background="{DynamicResource SelectedBrush}" CornerRadius="4" Padding="6,1" MinWidth="20">
+              <TextBlock x:Name="WishlistCountBadge" Text="0" FontSize="11" TextAlignment="Center" />
+            </Border>
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Row 2: Scrollable Offers Content -->
+    <ScrollViewer x:Name="OffersContentScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="20" Margin="0,2,8,12">
+        <!-- Empty / Loading Notice when no cached offers yet -->
+        <Border x:Name="OffersEmptyNotice" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="1" CornerRadius="6" Padding="14,12" IsVisible="False">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock x:Name="OffersEmptyNoticeText" Text="Loading store offers…" Foreground="{DynamicResource MutedBrush}"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="{app:Loc UiRefresh, Fallback='Refresh'}" Click="RefreshClicked" Padding="12,5" />
+          </Grid>
+        </Border>
+
+        <!-- Featured Hero Carousel (matches Windows DesktopOffersView.xaml) -->
+        <Border x:Name="FeaturedSection" MaxWidth="1480" HorizontalAlignment="Stretch" IsVisible="False">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock x:Name="FeaturedHeading" Text="Featured &amp; Recommended" FontSize="22" FontWeight="SemiBold" />
+              <TextBlock x:Name="FeaturedSubtitle" Grid.Column="1" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+            </Grid>
+
+            <Grid Height="365" ColumnDefinitions="46,*,310,46">
+              <Button x:Name="FeaturedPrevButton" Grid.Column="0" Width="38" Height="76" Margin="0,0,8,0" Padding="0"
+                      CornerRadius="6" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                      Click="FeaturedPrevClicked" AutomationProperties.Name="Previous featured offer">
+                <Path Data="M10,2 L3,9 L10,16" Width="11" Height="20" Margin="0" Stretch="Uniform"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+              </Button>
+
+              <!-- Hero Artwork with smooth crossfade preview layer -->
+              <Border Grid.Column="1" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1,1,0,1" CornerRadius="6,0,0,6" ClipToBounds="True"
+                      Cursor="Hand" PointerPressed="FeaturedHeroClicked">
+                <Grid>
+                  <TextBlock x:Name="FeaturedHeroFallbackTitle" Foreground="{DynamicResource MutedBrush}"
+                             FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"
+                             VerticalAlignment="Center" Margin="20" />
+                  <Image x:Name="FeaturedHeroImage" Stretch="UniformToFill" />
+                  <Image x:Name="FeaturedHeroPreviewImage" Stretch="UniformToFill" Opacity="0" IsHitTestVisible="False">
+                    <Image.Transitions>
+                      <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.22" Easing="CubicEaseOut" />
+                      </Transitions>
+                    </Image.Transitions>
+                  </Image>
+                </Grid>
+              </Border>
+
+              <!-- Hero Detail Panel -->
+              <Border Grid.Column="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1" CornerRadius="0,6,6,0" ClipToBounds="True">
+                <Grid>
+                  <Border Background="{DynamicResource AccentBrush}" Opacity="0.06" IsHitTestVisible="False" />
+                  <Grid Margin="14,12" RowDefinitions="Auto,*,Auto">
+                    <StackPanel Spacing="4">
+                      <TextBlock x:Name="FeaturedHeroTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" />
+                      <TextBlock x:Name="FeaturedHeroStore" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Margin="0,9,0,6" Spacing="5" ClipToBounds="True">
+                      <!-- 2x2 Steam Screenshots Strip (1:1 Windows DesktopOffersView parity) -->
+                      <UniformGrid x:Name="FeaturedScreenshotsGrid" Columns="2" Margin="0,0,-5,0" IsVisible="False" />
+                      <TextBlock x:Name="FeaturedHeroPopularity" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                      <TextBlock x:Name="FeaturedHeroReviews" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis" IsVisible="False" />
+                      <TextBlock x:Name="FeaturedHeroSummary" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" MaxLines="3" />
+                      <TextBlock x:Name="FeaturedHeroLowText" Foreground="#67E48A" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="False" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="2" Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <app:StoreBadgeIcon x:Name="FeaturedHeroStoreIcon" IconSize="21"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                          <Border x:Name="FeaturedHeroDiscountPill" Background="#A8D891" CornerRadius="4" Padding="7,4" VerticalAlignment="Center">
+                            <TextBlock x:Name="FeaturedHeroDiscountText" Foreground="#142519" FontWeight="Bold" FontSize="12" />
+                          </Border>
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="FeaturedHeroOriginalPrice" Foreground="{DynamicResource MutedBrush}"
+                                       TextDecorations="Strikethrough" FontSize="10" HorizontalAlignment="Right" />
+                            <TextBlock x:Name="FeaturedHeroPrice" FontWeight="SemiBold" FontSize="14" HorizontalAlignment="Right" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Grid>
+
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                        <Button x:Name="FeaturedHeroOpenButton" Content="{app:Loc UiOffersOpenStore, Fallback='Open store'}"
+                                Classes="accent" Height="32" Padding="12,4" Click="FeaturedOpenClicked" />
+                        <Button x:Name="FeaturedHeroWishlistButton" Content="☆" Width="34" Height="32" Padding="0"
+                                ToolTip.Tip="Toggle wishlist" Click="FeaturedWishlistClicked" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Grid>
+                </Grid>
+              </Border>
+
+              <Button x:Name="FeaturedNextButton" Grid.Column="3" Width="38" Height="76" Margin="8,0,0,0" Padding="0"
+                      CornerRadius="6" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                      Click="FeaturedNextClicked" AutomationProperties.Name="Next featured offer">
+                <Path Data="M3,2 L10,9 L3,16" Width="11" Height="20" Margin="0" Stretch="Uniform"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+              </Button>
+            </Grid>
+
+            <StackPanel x:Name="FeaturedDotsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" />
+          </StackPanel>
+        </Border>
+
+        <!-- Editorial Shelves (Popular, High Discount, Free Games) -->
+        <StackPanel x:Name="EditorialShelvesHost" Spacing="20" IsVisible="False" />
+
+        <!-- Price Watch Alert Bar (shown in Wishlist mode or when an offer is selected in List mode) -->
+        <Border x:Name="PriceWatchBar" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="12" IsVisible="False">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <WrapPanel ItemSpacing="10" LineSpacing="6" VerticalAlignment="Center">
+              <TextBlock Text="Price Watch alert:" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBox x:Name="TargetPriceBox" Width="116" PlaceholderText="Target price" AutomationProperties.Name="Target alert price" />
+              <CheckBox x:Name="AlertEnabledBox" Content="Notify when price drops below target" IsChecked="True" VerticalAlignment="Center" />
+              <Button x:Name="SaveTargetButton" Content="Save price alert" Click="SaveTargetClicked" IsEnabled="False" />
+            </WrapPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button x:Name="WishlistButton" Content="{app:Loc UiOffersAddWishlist, Fallback='Add to wishlist'}" Click="WishlistClicked" IsEnabled="False" />
+              <Button x:Name="OpenButton" Content="{app:Loc UiOffersOpenStore, Fallback='Open store page'}" Classes="accent" Click="OpenClicked" IsEnabled="False" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Catalog Section -->
+        <StackPanel x:Name="OffersCatalogSection" Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <TextBlock x:Name="CatalogHeading" Text="Catalog" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock x:Name="OfferPageRangeText" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel x:Name="TopPaginationPanel" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="False">
+              <TextBlock Text="Per page" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+              <ComboBox x:Name="PageSizeBox" Width="74" Height="32" SelectionChanged="PageSizeChanged"
+                        AutomationProperties.Name="Offers per page" />
+              <Button x:Name="PrevPageButton" Content="Previous" Height="32" Padding="10,4"
+                      Click="PreviousPageClicked" AutomationProperties.Name="Previous offers page" />
+              <TextBlock x:Name="PageIndicatorText" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                         VerticalAlignment="Center" MinWidth="72" TextAlignment="Center" />
+              <Button x:Name="NextPageButton" Content="Next" Height="32" Padding="10,4"
+                      Click="NextPageClicked" AutomationProperties.Name="Next offers page" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Grid View (responsive full-width UniformGrid columns) -->
+          <ItemsControl x:Name="OffersGrid" HorizontalAlignment="Stretch">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid x:Name="OffersGridPanel" Columns="5" HorizontalAlignment="Stretch" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="app:OfferRow">
+                <Border Margin="0,0,12,12" HorizontalAlignment="Stretch"
+                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="1" CornerRadius="6" ClipToBounds="True" Cursor="Hand"
+                        PointerPressed="GridCardPressed">
+                  <StackPanel>
+                    <!-- Artwork Stage -->
+                    <Border Height="124" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
+                      <Grid>
+                        <app:StoreBadgeIcon Store="{Binding Store}" IconSize="28" Tint="{DynamicResource MutedBrush}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsVisible="{Binding HasNoImage}" />
+                        <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill" />
+                        <!-- Top-right interactive Wishlist star button -->
+                        <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"
+                                Width="28" Height="28" Padding="0" CornerRadius="999"
+                                Background="#CC0E1117" BorderBrush="#44FFFFFF" BorderThickness="1"
+                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                ToolTip.Tip="Toggle wishlist" Click="RowWishlistClicked" Tag="{Binding}">
+                          <TextBlock Text="{Binding WishlistGlyph}" FontSize="13"
+                                     Foreground="{DynamicResource AccentBrush}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+                        <!-- Bottom-left Store icon badge -->
+                        <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6"
+                                Background="#C80E1117" CornerRadius="4" Padding="5,4">
+                          <app:StoreBadgeIcon Store="{Binding Store}" IconSize="15" Tint="#EEF2F8" />
+                        </Border>
+                      </Grid>
+                    </Border>
+
+                    <!-- Body -->
+                    <StackPanel Margin="10,9,10,10" Spacing="6">
+                      <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                 TextWrapping="Wrap" MaxLines="2" Height="36" TextTrimming="CharacterEllipsis" />
+
+                      <TextBlock Text="{Binding HistoricalLowText}" FontSize="10" FontWeight="SemiBold"
+                                 Foreground="#67E48A" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                 IsVisible="{Binding HasHistoricalLow}" />
+
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="0,2,0,0">
+                        <Border Background="#A8D891" CornerRadius="4" Padding="6,3" VerticalAlignment="Center"
+                                IsVisible="{Binding HasDiscountBadge}">
+                          <TextBlock Text="{Binding DiscountBadge}" Foreground="#142519" FontWeight="Bold" FontSize="11" />
+                        </Border>
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding OriginalPrice}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
+                                     TextDecorations="Strikethrough" HorizontalAlignment="Right" IsVisible="{Binding HasOriginalPrice}" />
+                          <TextBlock Text="{Binding Price}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        </StackPanel>
+                      </Grid>
+
+                      <Button Content="Open" Height="28" Padding="8,2" FontSize="11" Margin="0,2,0,0"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                              Click="RowOpenClicked" Tag="{Binding}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- List View (and Wishlist view) -->
+          <ListBox x:Name="OffersList" Background="Transparent" BorderThickness="0" IsVisible="False"
+                   SelectionChanged="SelectionChanged" DoubleTapped="OfferDoubleTapped">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="app:OfferRow">
+                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        CornerRadius="7" Padding="10" Margin="0,3">
+                  <Grid ColumnDefinitions="138,*,Auto,Auto" ColumnSpacing="14">
+                    <Border Width="138" Height="70" CornerRadius="5" ClipToBounds="True" Background="{DynamicResource RaisedBrush}">
+                      <Grid>
+                        <app:StoreBadgeIcon Store="{Binding Store}" IconSize="22" Tint="{DynamicResource MutedBrush}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsVisible="{Binding HasNoImage}" />
+                        <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill" />
+                      </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" />
+                      <WrapPanel ItemSpacing="6" LineSpacing="4">
+                        <Border Classes="pill" Padding="6,3">
+                          <app:StoreBadgeIcon Store="{Binding Store}" IconSize="15" />
+                        </Border>
+                        <Border Background="#A8D891" CornerRadius="4" Padding="7,2" IsVisible="{Binding HasDiscountBadge}">
+                          <TextBlock Text="{Binding DiscountBadge}" FontSize="11" FontWeight="Bold" Foreground="#142519" />
+                        </Border>
+                        <Border Classes="pill" Padding="8,2" IsVisible="{Binding IsWishlisted}">
+                          <TextBlock Text="★ Wishlist" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                        </Border>
+                        <Border Classes="pill" Padding="8,2" IsVisible="{Binding HasTargetPrice}">
+                          <TextBlock Text="{Binding TargetPriceBadge}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                        </Border>
+                        <TextBlock Text="{Binding HistoricalLowText}" FontSize="11" FontWeight="SemiBold" Foreground="#67E48A"
+                                   VerticalAlignment="Center" IsVisible="{Binding HasHistoricalLow}" />
+                      </WrapPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="2">
+                      <TextBlock Text="{Binding OriginalPrice}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                 TextDecorations="Strikethrough" HorizontalAlignment="Right" IsVisible="{Binding HasOriginalPrice}" />
+                      <TextBlock Text="{Binding Price}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Content="Open" Height="30" Padding="10,4" Click="RowOpenClicked" Tag="{Binding}" />
+                      <Button Content="{Binding WishlistGlyph}" Width="32" Height="30" Padding="0"
+                              ToolTip.Tip="Toggle wishlist" Click="RowWishlistClicked" Tag="{Binding}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <!-- Bottom Pagination Bar (visible when more than 1 page) -->
+          <Border x:Name="BottomPaginationBar" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1" CornerRadius="6" Padding="12,8" IsVisible="False">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock x:Name="BottomPageRangeText" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button x:Name="BottomPrevPageButton" Content="Previous" Height="32" Padding="12,4"
+                        Click="PreviousPageClicked" AutomationProperties.Name="Previous offers page" />
+                <TextBlock x:Name="BottomPageIndicatorText" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                           VerticalAlignment="Center" MinWidth="72" TextAlignment="Center" />
+                <Button x:Name="BottomNextPageButton" Content="Next" Height="32" Padding="12,4"
+                        Click="NextPageClicked" AutomationProperties.Name="Next offers page" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </StackPanel>
+
+        <!-- IsThereAnyDeal API Key (shown when credentials available) -->
+        <Expander x:Name="CredentialsPanel" Header="IsThereAnyDeal API key (enables extended deals &amp; Price Watch alerts)" IsVisible="False">
+          <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="8">
+              <TextBlock x:Name="KeyStatus" TextWrapping="Wrap" />
+              <TextBox x:Name="ApiKeyBox" PlaceholderText="Enter API key" PasswordChar="●" MaxLength="1024" />
+              <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <Button Content="Save key" Click="SaveKeyClicked" />
+                <Button Content="Remove key" Click="RemoveKeyClicked" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </Expander>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Row 3: Modal Close button (hidden when embedded in LibraryWindow) -->
+    <StackPanel x:Name="ModalFooterRow" Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="{app:Loc UiClose, Fallback='Close'}" Click="CloseClicked" MinWidth="96" />
+    </StackPanel>
+  </Grid>
+</Window>

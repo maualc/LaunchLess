@@ -1,6 +1,6 @@
 ---
 name: LaunchLess
-description: A native Windows game library with familiar Steam organization.
+description: A native Windows (WPF) and Linux (Avalonia/Skia) local-first game library with Desktop, Console, and Overlay modes.
 colors:
   dark-canvas: "#101010"
   dark-sidebar: "#151515"
@@ -118,7 +118,7 @@ Charcoal layers separate navigation, content and controls without cast shadows. 
 - Pale gray selection and focus; a white launch action.
 - Native Segoe UI and visible keyboard focus.
 
-This document records the implemented WPF system. Sources are `src/LaunchLess.Desktop/App.xaml`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `Models/Game.cs` and `Services/GameArtworkResolver.cs`.
+This document records the implemented WPF system. Its UI sources are in `src/LaunchLess.Desktop.Wpf`. The game model and artwork resolver are `src/LaunchLess.Core/Models/Game.cs` and `src/LaunchLess.Core/Services/GameArtworkResolver.cs`.
 
 ## Colors
 

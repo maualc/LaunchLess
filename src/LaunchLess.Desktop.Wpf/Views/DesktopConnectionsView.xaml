@@ -1,0 +1,42 @@
+<UserControl x:Class="LaunchLess.Desktop.Views.DesktopConnectionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:LaunchLess.Desktop.Models;assembly=LaunchLess.Core"
+             xmlns:friends="clr-namespace:LaunchLess.Desktop.Models.Friends;assembly=LaunchLess.Core"
+             xmlns:viewModels="clr-namespace:LaunchLess.Desktop.ViewModels"
+             xmlns:converters="clr-namespace:LaunchLess.Desktop.Presentation"
+             xmlns:layout="clr-namespace:LaunchLess.Desktop.Presentation"
+             xmlns:services="clr-namespace:LaunchLess.Desktop.Services"
+             xmlns:loc="clr-namespace:LaunchLess.Desktop.Presentation"
+             xmlns:downloads="clr-namespace:LaunchLess.Desktop">
+          <ScrollViewer x:Name="ConnectionsScroll" VerticalScrollBarVisibility="Auto" Margin="30,26,30,20"
+                        SizeChanged="ConnectionsScroll_SizeChanged" ScrollChanged="ConnectionsScroll_ScrollChanged">
+            <Grid Margin="0,7,0,25" MaxWidth="1200" HorizontalAlignment="Center">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <StackPanel>
+                <TextBlock Text="{loc:Loc Key=T_b91b4b93c283e7316797}" FontSize="30" FontWeight="SemiBold" />
+                <TextBlock Text="{loc:Loc Key=T_db1596b41b793dd10ccc}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" TextWrapping="Wrap" />
+              </StackPanel>
+              <ItemsControl x:Name="ConnectionCardsList" Grid.Row="1" ItemsSource="{Binding ConnectionCards}" ItemTemplate="{StaticResource ConnectionCardTemplate}" Margin="0,24,0,0">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><layout:CenteredItemsPanel Columns="{Binding DataContext.ConnectionToolColumns, RelativeSource={RelativeSource AncestorType=Window}}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              </ItemsControl>
+              <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="20" Margin="0,22,0,0">
+                <StackPanel>
+                  <TextBlock Text="{loc:Loc Key=T_469f68b5b6d652874677}" FontSize="19" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=T_9e49ccfb9b70bfc8a7de}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,14" />
+                  <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="7" Padding="14">
+                    <StackPanel>
+                      <WrapPanel>
+                        <Button Content="{loc:Loc Key=T_ed2bffb0e1f5d1c81862}" Command="{Binding SyncAllAchievementsCommand}" IsEnabled="{Binding CanSyncAllAchievements}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" Click="CancelAchievementQueue_Click" IsEnabled="{Binding IsAchievementQueueBusy}" Style="{StaticResource SecondaryButton}" />
+                      </WrapPanel>
+                      <TextBlock Text="{Binding AchievementQueueStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding AchievementQueueStatus}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                      </TextBlock>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </ScrollViewer>
+</UserControl>

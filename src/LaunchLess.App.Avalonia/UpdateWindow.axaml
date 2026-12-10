@@ -1,0 +1,82 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.UpdateWindow"
+        Title="LaunchLess updates"
+        Width="580"
+        Height="480"
+        MinWidth="460"
+        MinHeight="380"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{DynamicResource CanvasBrush}"
+        Foreground="{DynamicResource TextBrush}">
+  <Grid Margin="22,18,22,18" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+    <!-- Header -->
+    <StackPanel Grid.Row="0" Spacing="6">
+      <TextBlock x:Name="HeadingText"
+                 Text="LaunchLess updates"
+                 FontSize="22"
+                 FontWeight="SemiBold"
+                 TextWrapping="Wrap" />
+      <TextBlock x:Name="VersionText"
+                 Foreground="{DynamicResource MutedBrush}"
+                 TextWrapping="Wrap" />
+      <WrapPanel x:Name="ReleaseMetaPanel"
+                 IsVisible="False"
+                 ItemSpacing="8"
+                 LineSpacing="6">
+        <Border x:Name="ReleaseTitleBadge" Classes="pill" IsVisible="False">
+          <TextBlock x:Name="ReleaseTitleText" FontSize="12" FontWeight="SemiBold" />
+        </Border>
+        <Border x:Name="PublishedDateBadge" Classes="pill" IsVisible="False">
+          <TextBlock x:Name="PublishedDateText" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+        </Border>
+        <Border x:Name="ShaBadge" Classes="pill" IsVisible="False">
+          <TextBlock x:Name="ShaText" FontSize="12" />
+        </Border>
+      </WrapPanel>
+      <TextBlock x:Name="ChannelText"
+                 FontSize="12"
+                 Foreground="{DynamicResource MutedBrush}"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- Release Notes -->
+    <TextBox Grid.Row="1"
+             x:Name="ReleaseNotesBox"
+             IsReadOnly="True"
+             AcceptsReturn="True"
+             TextWrapping="Wrap"
+             ScrollViewer.VerticalScrollBarVisibility="Auto"
+             Background="{DynamicResource SurfaceBrush}"
+             BorderBrush="{DynamicResource LineBrush}"
+             BorderThickness="1"
+             CornerRadius="8"
+             Padding="12" />
+
+    <!-- Footer -->
+    <StackPanel Grid.Row="2" Spacing="8">
+      <ProgressBar x:Name="DownloadProgress"
+                   Height="6"
+                   Minimum="0"
+                   Maximum="100"
+                   IsVisible="False" />
+      <TextBlock x:Name="StatusText"
+                 Foreground="{DynamicResource MutedBrush}"
+                 TextWrapping="Wrap" />
+      <CheckBox x:Name="StartupCheckBox"
+                IsVisible="False"
+                Content="Check for LaunchLess updates on startup" />
+      <WrapPanel HorizontalAlignment="Right"
+                 ItemSpacing="8"
+                 LineSpacing="8"
+                 Margin="0,4,0,0">
+        <Button x:Name="CheckButton" Content="Check for updates" Click="CheckClicked" />
+        <Button x:Name="OpenGitHubButton" Content="Open on GitHub" Click="OpenGitHubClicked" />
+        <Button x:Name="UpdateButton" Classes="accent" IsVisible="False" Click="UpdateClicked" />
+        <Button x:Name="CloseButton" Content="Close" IsCancel="True" Click="CloseClicked" />
+      </WrapPanel>
+    </StackPanel>
+  </Grid>
+</Window>

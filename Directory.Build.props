@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <LaunchLessVersion>0.18.0</LaunchLessVersion>
+    <Version>$(LaunchLessVersion)</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>

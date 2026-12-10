@@ -1,0 +1,142 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LaunchLess.App.Avalonia"
+        x:Class="LaunchLess.App.Avalonia.VideoWindow"
+        Width="1040" Height="640" MinWidth="480" MinHeight="320" WindowStartupLocation="CenterOwner"
+        Background="#000000" Foreground="{DynamicResource TextBrush}">
+  <Grid x:Name="CinemaRoot" Background="#000000">
+    <!-- Base Layer: Full-bleed video stage -->
+    <app:VideoSurface x:Name="Surface" />
+
+    <!-- Middle Layer: Transparent stage hit surface -->
+    <Border x:Name="StageInteractionLayer" Background="Transparent" />
+
+    <!-- Floating Volume Pill Indicator -->
+    <Border x:Name="VolumePill" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,72,0,0"
+            Padding="14,7" CornerRadius="999" Background="#CC0E1117" BorderBrush="{DynamicResource LineBrush}"
+            BorderThickness="1" Opacity="0" IsHitTestVisible="False">
+      <Border.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+        </Transitions>
+      </Border.Transitions>
+      <TextBlock x:Name="VolumePillText" Text="Volume 85%" FontWeight="SemiBold" FontSize="13" Foreground="#F5F7FA" />
+    </Border>
+
+    <!-- Top Cinema HUD (1:1 Windows VideoPlayerWindow.Cinema.cs) -->
+    <Border x:Name="TopHud" VerticalAlignment="Top" Padding="24,18,24,32" Opacity="1">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Color="#E6000000" Offset="0" />
+          <GradientStop Color="#66000000" Offset="0.65" />
+          <GradientStop Color="#00000000" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Border.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.25" />
+        </Transitions>
+      </Border.Transitions>
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Button x:Name="CloseButton" Width="44" Height="44" CornerRadius="22" Padding="0"
+                Background="#78101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+                IsCancel="True" ToolTip.Tip="Close (Esc)" Click="CloseClicked">
+          <Path Data="M15,5 L8,12 L15,19" Width="18" Height="18" Stretch="Uniform"
+                Stroke="White" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+        </Button>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock x:Name="TitleLabel" Text="Video" FontSize="18" FontWeight="SemiBold" Foreground="White"
+                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <Border x:Name="GalleryCounterBadge" IsVisible="False" Padding="8,3" CornerRadius="999"
+                  Background="#991B2230" VerticalAlignment="Center">
+            <TextBlock x:Name="GalleryCounter" Text="1 / 1" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0" />
+          </Border>
+          <Border x:Name="CacheBadge" IsVisible="False" Padding="8,3" CornerRadius="999"
+                  Background="#9914532D" VerticalAlignment="Center">
+            <TextBlock Text="Cached" FontSize="11" FontWeight="SemiBold" Foreground="#BBF7D0" />
+          </Border>
+        </StackPanel>
+
+        <Button x:Name="FullscreenButton" Grid.Column="2" Width="44" Height="44" CornerRadius="22" Padding="0"
+                Background="#78101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+                ToolTip.Tip="Fullscreen (F)" Click="FullscreenClicked">
+          <Path Data="M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15" Width="17" Height="17" Stretch="Uniform"
+                Stroke="White" StrokeThickness="1.9" StrokeLineCap="Round" StrokeJoin="Round" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Bottom Cinema HUD (Circular SVG Transport Controls) -->
+    <Border x:Name="BottomHud" VerticalAlignment="Bottom" Padding="24,36,24,18" Opacity="1">
+      <Border.Background>
+        <LinearGradientBrush StartPoint="0%,100%" EndPoint="0%,0%">
+          <GradientStop Color="#EB000000" Offset="0" />
+          <GradientStop Color="#88000000" Offset="0.65" />
+          <GradientStop Color="#00000000" Offset="1" />
+        </LinearGradientBrush>
+      </Border.Background>
+      <Border.Transitions>
+        <Transitions>
+          <DoubleTransition Property="Opacity" Duration="0:0:0.25" />
+        </Transitions>
+      </Border.Transitions>
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+        <!-- Seek Row -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <Slider x:Name="SeekSlider" Minimum="0" Maximum="100" Value="0" VerticalAlignment="Center" />
+          <TextBlock x:Name="TimeLabel" Grid.Column="1" Text="0:00 / 0:00" Foreground="#E2E8F0"
+                     FontSize="12.5" VerticalAlignment="Center" Opacity="0.92" />
+        </Grid>
+
+        <!-- Circular SVG Transport Bar + Volume -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*" ColumnSpacing="12">
+          <TextBlock x:Name="VideoStatus" Foreground="#D0D5DD" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Button x:Name="PrevItemButton" Width="42" Height="42" CornerRadius="21" Padding="0"
+                    Background="#78101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+                    IsVisible="False" ToolTip.Tip="Previous" Click="PrevItemClicked">
+              <Path Data="M15,5 L8,12 L15,19" Width="16" Height="16" Stretch="Uniform" Stroke="White" StrokeThickness="2" StrokeLineCap="Round" />
+            </Button>
+            <Button x:Name="SkipBackButton" Width="44" Height="44" CornerRadius="22" Padding="0"
+                    Background="#78101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+                    ToolTip.Tip="Back 10s" Click="SkipBackClicked">
+              <Grid>
+                <Path Data="M12,5.5 A7.5,7.5 0 1 1 5.2,9.5 M15,2.6 L12,5.5 L15,8.4" Width="20" Height="20" Stretch="Uniform"
+                      Stroke="White" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" />
+                <TextBlock Text="10" FontSize="8.2" FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0" />
+              </Grid>
+            </Button>
+            <Button x:Name="PauseButton" Width="54" Height="54" CornerRadius="27" Padding="0"
+                    Background="#F0FFFFFF" BorderThickness="0"
+                    ToolTip.Tip="Play / Pause (Space)" Click="PauseClicked">
+              <Path Data="M7,5 H10.5 V19 H7 Z M13.5,5 H17 V19 H13.5 Z" Width="18" Height="18" Stretch="Uniform" Fill="#08090C" />
+            </Button>
+            <Button x:Name="SkipForwardButton" Width="44" Height="44" CornerRadius="22" Padding="0"
+                    Background="#78101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+                    ToolTip.Tip="Forward 10s" Click="SkipForwardClicked">
+              <Grid>
+                <Path Data="M12,5.5 A7.5,7.5 0 1 0 18.8,9.5 M9,2.6 L12,5.5 L9,8.4" Width="20" Height="20" Stretch="Uniform"
+                      Stroke="White" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" />
+                <TextBlock Text="10" FontSize="8.2" FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,0" />
+              </Grid>
+            </Button>
+            <Button x:Name="NextItemButton" Width="42" Height="42" CornerRadius="21" Padding="0"
+                    Background="#78101216" BorderBrush="#44FFFFFF" BorderThickness="1"
+                    IsVisible="False" ToolTip.Tip="Next" Click="NextItemClicked">
+              <Path Data="M9,5 L16,12 L9,19" Width="16" Height="16" Stretch="Uniform" Stroke="White" StrokeThickness="2" StrokeLineCap="Round" />
+            </Button>
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <Path Data="M4,9.5 H8 L13,5.5 V18.5 L8,14.5 H4 Z" Width="16" Height="16" Stretch="Uniform" Fill="White" />
+            <Slider x:Name="VolumeSlider" Width="104" Minimum="0" Maximum="100" Value="85" VerticalAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

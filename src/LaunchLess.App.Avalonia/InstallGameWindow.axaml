@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LaunchLess.App.Avalonia"
+        x:Class="LaunchLess.App.Avalonia.InstallGameWindow"
+        Title="{app:Loc UiInstallGame, Fallback='Install game'}" Width="640" MaxHeight="760" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="24" Spacing="12">
+      <TextBlock x:Name="GameTitle" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+
+      <StackPanel x:Name="LocationOptions" Spacing="8">
+        <TextBlock Text="{app:Loc UiInstallFolder, Fallback='Installation folder'}" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBox x:Name="FolderBox" AutomationProperties.Name="Installation folder" />
+          <Button Grid.Column="1" Content="{app:Loc UiBrowse, Fallback='Browse'}" Click="BrowseClicked" />
+        </Grid>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <ComboBox x:Name="PlatformBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Game platform" SelectionChanged="PlatformOrLanguageChanged" />
+          <ComboBox x:Name="LanguageBox" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="Content language" SelectionChanged="PlatformOrLanguageChanged" />
+        </Grid>
+      </StackPanel>
+
+      <ComboBox x:Name="OperationBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Installation operation" />
+
+      <Border x:Name="InspectionCard" Classes="card" Padding="14">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="Pre-install size &amp; storage breakdown" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button x:Name="InspectButton" Grid.Column="1" Content="Inspect sizes &amp; DLCs" Click="InspectClicked" IsVisible="False" />
+          </Grid>
+          <TextBlock x:Name="SizeBreakdownText" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock x:Name="StorageSummaryText" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel x:Name="DlcPanel" Spacing="8" IsVisible="False">
+        <TextBlock Text="{app:Loc UiDlcSection, Fallback='Downloadable content (DLC)'}" FontWeight="SemiBold" />
+        <ComboBox x:Name="DlcModeBox" HorizontalAlignment="Stretch" AutomationProperties.Name="DLC selection mode" SelectionChanged="DlcModeChanged" />
+        <StackPanel x:Name="DlcItemsPanel" Spacing="6" IsVisible="False">
+          <WrapPanel ItemSpacing="8" LineSpacing="6">
+            <Button x:Name="DlcSelectAllButton" Content="{app:Loc UiDlcSelectAll, Fallback='Select all'}" Click="DlcSelectAllClicked" />
+            <Button x:Name="DlcClearButton" Content="{app:Loc UiDlcClear, Fallback='Base only'}" Click="DlcClearClicked" />
+          </WrapPanel>
+          <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="8">
+            <ScrollViewer MaxHeight="180">
+              <StackPanel x:Name="DlcChecklist" Spacing="4" />
+            </ScrollViewer>
+          </Border>
+          <TextBox x:Name="DlcCustomIdsBox" AutomationProperties.Name="Custom DLC IDs"
+                   PlaceholderText="{app:Loc UiDlcCustomIdsPlaceholder, Fallback='Optional DLC IDs (comma-separated)'}" />
+        </StackPanel>
+        <TextBlock x:Name="DlcSummaryText" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+      </StackPanel>
+
+      <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource ErrorBrush}" />
+
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button x:Name="CloseButton" Content="{app:Loc UiClose, Fallback='Close'}" IsCancel="True" Click="CloseClicked" />
+        <Button x:Name="QueueButton" Content="{app:Loc UiAddToDownloads, Fallback='Add to downloads'}" Classes="accent" Click="QueueClicked" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

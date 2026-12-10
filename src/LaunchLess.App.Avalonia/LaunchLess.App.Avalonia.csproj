@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>$(LaunchLessVersion)</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="LaunchLess.Avalonia.Checks" />
+    <ProjectReference Include="../LaunchLess.Platform.Linux/LaunchLess.Platform.Linux.csproj" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Wayland" />
+    <Content Include="../../native/win-x64/HtmlAgilityPack-LICENSE.txt" Link="HtmlAgilityPack-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LaunchLess.Core/Assets/Audio/Ambient/*.mp3" Link="Assets/Audio/Ambient/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LaunchLess.Core/Assets/Bezels/*" Link="Assets/Bezels/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LaunchLess.Core/Assets/Audio/THIRD_PARTY.md" Link="AUDIO-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LaunchLess.Core/Assets/Themes/THIRD_PARTY.md" Link="THEMES-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../LaunchLess.Core/Assets/Avatars/THIRD_PARTY.md" Link="AVATARS-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest" />
+    <AvaloniaResource Include="../LaunchLess.Core/Assets/Brand/launchless-logo.png" Link="Assets/launchless-logo.png" />
+    <AvaloniaResource Include="../LaunchLess.Core/Assets/Brand/platinum-trophy.png" Link="Assets/platinum-trophy.png" />
+    <AvaloniaResource Include="../LaunchLess.Core/Assets/Avatars/*.png" Link="Assets/Avatars/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../LaunchLess.Core/Assets/Wallpapers/*.jpg" Link="Assets/Wallpapers/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../LaunchLess.Core/Assets/Connections/*.svg" Link="Assets/Connections/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../LaunchLess.Core/Assets/Connections/amazon-games.png" Link="Assets/Connections/amazon-games.png" />
+  </ItemGroup>
+</Project>

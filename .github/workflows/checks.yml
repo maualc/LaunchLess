@@ -1,0 +1,102 @@
+name: Build and checks
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Build Windows desktop
+        run: dotnet build LaunchLess.slnx --configuration Release
+      - name: Run Windows checks
+        run: dotnet run --project tests/LaunchLess.Desktop.Wpf.Checks --configuration Release
+      - name: Run core checks
+        run: dotnet run --project tests/LaunchLess.Core.Checks --configuration Release --no-build
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Build plugin SDK, standalone host, and sample
+        run: |
+          dotnet build src/LaunchLess.PluginHost --configuration Release
+          dotnet build tests/LaunchLess.SamplePlugin --configuration Release
+      - name: Verify Nile hardening patch tests
+        run: |
+          nile_tmp=$(mktemp -d)
+          trap 'rm -rf "$nile_tmp"' EXIT
+          python3 -m venv "$nile_tmp/venv"
+          "$nile_tmp/venv/bin/pip" install --quiet platformdirs requests protobuf pycryptodome zstandard json5
+          python3 -m zipfile -e engines/sources/nile-1.2.0-source.zip "$nile_tmp/src"
+          nile_src=$(find "$nile_tmp/src" -maxdepth 2 -type d -name 'nile-*' | head -n1)
+          "$nile_tmp/venv/bin/python" packaging/nile/harden_nile.py "$nile_src"
+          PYTHONPATH="$nile_src" "$nile_tmp/venv/bin/python" packaging/nile/test_hardening.py
+      - name: Run core checks
+        run: dotnet run --project tests/LaunchLess.Core.Checks --configuration Release
+      - name: Run Linux checks
+        run: dotnet run --project tests/LaunchLess.Linux.Checks --configuration Release
+      - name: Run Avalonia checks
+        run: dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release
+      - name: Run Avalonia appearance and dialog checks
+        run: dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release --no-build -- --appearance-checks
+      - name: Run the standalone Linux plugin host and load the sample plugin
+        run: |
+          dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release --no-build -- --plugin-host-check \
+            src/LaunchLess.PluginHost/bin/Release/net10.0/LaunchLess.PluginHost \
+            tests/LaunchLess.SamplePlugin/bin/Release/net10.0/LaunchLess.SamplePlugin.dll
+
+  linux-distros:
+    needs: linux
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Fedora 42
+            image: registry.fedoraproject.org/fedora:42
+            install: dnf install -y fontconfig util-linux
+          - name: CachyOS
+            image: docker.io/cachyos/cachyos:latest
+            install: pacman -Syu --noconfirm --needed icu openssl krb5 zlib util-linux fontconfig
+    name: ${{ matrix.name }} platform checks
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Publish Linux checks self-contained
+        run: |
+          dotnet publish tests/LaunchLess.Core.Checks -c Release -r linux-x64 --self-contained true -o "$RUNNER_TEMP/core-checks"
+          dotnet publish tests/LaunchLess.Linux.Checks -c Release -r linux-x64 --self-contained true -o "$RUNNER_TEMP/linux-checks"
+      - name: Execute checks inside ${{ matrix.name }} container
+        env:
+          IMAGE: ${{ matrix.image }}
+          INSTALL_CMD: ${{ matrix.install }}
+        run: |
+          docker run --init --rm \
+            --mount "type=bind,source=$RUNNER_TEMP/core-checks,target=/core-checks,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/linux-checks,target=/linux-checks,readonly" \
+            "$IMAGE" bash -ec '
+              bash -ec "$1"
+              /core-checks/LaunchLess.Core.Checks
+              /linux-checks/LaunchLess.Linux.Checks
+            ' check "$INSTALL_CMD"

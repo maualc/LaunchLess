@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="LaunchLess.App.Avalonia.ConsoleSearchPanel">
+  <Border Background="{DynamicResource ScrimOverlayBrush}" Padding="24">
+    <Border Padding="24" Background="{DynamicResource SurfaceBrush}" CornerRadius="10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+            VerticalAlignment="Center" HorizontalAlignment="Stretch" MaxWidth="720"
+            KeyboardNavigation.TabNavigation="Cycle">
+      <StackPanel Spacing="12">
+        <TextBlock x:Name="PromptText" Text="Search library" FontSize="24" FontWeight="SemiBold" />
+        <TextBox x:Name="QueryBox" AutomationProperties.Name="Search library" MaxLength="256" />
+        <StackPanel x:Name="KeyboardRows" Spacing="5" />
+      </StackPanel>
+    </Border>
+  </Border>
+</UserControl>

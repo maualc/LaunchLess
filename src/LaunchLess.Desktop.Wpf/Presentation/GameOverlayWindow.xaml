@@ -1,0 +1,705 @@
+<Window x:Class="LaunchLess.Desktop.Presentation.GameOverlayWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:LaunchLess.Desktop.Presentation"
+        Title="{ui:Loc Key=GameOverlayTitle}" WindowStyle="None" ResizeMode="NoResize"
+        AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False"
+        WindowStartupLocation="Manual" Width="1" Height="1" ShowActivated="False"
+        Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" FontSize="14"
+        UseLayoutRounding="True" PreviewKeyDown="Overlay_KeyDown" KeyDown="Overlay_KeyDown">
+  <Window.Resources>
+    <ui:FileImageConverter x:Key="OverlayImage" />
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
+    <ui:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibility" />
+    <ui:FriendAvailabilityBrushConverter x:Key="FriendPresenceBrush" />
+    <ui:FriendProviderLogoConverter x:Key="FriendStoreLogo" />
+
+    <Style x:Key="OverlayMutedText" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="OverlayList" TargetType="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="IsSynchronizedWithCurrentItem" Value="False" />
+      <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+      <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+      <Setter Property="ItemContainerStyle">
+        <Setter.Value>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="4,3" />
+          </Style>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="OverlayDockToggle" TargetType="ToggleButton">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="42" />
+      <Setter Property="Margin" Value="3,0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+      <EventSetter Event="MouseEnter" Handler="Category_MouseEnter" />
+      <EventSetter Event="MouseLeave" Handler="Category_MouseLeave" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Surface" CornerRadius="6" Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="OverlayCategory" TargetType="ToggleButton" BasedOn="{StaticResource OverlayDockToggle}">
+      <EventSetter Event="Checked" Handler="Category_Toggled" />
+      <EventSetter Event="Unchecked" Handler="Category_Toggled" />
+    </Style>
+
+    <Style x:Key="OverlaySegmentButton" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="SegmentSurface" CornerRadius="4" Background="{DynamicResource RaisedBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="SegmentSurface" Property="Background" Value="{DynamicResource HoverBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="SegmentSurface" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                <Setter TargetName="SegmentSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="OverlayPanel" TargetType="HeaderedContentControl">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Header, RelativeSource={RelativeSource Self}}" />
+      <EventSetter Event="PreviewMouseDown" Handler="Panel_PreviewMouseDown" />
+      <EventSetter Event="GotKeyboardFocus" Handler="Panel_GotKeyboardFocus" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="HeaderedContentControl">
+            <Border x:Name="PanelFrame" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="1" CornerRadius="8">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Border x:Name="PanelHeaderSurface" Background="{DynamicResource RaisedBrush}" CornerRadius="7,7,0,0"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Thumb x:Name="PanelDragHandle" Cursor="SizeAll" Focusable="False" DragDelta="Panel_DragDelta">
+                      <Thumb.Template>
+                        <ControlTemplate TargetType="Thumb">
+                          <Border Background="Transparent" Padding="11,5">
+                            <TextBlock Text="{Binding Header, RelativeSource={RelativeSource AncestorType=HeaderedContentControl}}"
+                                       Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          </Border>
+                        </ControlTemplate>
+                      </Thumb.Template>
+                    </Thumb>
+                    <Button x:Name="PanelCloseButton" Grid.Column="1" Style="{StaticResource SecondaryButton}" Padding="0"
+                            BorderThickness="0" Background="Transparent" Width="29" Height="27" Margin="0,3,4,3"
+                            AutomationProperties.Name="{ui:Loc Key=CloseWindowLabel}"
+                            AutomationProperties.HelpText="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}" Click="PanelClose_Click">
+                      <Path Data="M0,0 L9,9 M9,0 L0,9" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5" />
+                    </Button>
+                  </Grid>
+                </Border>
+                <ContentPresenter Grid.Row="1" ContentSource="Content" />
+                <Thumb Grid.RowSpan="2" HorizontalAlignment="Left" Width="6" Cursor="SizeWE" Focusable="False" Tag="W" DragDelta="Panel_ResizeDelta">
+                  <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate></Thumb.Template>
+                </Thumb>
+                <Thumb Grid.RowSpan="2" HorizontalAlignment="Right" Width="6" Cursor="SizeWE" Focusable="False" Tag="E" DragDelta="Panel_ResizeDelta">
+                  <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate></Thumb.Template>
+                </Thumb>
+                <Thumb Grid.Row="1" VerticalAlignment="Bottom" Height="6" Cursor="SizeNS" Focusable="False" Tag="S" DragDelta="Panel_ResizeDelta">
+                  <Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate></Thumb.Template>
+                </Thumb>
+                <Thumb Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="16" Height="16" Cursor="SizeNWSE" Focusable="False" Tag="SE" DragDelta="Panel_ResizeDelta">
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Border Background="Transparent" Padding="3">
+                        <Path Data="M2,10 L10,2 M6,10 L10,6" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" Opacity="0.7" />
+                      </Border>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="ui:OverlayPanelFocus.State" Value="Selected">
+                <Setter TargetName="PanelFrame" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                <Setter TargetName="PanelFrame" Property="BorderThickness" Value="2.5" />
+                <Setter TargetName="PanelHeaderSurface" Property="Background" Value="{DynamicResource SelectedBrush}" />
+              </Trigger>
+              <Trigger Property="ui:OverlayPanelFocus.State" Value="Active">
+                <Setter TargetName="PanelFrame" Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+                <Setter TargetName="PanelFrame" Property="BorderThickness" Value="2.5" />
+                <Setter TargetName="PanelHeaderSurface" Property="Background" Value="{DynamicResource SelectedBrush}" />
+                <Setter TargetName="PanelHeaderSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Border Background="#99000000" Padding="16,13" KeyboardNavigation.TabNavigation="Cycle">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <DockPanel x:Name="DesktopHeader" Margin="0,0,0,9">
+        <StackPanel DockPanel.Dock="Right" Margin="10,0,0,0">
+          <Button x:Name="ReturnButton" Click="Return_Click" Style="{StaticResource PrimaryButton}"
+                  HorizontalAlignment="Right" TabIndex="0" AutomationProperties.Name="{ui:Loc Key=GameOverlayReturn}">
+            <StackPanel Orientation="Horizontal">
+              <Path Data="M0,0 L9,9 M9,0 L0,9" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="1.5" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <TextBlock Text="{ui:Loc Key=GameOverlayReturn}" />
+            </StackPanel>
+          </Button>
+          <TextBlock x:Name="ShortcutText" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Right" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock x:Name="ClockText" FontSize="24" FontWeight="Light" />
+          <TextBlock x:Name="DateText" FontSize="12" TextWrapping="Wrap" />
+          <TextBlock x:Name="OverlayBatteryText" FontSize="12" FontWeight="SemiBold" Margin="0,3,0,0" Foreground="{DynamicResource TextBrush}" Visibility="Collapsed" />
+        </StackPanel>
+      </DockPanel>
+
+      <Canvas x:Name="PanelArea" Grid.Row="1" Margin="0,0,0,9" ClipToBounds="True" SizeChanged="PanelArea_SizeChanged">
+        <HeaderedContentControl x:Name="OverviewPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=GameOverlayOverview}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="11,9,11,11">
+              <TextBlock x:Name="GameTitleText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <ContentControl x:Name="StoreMark" Margin="0,4,0,0" HorizontalAlignment="Left" Focusable="False" Visibility="Collapsed" />
+              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,9,0,8" />
+              <TextBlock Text="{ui:Loc Key=GameOverlaySession}" Style="{StaticResource OverlayMutedText}" FontSize="12" />
+              <TextBlock x:Name="SessionText" FontSize="17" FontWeight="SemiBold" />
+              <StackPanel x:Name="PlaytimePanel" Margin="0,6,0,0">
+                <TextBlock Text="{ui:Loc Key=GameOverlayPlaytime}" Style="{StaticResource OverlayMutedText}" FontSize="12" />
+                <TextBlock x:Name="PlaytimeText" TextWrapping="Wrap" FontSize="13" />
+              </StackPanel>
+              <Button x:Name="QuickResumeOverlayButton" Style="{StaticResource SecondaryButton}"
+                      Margin="0,8,0,0" HorizontalAlignment="Left" Click="QuickResumeOverlay_Click" Visibility="Collapsed" />
+              <TextBlock x:Name="QuickResumeOverlayStatus" Style="{StaticResource OverlayMutedText}"
+                         TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Margin="0,5,0,0" />
+              <Button x:Name="PerformanceHudOverlayButton" Style="{StaticResource SecondaryButton}"
+                      Margin="0,8,0,0" HorizontalAlignment="Left" Click="PerformanceHudOverlay_Click" Visibility="Collapsed" />
+            </StackPanel>
+          </ScrollViewer>
+        </HeaderedContentControl>
+
+        <HeaderedContentControl x:Name="AchievementsPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=GameOverlayAchievements}" Visibility="Collapsed">
+          <DockPanel Margin="8,7,8,8">
+            <TextBlock DockPanel.Dock="Top" x:Name="AchievementsStatus" TextWrapping="Wrap" Margin="3,0,3,4"
+                       AutomationProperties.LiveSetting="Polite" FontSize="12" FontWeight="SemiBold" />
+            <ListBox x:Name="AchievementsList" Style="{StaticResource OverlayList}" Visibility="Collapsed"
+                     AutomationProperties.Name="{ui:Loc Key=GameOverlayAchievements}">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="28" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="26" Height="26" VerticalAlignment="Top" HorizontalAlignment="Left"
+                            Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                      <Grid>
+                        <Path Width="14" Height="14" Stretch="Uniform" Data="M7,2 H17 V9 C17,16 7,16 7,9 Z M7,4 H2 V7 C2,11 5,12 8,12 M17,4 H22 V7 C22,11 19,12 16,12 M12,14 V20 M7,22 H17"
+                              Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" />
+                        <Image Source="{Binding IconUrl, Converter={StaticResource OverlayImage}, ConverterParameter=52}" Stretch="UniformToFill" />
+                      </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                      <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding StateLabel}" Style="{StaticResource OverlayMutedText}" FontSize="10" />
+                      <TextBlock Text="{Binding Description}" Style="{StaticResource OverlayMutedText}" FontSize="11" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </DockPanel>
+        </HeaderedContentControl>
+
+        <HeaderedContentControl x:Name="FriendsPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=FriendsTitle}" Visibility="Collapsed">
+          <Grid Margin="8,7,8,8">
+            <StackPanel Margin="4,4">
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasFriends}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+              <TextBlock Text="{ui:Loc Key=FriendsSummaryNone}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{ui:Loc Key=FriendsEmptyBody}" Style="{StaticResource OverlayMutedText}" FontSize="12" Margin="0,4,0,0">
+                <TextBlock.Visibility>
+                  <Binding Path="HasAnySource" Converter="{StaticResource InverseBooleanToVisibility}" />
+                </TextBlock.Visibility>
+              </TextBlock>
+            </StackPanel>
+            <ListBox x:Name="FriendsList" Style="{StaticResource OverlayList}" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                     AutomationProperties.Name="{ui:Loc Key=FriendsTitle}" Visibility="{Binding HasFriends, Converter={StaticResource BooleanToVisibility}}">
+              <ListBox.GroupStyle>
+                <GroupStyle>
+                  <GroupStyle.HeaderTemplate>
+                    <DataTemplate>
+                      <Border Background="{DynamicResource RaisedBrush}" CornerRadius="3" Margin="0,5,0,2" Padding="6,4">
+                        <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"><Run Text="{Binding Name, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding ItemCount, Mode=OneWay}" /></TextBlock>
+                      </Border>
+                    </DataTemplate>
+                  </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+              </ListBox.GroupStyle>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid MinHeight="34">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="32" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Width="29" Height="29" HorizontalAlignment="Left" VerticalAlignment="Center">
+                      <Ellipse Fill="{DynamicResource RaisedBrush}" Stroke="{DynamicResource LineBrush}" />
+                      <TextBlock Text="{Binding Initials}" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="11" FontWeight="SemiBold" />
+                      <Ellipse>
+                        <Ellipse.Fill>
+                          <ImageBrush ImageSource="{Binding AvatarPath, Converter={StaticResource OverlayImage}, ConverterParameter=58}" Stretch="UniformToFill" />
+                        </Ellipse.Fill>
+                      </Ellipse>
+                      <Ellipse Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                               Stroke="{DynamicResource SurfaceBrush}" StrokeThickness="1.5"
+                               Fill="{Binding Availability, Converter={StaticResource FriendPresenceBrush}}" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" Margin="4,0,0,0" VerticalAlignment="Center">
+                      <DockPanel>
+                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Providers}" Margin="4,0,0,0"
+                                      Focusable="False" VerticalAlignment="Center">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Path Data="{Binding Converter={StaticResource FriendStoreLogo}}" Width="10" Height="10"
+                                    Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Margin="3,0,0,0" AutomationProperties.Name="{Binding}" />
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      </DockPanel>
+                      <TextBlock Text="{Binding ActivityText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </HeaderedContentControl>
+        <HeaderedContentControl x:Name="TimerPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=GameOverlayTimer}" Visibility="Collapsed">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="11,9,11,11">
+              <UniformGrid Columns="2">
+                <RadioButton x:Name="TimerCountdownMode" Style="{StaticResource OverlaySegmentButton}" GroupName="OverlayTimerMode"
+                             Content="{ui:Loc Key=GameOverlayTimerCountdown}" Margin="0,0,3,0" Checked="TimerMode_Checked" />
+                <RadioButton x:Name="TimerStopwatchMode" Style="{StaticResource OverlaySegmentButton}" GroupName="OverlayTimerMode"
+                             Content="{ui:Loc Key=GameOverlayTimerStopwatch}" Margin="3,0,0,0" Checked="TimerMode_Checked" />
+              </UniformGrid>
+              <TextBlock x:Name="TimerDisplayText" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,2"
+                         AutomationProperties.Name="{ui:Loc Key=GameOverlayTimer}" />
+              <TextBlock x:Name="TimerStatusText" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"
+                         Foreground="{DynamicResource OfferDiscountBrush}" Visibility="Collapsed"
+                         AutomationProperties.LiveSetting="Polite" Margin="0,0,0,4" />
+              <StackPanel x:Name="TimerCountdownConfig" Margin="0,8,0,0">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="{ui:Loc Key=GameOverlayTimerHoursShort}" Style="{StaticResource OverlayMutedText}"
+                               FontSize="11" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                    <TextBox x:Name="TimerHoursInput" MaxLength="2" Padding="4,6" HorizontalContentAlignment="Center"
+                             AutomationProperties.Name="{ui:Loc Key=GameOverlayTimerHours}"
+                             PreviewTextInput="TimerInput_PreviewTextInput" TextChanged="TimerInput_TextChanged" LostFocus="TimerInput_LostFocus" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Text=":" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,5,8" />
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="{ui:Loc Key=GameOverlayTimerMinutesShort}" Style="{StaticResource OverlayMutedText}"
+                               FontSize="11" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                    <TextBox x:Name="TimerMinutesInput" MaxLength="2" Padding="4,6" HorizontalContentAlignment="Center"
+                             AutomationProperties.Name="{ui:Loc Key=GameOverlayTimerMinutes}"
+                             PreviewTextInput="TimerInput_PreviewTextInput" TextChanged="TimerInput_TextChanged" LostFocus="TimerInput_LostFocus" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="3" Text=":" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="5,0,5,8" />
+                  <StackPanel Grid.Column="4">
+                    <TextBlock Text="{ui:Loc Key=GameOverlayTimerSecondsShort}" Style="{StaticResource OverlayMutedText}"
+                               FontSize="11" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                    <TextBox x:Name="TimerSecondsInput" MaxLength="2" Padding="4,6" HorizontalContentAlignment="Center"
+                             AutomationProperties.Name="{ui:Loc Key=GameOverlayTimerSeconds}"
+                             PreviewTextInput="TimerInput_PreviewTextInput" TextChanged="TimerInput_TextChanged" LostFocus="TimerInput_LostFocus" />
+                  </StackPanel>
+                </Grid>
+                <UniformGrid Columns="4" Margin="0,8,0,0">
+                  <Button x:Name="TimerPreset5Button" Style="{StaticResource SecondaryButton}" Tag="300" Padding="4,5" FontSize="11"
+                          Margin="0,0,3,0" HorizontalContentAlignment="Center" Click="TimerPreset_Click" />
+                  <Button x:Name="TimerPreset15Button" Style="{StaticResource SecondaryButton}" Tag="900" Padding="4,5" FontSize="11"
+                          Margin="2,0,2,0" HorizontalContentAlignment="Center" Click="TimerPreset_Click" />
+                  <Button x:Name="TimerPreset30Button" Style="{StaticResource SecondaryButton}" Tag="1800" Padding="4,5" FontSize="11"
+                          Margin="2,0,2,0" HorizontalContentAlignment="Center" Click="TimerPreset_Click" />
+                  <Button x:Name="TimerPreset60Button" Style="{StaticResource SecondaryButton}" Tag="3600" Padding="4,5" FontSize="11"
+                          Margin="3,0,0,0" HorizontalContentAlignment="Center" Click="TimerPreset_Click" />
+                </UniformGrid>
+              </StackPanel>
+              <UniformGrid Columns="2" Margin="0,12,0,0">
+                <Button x:Name="TimerStartPauseButton" Style="{StaticResource PrimaryButton}" Padding="10,7" Margin="0,0,4,0"
+                        HorizontalContentAlignment="Center" Click="TimerStartPause_Click" />
+                <Button x:Name="TimerResetButton" Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="4,0,0,0"
+                        HorizontalContentAlignment="Center" Content="{ui:Loc Key=GameOverlayTimerReset}" Click="TimerReset_Click" />
+              </UniformGrid>
+            </StackPanel>
+          </ScrollViewer>
+        </HeaderedContentControl>
+        <HeaderedContentControl x:Name="SteamChatPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=GameOverlaySteamChat}" Visibility="Collapsed" />
+        <HeaderedContentControl x:Name="BrowserPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=DesktopBrowserTitle}" Visibility="Collapsed" />
+        <HeaderedContentControl x:Name="AudioPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=GameOverlayAudio}" Visibility="Collapsed">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="11,10,11,11">
+              <Border x:Name="AudioGameRow" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1.5" CornerRadius="7" Padding="10,9">
+                <StackPanel>
+                  <DockPanel>
+                    <Button x:Name="AudioGameMuteButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                            Width="32" Height="30" Padding="0" Margin="8,0,0,0" Click="AudioGameMute_Click"
+                            AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioMute}" />
+                    <TextBlock x:Name="AudioGamePercentText" DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="8,0,0,0" Text="100%" />
+                    <ContentControl x:Name="AudioGameIcon" DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,8,0"
+                                    VerticalAlignment="Center" Focusable="False" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock x:Name="AudioGameTitleText" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                 Text="{ui:Loc Key=GameOverlayAudioGame}" />
+                      <TextBlock x:Name="AudioGameStatusText" Style="{StaticResource OverlayMutedText}" FontSize="11"
+                                 Visibility="Collapsed" />
+                    </StackPanel>
+                  </DockPanel>
+                  <Slider x:Name="AudioGameSlider" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
+                          IsSnapToTickEnabled="False" IsMoveToPointEnabled="True" Margin="0,8,0,0" ValueChanged="AudioGameSlider_ValueChanged"
+                          AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioGame}" />
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="AudioSystemRow" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1.5" CornerRadius="7" Padding="10,9" Margin="0,10,0,0">
+                <StackPanel>
+                  <DockPanel>
+                    <Button x:Name="AudioSystemMuteButton" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}"
+                            Width="32" Height="30" Padding="0" Margin="8,0,0,0" Click="AudioSystemMute_Click"
+                            AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioMute}" />
+                    <TextBlock x:Name="AudioSystemPercentText" DockPanel.Dock="Right" FontSize="13" FontWeight="SemiBold"
+                               VerticalAlignment="Center" Margin="8,0,0,0" Text="100%" />
+                    <ContentControl x:Name="AudioSystemIcon" DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,8,0"
+                                    VerticalAlignment="Center" Focusable="False" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock x:Name="AudioSystemTitleText" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                 Text="{ui:Loc Key=GameOverlayAudioSystem}" />
+                      <TextBlock x:Name="AudioSystemDeviceText" Style="{StaticResource OverlayMutedText}" FontSize="11"
+                                 TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
+                    </StackPanel>
+                  </DockPanel>
+                  <Slider x:Name="AudioSystemSlider" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
+                          IsSnapToTickEnabled="False" IsMoveToPointEnabled="True" Margin="0,8,0,0" ValueChanged="AudioSystemSlider_ValueChanged"
+                          AutomationProperties.Name="{ui:Loc Key=GameOverlayAudioSystem}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </HeaderedContentControl>
+        <HeaderedContentControl x:Name="NotesPanel" Style="{StaticResource OverlayPanel}"
+                                Header="{ui:Loc Key=GameOverlayNotes}" Visibility="Collapsed">
+          <DockPanel Margin="10,8,10,10">
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+              <Button x:Name="OverlayNotesAddCheckboxButton" DockPanel.Dock="Left" Style="{StaticResource SecondaryButton}"
+                      Padding="8,4" FontSize="11.5" Content="{ui:Loc Key=GameNotesAddCheckbox}" Click="OverlayNotesAddCheckbox_Click" />
+              <TextBlock x:Name="OverlayNotesStatusText" DockPanel.Dock="Right" Style="{StaticResource OverlayMutedText}"
+                         FontSize="11" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+            <TextBox x:Name="OverlayNotesInput" AcceptsReturn="True" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                     VerticalContentAlignment="Top" Padding="8,7" FontSize="13"
+                     AutomationProperties.Name="{ui:Loc Key=GameOverlayNotes}"
+                     TextChanged="OverlayNotesInput_TextChanged" LostFocus="OverlayNotesInput_LostFocus" />
+          </DockPanel>
+        </HeaderedContentControl>
+        <HeaderedContentControl x:Name="EmulationPanel" Style="{StaticResource OverlayPanel}"
+                                Header="Emulación · Pause Screen" Visibility="Collapsed">
+          <ScrollViewer x:Name="EmulationPanelScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="10,8,10,10">
+            <StackPanel>
+              <TextBlock x:Name="EmulationSystemBadgeText" FontSize="12" FontWeight="SemiBold"
+                         Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+              <TextBlock x:Name="OverlayHardcoreBadgeText" FontSize="11.5" Style="{StaticResource OverlayMutedText}"
+                         Margin="0,0,0,8" Visibility="Collapsed" />
+
+              <Border x:Name="OverlayRaProgressCard" Background="{DynamicResource RaisedBrush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10" Visibility="Collapsed">
+                <StackPanel>
+                  <DockPanel Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Padding="8,2" Content="Actualizar" Click="OverlayRefreshRaProgress_Click" />
+                    <TextBlock Text="RetroAchievements · Progreso en vivo" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <TextBlock x:Name="OverlayRaProgressSummaryText" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,6" />
+                  <ProgressBar x:Name="OverlayRaProgressBar" Height="6" Minimum="0" Maximum="100" Value="0" Margin="0,0,0,4" />
+                  <TextBlock x:Name="OverlayRaNextHintText" FontSize="11" Style="{StaticResource OverlayMutedText}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="OverlayRetroArchControlsGroup" Background="{DynamicResource RaisedBrush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                <StackPanel>
+                  <TextBlock Text="Acciones rápidas de RetroArch" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                  <WrapPanel x:Name="OverlayRetroArchActions">
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Pausar / Reanudar" Tag="PauseToggle" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Menú rápido" Tag="MenuToggle" Click="OverlayRetroArchCommand_Click" />
+                    <WrapPanel x:Name="OverlayRetroArchDiscActions" Visibility="Collapsed">
+                      <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Abrir / cerrar bandeja" Tag="DiskEjectToggle" Click="OverlayRetroArchCommand_Click" />
+                      <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Siguiente disco" Tag="DiskNext" Click="OverlayRetroArchCommand_Click" />
+                    </WrapPanel>
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,6,6" Content="Captura" Tag="Screenshot" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="0,0,0,6" Content="Reiniciar" Tag="Reset" Click="OverlayRetroArchCommand_Click" />
+                  </WrapPanel>
+                  <WrapPanel x:Name="OverlayRetroArchStateActions" Margin="0,4,0,0">
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,6,4" Content="Guardar estado" Tag="SaveState" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,6,4" Content="Cargar estado" Tag="LoadState" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,6,4" Content="Slot −" Tag="StateSlotDecrease" Click="OverlayRetroArchCommand_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,0,4" Content="Slot +" Tag="StateSlotIncrease" Click="OverlayRetroArchCommand_Click" />
+                  </WrapPanel>
+                  <TextBlock x:Name="OverlayStateGuardNote" Text="Los estados rápidos por UDP solo se habilitan cuando RetroAchievements Hardcore está confirmado como desactivado." TextWrapping="Wrap" Style="{StaticResource OverlayMutedText}" Margin="0,4,0,0" />
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="OverlayShadersGroup" Background="{DynamicResource RaisedBrush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10" Visibility="Collapsed">
+                <StackPanel>
+                  <TextBlock Text="Shaders CRT instalados en RetroArch" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Padding="10,5" Margin="8,0,0,0"
+                            Content="Probar en partida" Click="OverlayApplyShader_Click" />
+                    <ComboBox x:Name="OverlayShaderCombo" DisplayMemberPath="DisplayName" Height="30" />
+                  </DockPanel>
+                  <WrapPanel Margin="0,6,0,0">
+                    <Button x:Name="OverlaySaveShaderBtn" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,6,4"
+                            Content="Guardar para juego" Click="OverlaySaveShaderOverride_Click" />
+                    <Button x:Name="OverlaySaveSystemShaderBtn" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,6,4"
+                            Content="Guardar para sistema" Click="OverlaySaveSystemShaderOverride_Click" />
+                    <Button x:Name="OverlayRevertShaderBtn" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,0,4"
+                            Content="Revertir shader" Click="OverlayRevertShader_Click" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="OverlayBezelsGroup" Background="{DynamicResource RaisedBrush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10" Visibility="Collapsed">
+                <StackPanel>
+                  <TextBlock Text="Bezels / Marcos (CC0 neutrales y locales)" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                  <ComboBox x:Name="OverlayBezelCombo" DisplayMemberPath="DisplayName" Height="30" Margin="0,0,0,6" />
+                  <WrapPanel>
+                    <Button x:Name="OverlaySaveBezelGameBtn" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,6,4"
+                            Content="Aplicar al juego" Click="OverlaySaveBezelGame_Click" />
+                    <Button x:Name="OverlaySaveBezelSystemBtn" Style="{StaticResource SecondaryButton}" Padding="8,4" Margin="0,0,0,4"
+                            Content="Aplicar al sistema" Click="OverlaySaveBezelSystem_Click" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <Border x:Name="OverlayManualGroup" Background="{DynamicResource RaisedBrush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10" Visibility="Collapsed">
+                <StackPanel>
+                  <DockPanel Margin="0,0,0,6">
+                    <TextBlock Text="Manual PDF local (LT/RT páginas)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                      <Button x:Name="OverlayManualPrevBtn" Style="{StaticResource SecondaryButton}" Padding="6,2" Content="←" Click="OverlayManualPrev_Click" />
+                      <TextBlock x:Name="OverlayManualPageText" FontSize="11" VerticalAlignment="Center" Margin="6,0" Foreground="{DynamicResource MutedBrush}" />
+                      <Button x:Name="OverlayManualNextBtn" Style="{StaticResource SecondaryButton}" Padding="6,2" Content="→" Click="OverlayManualNext_Click" />
+                      <Button Style="{StaticResource SecondaryButton}" Padding="6,2" Margin="4,0,0,0" Content="−" Click="OverlayManualZoomOut_Click" />
+                      <Button Style="{StaticResource SecondaryButton}" Padding="6,2" Margin="2,0,0,0" Content="+" Click="OverlayManualZoomIn_Click" />
+                    </StackPanel>
+                  </DockPanel>
+                  <ScrollViewer x:Name="OverlayManualScroll" MaxHeight="280" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                    <Image x:Name="OverlayManualPreviewImage" Stretch="Uniform" />
+                  </ScrollViewer>
+                </StackPanel>
+              </Border>
+
+              <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1" CornerRadius="6" Padding="10">
+                <StackPanel>
+                  <TextBlock Text="Mapa visual de controles clásico → mando activo" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                  <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="8" Margin="0,0,0,8">
+                    <Grid x:Name="OverlayVisualGamepadGrid" Height="96" />
+                  </Border>
+                  <ItemsControl x:Name="OverlayControllerMapList">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid Margin="0,2">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="0.9*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Classic}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding Target}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="2" Text="{Binding Keyboard}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+
+              <TextBlock x:Name="OverlayEmulationStatusText" Style="{StaticResource OverlayMutedText}" FontSize="11.5" Margin="0,8,0,0" />
+            </StackPanel>
+          </ScrollViewer>
+        </HeaderedContentControl>
+      </Canvas>
+
+      <StackPanel x:Name="CategoryDock" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
+        <ToggleButton x:Name="OverviewCategory" Style="{StaticResource OverlayCategory}" TabIndex="1" AutomationProperties.Name="{ui:Loc Key=GameOverlayOverview}" />
+        <ToggleButton x:Name="AchievementsCategory" Style="{StaticResource OverlayCategory}" TabIndex="2" AutomationProperties.Name="{ui:Loc Key=GameOverlayAchievements}" />
+        <ToggleButton x:Name="TimerCategory" Style="{StaticResource OverlayCategory}" TabIndex="3" AutomationProperties.Name="{ui:Loc Key=GameOverlayTimer}" />
+        <ToggleButton x:Name="FriendsCategory" Style="{StaticResource OverlayCategory}" TabIndex="4" AutomationProperties.Name="{ui:Loc Key=FriendsTitle}" />
+        <ToggleButton x:Name="SteamChatCategory" Style="{StaticResource OverlayCategory}" TabIndex="5" AutomationProperties.Name="{ui:Loc Key=GameOverlaySteamChat}" />
+        <ToggleButton x:Name="BrowserCategory" Style="{StaticResource OverlayCategory}" TabIndex="6" AutomationProperties.Name="{ui:Loc Key=DesktopBrowserTitle}" />
+        <ToggleButton x:Name="AudioCategory" Style="{StaticResource OverlayCategory}" TabIndex="7" AutomationProperties.Name="{ui:Loc Key=GameOverlayAudio}" />
+        <ToggleButton x:Name="NotesCategory" Style="{StaticResource OverlayCategory}" TabIndex="8" AutomationProperties.Name="{ui:Loc Key=GameOverlayNotes}" />
+        <ToggleButton x:Name="EmulationCategory" Style="{StaticResource OverlayCategory}" TabIndex="9" Visibility="Collapsed" AutomationProperties.Name="Emulación" />
+        <Border Width="1" Height="24" Margin="6,0" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
+        <ToggleButton x:Name="MinimizeCategory" Style="{StaticResource OverlayDockToggle}" TabIndex="9" Click="MinimizeCategory_Click"
+                      AutomationProperties.Name="{ui:Loc Key=GameOverlayMinimizeWindows}" />
+        <ToggleButton x:Name="CloseGameCategory" Style="{StaticResource OverlayDockToggle}" TabIndex="10" Click="CloseGameCategory_Click"
+                      AutomationProperties.Name="{ui:Loc Key=GameOverlayCloseGame}" />
+      </StackPanel>
+      <TextBlock x:Name="CategoryHint" Grid.RowSpan="3" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                 Margin="0,0,0,52" FontSize="12" FontWeight="SemiBold" Opacity="0" IsHitTestVisible="False">
+        <TextBlock.RenderTransform><TranslateTransform x:Name="CategoryHintOffset" /></TextBlock.RenderTransform>
+        <TextBlock.Effect><DropShadowEffect Color="Black" Direction="270" ShadowDepth="1" BlurRadius="4" Opacity=".9" /></TextBlock.Effect>
+      </TextBlock>
+
+      <StackPanel x:Name="ControllerRail" Grid.RowSpan="3" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Margin="0" Panel.ZIndex="5000" Visibility="Collapsed" />
+
+      <Border x:Name="ControllerTopRightCard" Grid.RowSpan="3" HorizontalAlignment="Right" VerticalAlignment="Top"
+              Margin="0,6,0,0" Panel.ZIndex="4500" Visibility="Collapsed" MinWidth="250" MaxWidth="380"
+              Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="1.5" CornerRadius="9" Padding="14,10">
+        <StackPanel>
+          <DockPanel>
+            <Border x:Name="ControllerGuideBadge" DockPanel.Dock="Right" Background="{DynamicResource RaisedBrush}"
+                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.2" CornerRadius="11"
+                    Padding="9,3" VerticalAlignment="Top" Margin="10,0,0,0">
+              <TextBlock x:Name="ControllerGuideText" FontSize="11" FontWeight="SemiBold" />
+            </Border>
+            <StackPanel>
+              <TextBlock x:Name="ControllerClockText" FontSize="22" FontWeight="SemiBold" />
+              <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                <TextBlock x:Name="ControllerDateText" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text=" · " FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock x:Name="ControllerSessionText" FontSize="11" FontWeight="SemiBold" />
+              </StackPanel>
+              <TextBlock x:Name="ControllerOverlayBatteryText" FontSize="11.5" FontWeight="SemiBold" Margin="0,3,0,0" Foreground="{DynamicResource TextBrush}" Visibility="Collapsed" />
+            </StackPanel>
+          </DockPanel>
+          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,7" />
+          <WrapPanel x:Name="ControllerHintsPanel" Orientation="Horizontal" />
+        </StackPanel>
+      </Border>
+
+      <Canvas x:Name="ControllerPointerCanvas" Grid.RowSpan="3" Panel.ZIndex="9000" IsHitTestVisible="False" Visibility="Collapsed">
+        <Grid x:Name="ControllerPointerVisual" Width="22" Height="22">
+          <Ellipse Stroke="Black" StrokeThickness="4" Opacity="0.7" />
+          <Ellipse Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Fill="#44FFFFFF" />
+          <Ellipse Width="5" Height="5" Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+      </Canvas>
+
+      <Grid x:Name="ControllerKeyboardHost" Grid.RowSpan="3" Panel.ZIndex="9200"
+            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10"
+            Visibility="Collapsed" />
+
+      <Grid x:Name="CloseGameConfirmOverlay" Grid.RowSpan="3" Margin="-16,-13" Panel.ZIndex="9500"
+            Background="#B8000000" Visibility="Collapsed">
+        <Border HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="340" MaxWidth="440"
+                Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1.5" CornerRadius="10" Padding="22,18">
+          <StackPanel>
+            <TextBlock x:Name="CloseGameConfirmTitleText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="CloseGameConfirmBodyText" Style="{StaticResource OverlayMutedText}" FontSize="13" Margin="0,8,0,0" />
+            <TextBlock x:Name="CloseGameConfirmStatusText" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                       Foreground="{DynamicResource OfferDiscountBrush}" Margin="0,10,0,0" Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+              <Button x:Name="CloseGameCancelButton" Style="{StaticResource SecondaryButton}" Padding="14,8"
+                      Content="{ui:Loc Key=GameOverlayCloseCancel}" Click="CloseGameCancel_Click" />
+              <Button x:Name="CloseGameConfirmButton" Style="{StaticResource PrimaryButton}" Padding="14,8" Margin="8,0,0,0"
+                      Content="{ui:Loc Key=GameOverlayCloseConfirmAction}" Click="CloseGameConfirm_Click" />
+              <Button x:Name="CloseGameForceButton" Style="{StaticResource PrimaryButton}" Padding="14,8" Margin="8,0,0,0"
+                      Content="{ui:Loc Key=GameOverlayCloseForceAction}" Click="CloseGameForce_Click" Visibility="Collapsed" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>

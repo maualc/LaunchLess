@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:model="using:LaunchLess.Desktop.Models.Emulation"
+        x:Class="LaunchLess.App.Avalonia.EmulationImportWindow"
+        Title="Import ROMs" SizeToContent="Height" Width="480" MinWidth="400" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
+  <StackPanel Margin="24" Spacing="12">
+    <TextBlock Text="Import ROMs" FontSize="24" FontWeight="SemiBold" />
+    <StackPanel Spacing="4">
+      <TextBlock Text="Emulator" />
+      <ComboBox x:Name="EmulatorBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Emulator" />
+    </StackPanel>
+    <StackPanel Spacing="4">
+      <TextBlock Text="System" />
+      <ComboBox x:Name="SystemBox" HorizontalAlignment="Stretch" AutomationProperties.Name="System">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="model:EmulationSystemDefinition"><TextBlock Text="{Binding DisplayName}" /></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+    </StackPanel>
+    <CheckBox x:Name="SubfoldersBox" Content="Include subfolders" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+      <Button Content="Cancel" IsCancel="True" Click="CancelClicked" />
+      <Button Content="Import" Classes="accent" IsDefault="True" Click="ImportClicked" />
+    </StackPanel>
+  </StackPanel>
+</Window>

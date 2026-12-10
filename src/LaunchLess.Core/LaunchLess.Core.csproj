@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>LaunchLess.Desktop</RootNamespace>
+    <Version>$(LaunchLessVersion)</Version>
+    <NeutralLanguage>en-US</NeutralLanguage>
+    <SatelliteResourceLanguages>es-ES</SatelliteResourceLanguages>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources/LocalizationTemplates.json" />
+    <EmbeddedResource Include="Data/OfferPopularity.json" LogicalName="LaunchLess.Desktop.Data.OfferPopularity.json" />
+    <InternalsVisibleTo Include="LaunchLess" />
+    <InternalsVisibleTo Include="LaunchLess.Desktop.Wpf.Checks" />
+    <InternalsVisibleTo Include="LaunchLess.Core.Checks" />
+    <InternalsVisibleTo Include="LaunchLess.Platform.Windows" />
+    <InternalsVisibleTo Include="LaunchLess.Platform.Linux" />
+    <InternalsVisibleTo Include="LaunchLess.App.Avalonia" />
+    <InternalsVisibleTo Include="LaunchLess.PluginHost" />
+    <InternalsVisibleTo Include="LaunchLess.Linux.Checks" />
+    <InternalsVisibleTo Include="LaunchLess.Avalonia.Checks" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="HtmlAgilityPack" />
+    <PackageReference Include="SharpCompress" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
+    <ProjectReference Include="../LaunchLess.PluginSdk/LaunchLess.PluginSdk.csproj" />
+  </ItemGroup>
+</Project>

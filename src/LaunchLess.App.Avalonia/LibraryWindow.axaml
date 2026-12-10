@@ -1,0 +1,1116 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LaunchLess.App.Avalonia"
+        x:Class="LaunchLess.App.Avalonia.LibraryWindow"
+        Title="LaunchLess" Width="1440" Height="900" MinWidth="960" MinHeight="600"
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
+  <Window.Styles>
+    <Style Selector="Button.table-header">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,5" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="Window.console ListBoxItem">
+      <Setter Property="Padding" Value="14,12" />
+      <Setter Property="FontSize" Value="20" />
+    </Style>
+    <Style Selector="Window Button.consoleSearch">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Window.console Button.consoleSearch">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Window.console Button#MusicToggleButton">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button#MusicToggleButton.playing Path#DesktopMusicNote">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="StackPanel#DesktopMusicEqualizer">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button#MusicToggleButton.playing StackPanel#DesktopMusicEqualizer">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Window[IsVisible=True]:not(.reduced-motion):not(Window[WindowState=Minimized]) Button#MusicToggleButton.playing">
+      <Style Selector="^ Rectangle#MusicBarOne">
+        <Style.Animations>
+          <Animation Duration="0:0:0.22" PlaybackDirection="Alternate" IterationCount="Infinite" Easing="SineEaseInOut">
+            <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame>
+            <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+          </Animation>
+        </Style.Animations>
+      </Style>
+      <Style Selector="^ Rectangle#MusicBarTwo">
+        <Style.Animations>
+          <Animation Duration="0:0:0.315" PlaybackDirection="Alternate" IterationCount="Infinite" Easing="SineEaseInOut">
+            <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.43" /></KeyFrame>
+            <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+          </Animation>
+        </Style.Animations>
+      </Style>
+      <Style Selector="^ Rectangle#MusicBarThree">
+        <Style.Animations>
+          <Animation Duration="0:0:0.41" PlaybackDirection="Alternate" IterationCount="Infinite" Easing="SineEaseInOut">
+            <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.51" /></KeyFrame>
+            <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+          </Animation>
+        </Style.Animations>
+      </Style>
+      <Style Selector="^ Rectangle#MusicBarFour">
+        <Style.Animations>
+          <Animation Duration="0:0:0.505" PlaybackDirection="Alternate" IterationCount="Infinite" Easing="SineEaseInOut">
+            <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.59" /></KeyFrame>
+            <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+          </Animation>
+        </Style.Animations>
+      </Style>
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+    <app:AvaloniaConsoleBackdrop x:Name="ConsoleBackdrop" Grid.RowSpan="3" />
+    <app:VideoSurface x:Name="SteamVideoBackdrop" Grid.RowSpan="3" IsVisible="False" IsHitTestVisible="False" />
+    <Border x:Name="SteamVideoScrim" Grid.RowSpan="3" IsVisible="False" IsHitTestVisible="False" />
+
+    <!-- Top Bar (matches WPF MainWindow top chrome: brand on left, Music + Profile + Settings on right) -->
+    <Border x:Name="LibraryHeader" Grid.Row="0" Height="52"
+            Background="{DynamicResource SidebarBrush}"
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+            Padding="18,0,14,0">
+      <DockPanel LastChildFill="False">
+        <Button DockPanel.Dock="Left" Classes="nav" Height="38" Padding="6,0" Margin="0"
+                VerticalAlignment="Center" Click="OpenRepositoryClicked"
+                ToolTip.Tip="Open LaunchLess repository on GitHub"
+                AutomationProperties.Name="Open LaunchLess repository on GitHub">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Image Width="22" Height="22" Source="avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png" Stretch="Uniform" />
+            <TextBlock Text="LaunchLess" Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <!-- Music icon button (matches WPF AudioControlsButton) -->
+          <Button x:Name="MusicToggleButton" Classes="top-icon" Click="AudioPopupToggleClicked"
+                  ToolTip.Tip="{app:Loc UiMusic, Fallback='Music'}"
+                  AutomationProperties.Name="{app:Loc UiMusic, Fallback='Music'}">
+            <Grid Width="20" Height="20" IsHitTestVisible="False">
+              <Path x:Name="DesktopMusicNote" Data="M8,17 V5 L20,2 V14 M8,8 L20,5 M8,17 C8,19 4,21 2,20 C0,18 5,15 8,17 M20,14 C20,16 16,18 14,17 C12,15 17,12 20,14"
+                    Width="20" Height="20" Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7"
+                    StrokeJoin="Round" StrokeLineCap="Round" />
+              <StackPanel x:Name="DesktopMusicEqualizer" Orientation="Horizontal" Spacing="2"
+                          HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel.Styles>
+                  <Style Selector="Rectangle">
+                    <Setter Property="Width" Value="3" />
+                    <Setter Property="RadiusX" Value="1.5" />
+                    <Setter Property="RadiusY" Value="1.5" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+                  </Style>
+                </StackPanel.Styles>
+                <Rectangle x:Name="MusicBarOne" Height="13" />
+                <Rectangle x:Name="MusicBarTwo" Height="19" />
+                <Rectangle x:Name="MusicBarThree" Height="11" />
+                <Rectangle x:Name="MusicBarFour" Height="16" />
+              </StackPanel>
+            </Grid>
+          </Button>
+
+          <!-- Active Profile avatar button (shown when a profile has an avatar) -->
+          <Button x:Name="ActiveProfileButton" Classes="top-icon" Click="ActiveProfileAvatarClicked"
+                  IsVisible="False" ToolTip.Tip="{app:Loc UiProfiles, Fallback='Profiles'}"
+                  AutomationProperties.Name="Active profile">
+            <ContentControl x:Name="ActiveProfileAvatar" Width="26" Height="26" />
+          </Button>
+
+          <!-- Default Profile icon button (matches WPF DesktopProfileButton) -->
+          <Button x:Name="ProfilesButton" Classes="top-icon" Click="ProfilesClicked"
+                  ToolTip.Tip="{app:Loc UiProfiles, Fallback='Profiles'}"
+                  AutomationProperties.Name="{app:Loc UiProfiles, Fallback='Profiles'}">
+            <Path Data="M16,6 A5,5 0 1 1 6,6 A5,5 0 1 1 16,6 M1,23 C1,12 21,12 21,23"
+                  Width="20" Height="20" Stretch="Uniform"
+                  Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7"
+                  StrokeLineCap="Round" StrokeJoin="Round" />
+          </Button>
+
+          <!-- Settings gear button (matches WPF DesktopSettingsButton) -->
+          <Button x:Name="SettingsButton" Classes="top-icon" Click="SettingsClicked"
+                  ToolTip.Tip="{app:Loc UiSettings, Fallback='Settings'}"
+                  AutomationProperties.Name="{app:Loc UiSettings, Fallback='Settings'}">
+            <Path Data="M12,8.5 A3.5,3.5 0 1 0 12,15.5 A3.5,3.5 0 1 0 12,8.5 Z M19.4,15 A1.65,1.65 0 0 0 19.73,16.82 L19.79,16.88 A2,2 0 1 1 16.96,19.71 L16.9,19.65 A1.65,1.65 0 0 0 15.08,19.32 A1.65,1.65 0 0 0 14.08,20.83 V21 A2,2 0 1 1 10.08,21 V20.91 A1.65,1.65 0 0 0 9,19.4 A1.65,1.65 0 0 0 7.18,19.73 L7.12,19.79 A2,2 0 1 1 4.29,16.96 L4.35,16.9 A1.65,1.65 0 0 0 4.68,15.08 A1.65,1.65 0 0 0 3.17,14.08 H3 A2,2 0 1 1 3,10.08 H3.09 A1.65,1.65 0 0 0 4.6,9 A1.65,1.65 0 0 0 4.27,7.18 L4.21,7.12 A2,2 0 1 1 7.04,4.29 L7.1,4.35 A1.65,1.65 0 0 0 8.92,4.68 H9 A1.65,1.65 0 0 0 9.92,3.17 V3 A2,2 0 1 1 13.92,3 V3.09 A1.65,1.65 0 0 0 14.92,4.6 A1.65,1.65 0 0 0 16.74,4.27 L16.8,4.21 A2,2 0 1 1 19.63,7.04 L19.57,7.1 A1.65,1.65 0 0 0 19.24,8.92 V9 A1.65,1.65 0 0 0 20.75,9.92 H21 A2,2 0 1 1 21,13.92 H20.91 A1.65,1.65 0 0 0 19.4,15 Z"
+                  Width="20" Height="20" Stretch="Uniform"
+                  Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.5"
+                  StrokeLineCap="Round" StrokeJoin="Round" />
+          </Button>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Main 3-Column Workspace (matches WPF MainWindow: 240px Sidebar | * Content | 60px Friends Panel) -->
+    <Grid x:Name="LibraryWorkspace" Grid.Row="1" Classes="workspace" ColumnDefinitions="Auto,*,Auto">
+
+      <!-- Column 0: Left Navigation Sidebar -->
+      <Border x:Name="DesktopSidebar" Grid.Column="0" Width="240"
+              Background="{DynamicResource SidebarBrush}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <!-- Primary Navigation Sections -->
+          <StackPanel Grid.Row="0" Margin="0,8,0,0">
+            <Button x:Name="DesktopLibraryButton" Classes="sidebar-section active" Click="DesktopLibraryHomeClicked"
+                    ToolTip.Tip="{app:Loc UiLibrary, Fallback='LIBRARY'}"
+                    AutomationProperties.Name="{app:Loc UiLibrary, Fallback='LIBRARY'}">
+              <Grid ColumnDefinitions="24,*">
+                <Path Data="M2,2 H10 V10 H2 Z M14,2 H22 V10 H14 Z M2,14 H10 V22 H2 Z M14,14 H22 V22 H14 Z"
+                      Width="18" Height="18" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" />
+                <TextBlock x:Name="DesktopLibraryLabel" Grid.Column="1" Text="LIBRARY"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="EmulationManagerButton" Classes="sidebar-section" Click="EmulationManagerClicked"
+                    ToolTip.Tip="{app:Loc UiEmulation, Fallback='EMULATION'}"
+                    AutomationProperties.Name="{app:Loc UiEmulation, Fallback='EMULATION'}">
+              <Grid ColumnDefinitions="24,*">
+                <Path Data="M5,3 H19 L22,6 V21 H2 V6 Z M6,6 H18 V15 H6 Z M6,18 H18"
+                      Width="18" Height="18" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+                <TextBlock x:Name="DesktopEmulationLabel" Grid.Column="1" Text="EMULATION"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="OffersButton" Classes="sidebar-section" Click="OffersClicked"
+                    ToolTip.Tip="{app:Loc UiOffers, Fallback='OFFERS'}"
+                    AutomationProperties.Name="{app:Loc UiOffers, Fallback='OFFERS'}">
+              <Grid ColumnDefinitions="24,*">
+                <Path Data="M2,3 H12 L22,13 L13,22 L2,11 Z M6,7 H6.1 M10,16 L16,10"
+                      Width="18" Height="18" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+                <TextBlock x:Name="DesktopOffersLabel" Grid.Column="1" Text="OFFERS"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="StorefrontsButton" Classes="sidebar-section" Click="StorefrontsClicked"
+                    ToolTip.Tip="{app:Loc UiStores, Fallback='STORES'}"
+                    AutomationProperties.Name="{app:Loc UiStores, Fallback='STORES'}">
+              <Grid ColumnDefinitions="24,*">
+                <Path Data="M3,9 V22 H21 V9 M1,9 L4,2 H20 L23,9 Z M8,22 V14 H16 V22"
+                      Width="18" Height="18" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+                <TextBlock x:Name="DesktopStoresLabel" Grid.Column="1" Text="STORES"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="ConnectionsButton" Classes="sidebar-section" Click="ConnectionsClicked"
+                    ToolTip.Tip="{app:Loc UiConnections, Fallback='CONNECTIONS'}"
+                    AutomationProperties.Name="{app:Loc UiConnections, Fallback='CONNECTIONS'}">
+              <Grid ColumnDefinitions="24,*">
+                <Path Data="M5,3 A3,3 0 1 1 5,9 A3,3 0 1 1 5,3 Z M19,3 A3,3 0 1 1 19,9 A3,3 0 1 1 19,3 Z M12,15 A3,3 0 1 1 12,21 A3,3 0 1 1 12,15 Z M8,8 L10,15 M16,8 L14,15 M8,6 H16"
+                      Width="18" Height="18" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+                <TextBlock x:Name="DesktopConnectionsLabel" Grid.Column="1" Text="CONNECTIONS"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="ModeButton" Classes="sidebar-section" Click="ModeClicked"
+                    ToolTip.Tip="{app:Loc UiConsoleMode, Fallback='CONSOLE MODE'}"
+                    AutomationProperties.Name="{app:Loc UiConsoleMode, Fallback='CONSOLE MODE'}">
+              <Grid ColumnDefinitions="24,*">
+                <Path Data="M5,7 H19 C22,7 23,10 23,14 C23,19 20,20 17,16 H7 C4,20 1,19 1,14 C1,10 2,7 5,7 Z M7,10 V14 M5,12 H9 M16,11 H16.1 M19,14 H19.1"
+                      Width="18" Height="18" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+                <TextBlock x:Name="DesktopConsoleLabel" Grid.Column="1" Text="CONSOLE MODE"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="DesktopMoreButton" Classes="sidebar-section" Click="DesktopMoreToggleClicked"
+                    ToolTip.Tip="MORE" AutomationProperties.Name="MORE">
+              <Grid ColumnDefinitions="24,*,Auto">
+                <Path Data="M3.5,12 A1.6,1.6 0 1 0 6.7,12 A1.6,1.6 0 1 0 3.5,12 M10.4,12 A1.6,1.6 0 1 0 13.6,12 A1.6,1.6 0 1 0 10.4,12 M17.3,12 A1.6,1.6 0 1 0 20.5,12 A1.6,1.6 0 1 0 17.3,12"
+                      Width="18" Height="4" Stretch="Uniform"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Fill="{Binding $parent[Button].Foreground}" />
+                <TextBlock x:Name="DesktopMoreLabel" Grid.Column="1" Text="MORE"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                <Path x:Name="DesktopMoreChevron" Grid.Column="2" Data="M9,6 L15,12 L9,18"
+                      Width="7" Height="11" Stretch="Uniform" Opacity="0.7" Margin="6,0,2,0"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8"
+                      StrokeLineCap="Round" StrokeJoin="Round" />
+              </Grid>
+            </Button>
+          </StackPanel>
+
+          <!-- Middle: Games tree (Favorites, All, Collections) -->
+          <Grid x:Name="DesktopSidebarAllGamesPanel" Grid.Row="1" RowDefinitions="Auto,*">
+            <DockPanel Grid.Row="0" Margin="13,14,12,6" LastChildFill="True">
+              <Button x:Name="CreateSidebarCategoryButton" DockPanel.Dock="Right" Classes="nav" Width="28" Height="28" Padding="6"
+                      Click="CreateSidebarCategoryClicked" ToolTip.Tip="{app:Loc UiCreateCategory, Fallback='Create category'}"
+                      AutomationProperties.Name="{app:Loc UiCreateCategory, Fallback='Create category'}">
+                <Path Data="M0,6 H12 M6,0 V12" Width="11" Height="11" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" />
+              </Button>
+              <TextBlock Text="Games" Classes="section-label" VerticalAlignment="Center" />
+            </DockPanel>
+            <ScrollViewer x:Name="SidebarGamesScroll" Grid.Row="1" Margin="6,0,6,8" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="2">
+                <StackPanel x:Name="SidebarGamesHost" Spacing="2" />
+                <StackPanel x:Name="SidebarCollectionsPanel" Spacing="2" IsVisible="False" />
+                <StackPanel x:Name="SidebarStoresPanel" Spacing="2" IsVisible="False" />
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+
+          <!-- Bottom: Collapse Navigation, Downloads, Add Game -->
+          <Grid x:Name="DesktopSidebarFooter" Grid.Row="2" Margin="0,0,0,10"
+                RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,Auto,*">
+            <Border Grid.Row="0" Grid.ColumnSpan="3" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="0,1,0,0" Margin="10,0,10,8" />
+
+            <Button x:Name="SidebarToggleButton" Grid.Row="1" Grid.ColumnSpan="3" Classes="sidebar-section"
+                    Click="ToggleSidebarClicked" ToolTip.Tip="Collapse navigation"
+                    AutomationProperties.Name="Collapse navigation">
+              <Grid ColumnDefinitions="24,*">
+                <Path x:Name="DesktopSidebarToggleIcon" Data="M15,4 L7,12 L15,20"
+                      Width="15" Height="15" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8"
+                      StrokeLineCap="Round" StrokeJoin="Round" />
+                <TextBlock x:Name="DesktopSidebarToggleLabel" Grid.Column="1" Text="COLLAPSE NAVIGATION"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
+
+            <Button x:Name="DownloadsButton" Grid.Row="2" Grid.Column="0" Width="48" Padding="0"
+                    HorizontalContentAlignment="Center" Classes="sidebar-section"
+                    Click="DownloadsClicked" ToolTip.Tip="{app:Loc UiDownloads, Fallback='Downloads'}"
+                    AutomationProperties.Name="{app:Loc UiDownloads, Fallback='Downloads'}">
+              <Path Data="M12,3 V15 M7,10 L12,15 L17,10 M4,19 H20"
+                    Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8"
+                    StrokeLineCap="Round" StrokeJoin="Round" />
+            </Button>
+
+            <Border x:Name="DesktopSidebarActionSeparator" Grid.Row="2" Grid.Column="1"
+                    Width="1" Height="26" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" />
+
+            <Button x:Name="AddButton" Grid.Row="2" Grid.Column="2" Classes="sidebar-section"
+                    Click="AddGameDialogClicked" ToolTip.Tip="{app:Loc UiAddLocalGame, Fallback='Add game'}"
+                    AutomationProperties.Name="{app:Loc UiAddLocalGame, Fallback='Add game'}">
+              <Grid ColumnDefinitions="24,*">
+                <Path Data="M12,3 V21 M3,12 H21" Width="17" Height="17" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" />
+                <TextBlock x:Name="DesktopAddGameLabel" Grid.Column="1" Text="ADD GAME"
+                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Button>
+          </Grid>
+        </Grid>
+      </Border>
+
+      <!-- Column 1: Main Content Area (Library Home OR Game Detail View) -->
+      <Grid Grid.Column="1" Background="{DynamicResource CanvasBrush}">
+
+        <!-- 1A. Library Home View -->
+        <Grid x:Name="LibraryHomePanel" RowDefinitions="Auto,*">
+          <!-- Library Header Row: Your library | Search your library | Filter combo | Collections combo | QuickFilters v | Refresh -->
+          <Grid Grid.Row="0" Margin="28,22,28,14" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*">
+            <TextBlock x:Name="LibraryHomeTitle" Grid.Row="0" Grid.Column="0"
+                       Text="{app:Loc UiYourLibrary, Fallback='Your library'}"
+                       FontSize="28" FontWeight="Light" VerticalAlignment="Center" Margin="0,0,20,0" />
+
+            <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="1.7*,*,0.85*,Auto,Auto" VerticalAlignment="Center">
+              <Grid Grid.Column="0" Height="36" Margin="0,0,10,0">
+                <TextBox x:Name="SearchBox" Height="36" Padding="10,0,34,0"
+                         PlaceholderText="{app:Loc UiSearchYourLibrary, Fallback='Search your library'}"
+                         TextChanged="SearchChanged" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                <Button x:Name="ClearSearchButton" Classes="nav" Width="28" Height="28" Padding="0"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                        HorizontalContentAlignment="Center" Click="ClearSearchClicked" IsVisible="False"
+                        ToolTip.Tip="Clear search">
+                  <Path Data="M5,5 L19,19 M19,5 L5,19" Width="11" Height="11" Stretch="Uniform"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" />
+                </Button>
+              </Grid>
+
+              <ComboBox x:Name="LibraryFilterCombo" Grid.Column="1" Height="36" Margin="0,0,10,0"
+                        HorizontalAlignment="Stretch" SelectionChanged="LibraryFilterComboChanged" />
+
+              <ComboBox x:Name="LibraryCollectionCombo" Grid.Column="2" Height="36"
+                        HorizontalAlignment="Stretch" SelectionChanged="LibraryCollectionComboChanged" />
+
+              <Button x:Name="QuickFiltersToggleButton" Grid.Column="3" Width="38" Height="38" Padding="0"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                      Margin="8,0,0,0" Click="QuickFiltersDrawerToggleClicked"
+                      ToolTip.Tip="Quick filters">
+                <Path x:Name="QuickFiltersChevronPath" Data="M4,7 L10,13 L16,7" Width="13" Height="8" Stretch="Uniform"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+              </Button>
+
+              <Button x:Name="RefreshButton" Grid.Column="4" Width="38" Height="38" Padding="0"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                      Margin="8,0,0,0" Click="RefreshClicked"
+                      ToolTip.Tip="{app:Loc UiRefresh, Fallback='Refresh'}"
+                      AutomationProperties.Name="{app:Loc UiRefresh, Fallback='Refresh'}">
+                <Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="18" Height="18" Stretch="Uniform"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+              </Button>
+            </Grid>
+
+            <!-- Collapsible Quick Filter Drawer (hidden by default like WPF DesktopQuickFilterDrawer) -->
+            <Border x:Name="DesktopQuickFilterDrawer" Grid.Row="1" Grid.ColumnSpan="2"
+                    Margin="0,12,0,0" IsVisible="False">
+              <DockPanel LastChildFill="True">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="10,0,0,0">
+                  <Button x:Name="SurpriseButton" Content="{app:Loc UiSurpriseMe, Fallback='Surprise me'}"
+                          Height="29" Padding="10,4" FontSize="11.5" Click="SurpriseClicked" IsEnabled="False" />
+                  <Button x:Name="FiltersButton" Content="{app:Loc UiFilters, Fallback='Filters'}"
+                          Height="29" Padding="10,4" FontSize="11.5" Click="FiltersClicked" />
+                  <ComboBox x:Name="GroupByCombo" MinWidth="136" Height="29" MinHeight="29" FontSize="11.5"
+                            Padding="8,3" SelectionChanged="SortOrGroupChanged" />
+                  <Button x:Name="SortDirectionButton" Content="↑" Height="29" Padding="9,3" FontSize="11.5"
+                          Click="ToggleSortDirectionClicked" ToolTip.Tip="Toggle sort direction" />
+                  <Button Classes="consoleSearch" Content="{app:Loc UiKeyboard, Fallback='Keyboard'}"
+                          Height="29" Padding="10,4" FontSize="11.5" Click="ConsoleSearchClicked" />
+                </StackPanel>
+                <WrapPanel x:Name="QuickFiltersBar" ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center">
+                  <Button x:Name="QuickFilterAll" Classes="pill-filter accent" Content="{app:Loc UiAll, Fallback='All'}" Tag="all" Click="QuickFilterClicked" />
+                  <Button x:Name="QuickFilterInstalled" Classes="pill-filter" Content="{app:Loc UiInstalled, Fallback='Installed'}" Tag="installed" Click="QuickFilterClicked" />
+                  <Button x:Name="QuickFilterLinuxPlayable" Classes="pill-filter" Content="Playable on Linux" Tag="linux-playable" Click="QuickFilterClicked" />
+                  <Button x:Name="QuickFilterFavorites" Classes="pill-filter" Content="{app:Loc UiFavorites, Fallback='Favorites'}" Tag="favorites" Click="QuickFilterClicked" />
+                  <Button x:Name="QuickFilterUnplayed" Classes="pill-filter" Content="{app:Loc UiUnplayed, Fallback='Unplayed'}" Tag="unplayed" Click="QuickFilterClicked" />
+                  <Button x:Name="QuickFilterRecent" Classes="pill-filter" Content="{app:Loc UiRecentlyPlayed, Fallback='Recently played'}" Tag="recent" Click="QuickFilterClicked" />
+                  <Button x:Name="QuickFilterEmulated" Classes="pill-filter" Content="{app:Loc UiEmulation, Fallback='Emulation'}" Tag="emulated" Click="QuickFilterClicked" />
+                  <Button x:Name="QuickFilterHidden" Classes="pill-filter" Content="{app:Loc UiHidden, Fallback='Hidden'}" Tag="hidden" Click="QuickFilterClicked" />
+                  <Button x:Name="ActivePresetPill" Classes="pill-filter accent" IsVisible="False" Click="ClearActivePresetClicked" />
+                </WrapPanel>
+              </DockPanel>
+            </Border>
+          </Grid>
+
+          <!-- Main Library Scrollable Body -->
+          <Grid Grid.Row="1">
+            <ScrollViewer x:Name="LibraryHomeScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+              <StackPanel Margin="28,0,28,28">
+
+                <!-- Recently Played Horizontal Shelf (matches WPF Recently played) -->
+                <StackPanel x:Name="RecentlyPlayedSection" IsVisible="False" Margin="0,0,0,22">
+                  <TextBlock Text="{app:Loc UiRecentlyPlayed, Fallback='Recently played'}" FontSize="19" Margin="0,0,0,14" />
+                  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="RecentlyPlayedStrip" Orientation="Horizontal" Spacing="16" />
+                  </ScrollViewer>
+                </StackPanel>
+
+                <!-- Section Header: All (N)  |  [Grid][List][Table]  [Select]  [Sort Combo] -->
+                <DockPanel Margin="0,0,0,16">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton x:Name="ViewGridToggle" Classes="view-toggle" IsChecked="True" Margin="0,0,2,0"
+                                  Click="ViewGridToggleClicked" ToolTip.Tip="Grid view" AutomationProperties.Name="Grid view">
+                      <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z"
+                            Width="15" Height="15" Stretch="Uniform"
+                            Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.3" />
+                    </ToggleButton>
+                    <ToggleButton x:Name="ViewListToggle" Classes="view-toggle" IsChecked="False" Margin="0,0,2,0"
+                                  Click="ViewListToggleClicked" ToolTip.Tip="List view" AutomationProperties.Name="List view">
+                      <Path Data="M1,3 H15 M1,8 H15 M1,13 H15"
+                            Width="15" Height="15" Stretch="Uniform"
+                            Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.5" />
+                    </ToggleButton>
+                    <ToggleButton x:Name="ViewTableToggle" Classes="view-toggle" IsChecked="False" Margin="0,0,8,0"
+                                  Click="ViewTableToggleClicked" ToolTip.Tip="Table view" AutomationProperties.Name="Table view">
+                      <Path Data="M1,2 H15 V14 H1 Z M1,6 H15 M1,10 H15 M6,6 V14 M11,6 V14"
+                            Width="15" Height="15" Stretch="Uniform"
+                            Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.3" />
+                    </ToggleButton>
+                    <Button x:Name="TableColumnsButton" Height="34" Padding="12,0" Margin="0,0,8,0"
+                            CornerRadius="0" FontSize="12" IsVisible="False" Click="TableColumnsButtonClicked"
+                            Content="{app:Loc LibraryTableColumnsButton, Fallback='Columns'}" />
+                    <ToggleButton x:Name="BulkEditButton" Height="34" Padding="12,0" Margin="0,0,8,0"
+                                  CornerRadius="0" FontSize="12" Click="SelectionModeToggleClicked"
+                                  Content="{app:Loc UiSelect, Fallback='Select'}" />
+                    <ComboBox x:Name="SortByCombo" Width="200" Height="34" MinHeight="34"
+                              SelectionChanged="SortOrGroupChanged" />
+                  </StackPanel>
+
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="LibrarySectionTitle" Text="{app:Loc UiAll, Fallback='All'}" FontSize="19" />
+                    <TextBlock x:Name="LibraryCountText" Text=" (0)" Foreground="{DynamicResource MutedBrush}" FontSize="19" />
+                  </StackPanel>
+                </DockPanel>
+
+                <!-- Cover Grid View (Default, matches WPF LibraryGridCoverCard) -->
+                <ScrollViewer x:Name="CoverGridScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+                  <ContentControl x:Name="CoverGridHost" />
+                </ScrollViewer>
+
+                <!-- Backing selection ListBox (kept hidden; WindowsListViewContainer renders the Windows-parity List View) -->
+                <ListBox x:Name="GamesList" SelectionChanged="SelectionChanged" DoubleTapped="GameDoubleTapped"
+                         ContextRequested="LibraryItemContextRequested" IsVisible="False"
+                         Background="Transparent" BorderThickness="0"
+                         AutomationProperties.Name="Games" Focusable="False" />
+
+                <!-- Windows-Parity List View (matches WPF LibraryListRow + Title/Stores/Playtime header) -->
+                <StackPanel x:Name="WindowsListViewContainer" IsVisible="False">
+                  <Grid x:Name="WindowsListHeaderGrid" Margin="11,0,11,8" ColumnDefinitions="52,3*,1.35*,1.35*,40">
+                    <Button Grid.Column="1" Margin="12,0,18,0" Classes="table-header" Padding="0,2" HorizontalContentAlignment="Left"
+                            Content="{app:Loc LibraryTableColTitle, Fallback='Title'}" Tag="title" Click="TableHeaderSortClicked" />
+                    <Button Grid.Column="2" Margin="8,0,14,0" Classes="table-header" Padding="0,2" HorizontalContentAlignment="Left"
+                            Content="{app:Loc LibraryTableColStores, Fallback='Stores'}" Tag="stores" Click="TableHeaderSortClicked" />
+                    <Button Grid.Column="3" Margin="8,0,14,0" Classes="table-header" Padding="0,2" HorizontalContentAlignment="Left"
+                            Content="{app:Loc LibraryTableColPlaytime, Fallback='Playtime'}" Tag="playtime" Click="TableHeaderSortClicked" />
+                  </Grid>
+                  <StackPanel x:Name="WindowsListRowsHost" Spacing="0" />
+                </StackPanel>
+
+                <!-- Grouped List View -->
+                <ScrollViewer x:Name="GroupedListScroll" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel x:Name="GroupedListHost" Spacing="10" />
+                </ScrollViewer>
+
+                <!-- Windows-Parity Multi-Column Sortable Table View (matches WPF LibraryTableListView) -->
+                <Border x:Name="TableViewContainer" IsVisible="False"
+                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="2"
+                        Background="Transparent">
+                  <Grid RowDefinitions="Auto,*">
+                    <Border x:Name="TableHeaderBar" Grid.Row="0"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" />
+                    <StackPanel x:Name="TableRowsHost" Grid.Row="1" Spacing="0" />
+                  </Grid>
+                </Border>
+
+                <!-- Empty State (matches WPF MainWindow empty state) -->
+                <StackPanel x:Name="LibraryEmptyState" Margin="30,68,30,60" HorizontalAlignment="Center"
+                            MaxWidth="400" Spacing="10" IsVisible="False">
+                  <TextBlock x:Name="EmptyStateTitleText" Text="Your library is empty"
+                             FontSize="23" FontWeight="Light" TextAlignment="Center" />
+                  <TextBlock x:Name="EmptyStateDescriptionText"
+                             Text="Connect a storefront account, add a local game, or import an existing library to get started."
+                             TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}"
+                             Margin="0,2,0,12" />
+                  <Button Content="Connect accounts" Classes="accent" HorizontalAlignment="Center"
+                          MinWidth="180" HorizontalContentAlignment="Center" Click="ConnectionsClicked" />
+                  <Button Content="Add game" HorizontalAlignment="Center"
+                          MinWidth="180" HorizontalContentAlignment="Center" Click="AddGameDialogClicked" />
+                  <Button Content="Import library" HorizontalAlignment="Center"
+                          MinWidth="180" HorizontalContentAlignment="Center" Click="ExternalImportClicked" />
+                </StackPanel>
+
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- Floating Bottom Multi-Selection Action Bar (1:1 Windows parity) -->
+            <Border x:Name="LibrarySelectionBar" IsVisible="False"
+                    HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                    Margin="16,0,16,18" Padding="16,10"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    CornerRadius="8" BoxShadow="0 8 28 0 #99000000">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock x:Name="LibrarySelectionCountText" VerticalAlignment="Center"
+                           FontSize="13" FontWeight="SemiBold" Margin="0,0,6,0" />
+                <Button x:Name="SelectionSelectAllButton" Content="Select all" Height="32" Padding="12,0" FontSize="12"
+                        Click="SelectionSelectAllClicked" />
+                <Button x:Name="SelectionStatusButton" Content="Status" Height="32" Padding="12,0" FontSize="12"
+                        Click="SelectionStatusClicked" />
+                <Button x:Name="SelectionTagsButton" Content="Tags" Height="32" Padding="12,0" FontSize="12"
+                        Click="SelectionTagsClicked" />
+                <Button x:Name="SelectionCollectionsButton" Content="Collections" Height="32" Padding="12,0" FontSize="12"
+                        Click="SelectionCollectionsClicked" />
+                <Button x:Name="SelectionFavoriteButton" Content="Favorite" Height="32" Padding="12,0" FontSize="12"
+                        Click="SelectionFavoriteClicked" />
+                <Button x:Name="SelectionVisibilityButton" Content="Visibility" Height="32" Padding="12,0" FontSize="12"
+                        Click="SelectionVisibilityClicked" />
+                <Button x:Name="SelectionBulkEditButton" Classes="accent" Content="Bulk edit…" Height="32" Padding="14,0" FontSize="12"
+                        FontWeight="SemiBold" Click="BulkEditClicked" />
+                <Button x:Name="SelectionUndoButton" Content="Undo (Ctrl+Z)" Height="32" Padding="12,0" FontSize="12"
+                        IsEnabled="False" Click="SelectionUndoClicked" />
+                <Button x:Name="SelectionClearButton" Content="Clear (Esc)" Height="32" Padding="12,0" FontSize="12"
+                        Click="SelectionClearClicked" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Grid>
+
+        <!-- 1B. Full-width Game Detail View (matches Windows Desktop MainWindow.xaml SelectedGameScroll + Sticky Bar) -->
+        <Border x:Name="GameDetailsCard" Background="{DynamicResource CanvasBrush}" BorderThickness="0" IsVisible="False">
+          <Grid>
+            <ScrollViewer x:Name="SelectedGameScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                          ScrollChanged="SelectedGameScrollChanged">
+              <StackPanel>
+                <!-- Hero Banner + Action Bar (matches Windows DesktopGameHeroSection) -->
+                <StackPanel x:Name="DesktopGameHeroSection">
+                  <!-- Full-bleed Hero Banner -->
+                  <Border x:Name="GameHeroBanner" Height="250" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
+                    <Grid>
+                      <Image x:Name="GameHeroImage" Stretch="UniformToFill" />
+                      <Border>
+                        <Border.Background>
+                          <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                            <GradientStop Offset="0.0" Color="#10000000" />
+                            <GradientStop Offset="0.45" Color="#48000000" />
+                            <GradientStop Offset="1.0" Color="#F4121418" />
+                          </LinearGradientBrush>
+                        </Border.Background>
+                      </Border>
+                      <Button x:Name="BackToLibraryButton" Content="{app:Loc UiReturnToLibrary, Fallback='Return to library'}"
+                              HorizontalAlignment="Left" VerticalAlignment="Top"
+                              Margin="24,20,0,0" Padding="14,7" FontSize="12.5"
+                              Click="DesktopLibraryHomeClicked" />
+                      <Grid HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="30,0,30,14" MaxWidth="520">
+                        <Image x:Name="GameHeroLogoImage" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                               MaxWidth="520" MaxHeight="118" Stretch="Uniform" IsVisible="False" />
+                        <TextBlock x:Name="GameTitle" FontSize="36" FontWeight="SemiBold" Foreground="White"
+                                   TextWrapping="Wrap" VerticalAlignment="Bottom" />
+                      </Grid>
+                    </Grid>
+                  </Border>
+
+                  <!-- Action Bar Strip (Play/Install + Platform & Time Played + Start From Copy Selector) -->
+                  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                          BorderThickness="0,0,0,1" Padding="30,18">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="20">
+                      <!-- Primary Play / Install Action -->
+                      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Button x:Name="PlayButton" Content="{app:Loc UiPlay, Fallback='Play'}" Classes="accent"
+                                MinWidth="172" Height="46" FontSize="16" FontWeight="SemiBold"
+                                Padding="20,0" Click="DesktopPrimaryActionClicked" />
+                        <Button x:Name="InstallButton" Content="{app:Loc UiInstall, Fallback='Install'}"
+                                IsVisible="False" Height="42" Padding="14,0" Click="InstallClicked" />
+                      </StackPanel>
+
+                      <!-- Platform Icon + Time Played + Last Played -->
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center" Margin="6,0">
+                        <StackPanel x:Name="GamePlatformIconsHost" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" />
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                          <TextBlock Text="{app:Loc UiTimePlayedUpper, Fallback='TIME PLAYED'}" FontSize="10.5"
+                                     FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+                          <TextBlock x:Name="GamePlaytimeValue" Text="0 h" FontSize="20" FontWeight="SemiBold" />
+                          <TextBlock x:Name="GameLastPlayedValue" FontSize="12" Foreground="{DynamicResource MutedBrush}" IsVisible="False" />
+                        </StackPanel>
+                      </StackPanel>
+
+                      <!-- Start From Source Dropdown + Status / Provenance Lines -->
+                      <StackPanel Grid.Column="2" Width="228" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="{app:Loc UiStartFromUpper, Fallback='START FROM'}" FontSize="10.5"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+                        <ComboBox x:Name="GameCopySourceCombo" HorizontalAlignment="Stretch"
+                                  SelectionChanged="GameCopySourceChanged" />
+                        <TextBlock x:Name="GameDetails" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,2,0,0" />
+                        <TextBlock x:Name="GameCopyProvenanceText" FontSize="11" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" IsVisible="False" />
+                        <TextBlock x:Name="GameCopyLauncherText" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                   TextWrapping="Wrap" IsVisible="False" />
+                        <TextBlock x:Name="GameSource" IsVisible="False" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+
+                <!-- Secondary Right-Aligned Action Row (matches Windows Favorite, Trash, Edit, Save data + More) -->
+                <DockPanel Margin="30,14,30,6">
+                  <Button x:Name="LinuxPlayabilityBadge" DockPanel.Dock="Left" Height="34" Padding="12,0"
+                          CornerRadius="17" VerticalAlignment="Center" IsVisible="False"
+                          Margin="0,0,10,0">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                      <Ellipse x:Name="LinuxPlayabilityDot" Width="8" Height="8" VerticalAlignment="Center" Fill="#94A3B8" />
+                      <TextBlock x:Name="LinuxPlayabilityBadgeText" FontSize="12" FontWeight="SemiBold"
+                                 VerticalAlignment="Center" Text="Unverified (Linux)" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem x:Name="MarkLinuxPlayableMenuItem" Header="Mark as playable on Linux" Click="MarkGameLinuxPlayableClicked" />
+                        <MenuItem x:Name="MarkLinuxUnsupportedMenuItem" Header="Mark as unsupported on Linux" Click="MarkGameLinuxUnsupportedClicked" />
+                        <MenuItem x:Name="ClearLinuxOverrideMenuItem" Header="Use automatic detection" Click="ClearGameLinuxOverrideClicked" IsEnabled="False" />
+                        <Separator />
+                        <MenuItem Header="Refresh compatibility data" Click="RefreshGameLinuxPlayabilityClicked" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
+
+                  <Border x:Name="HoverPreviewBanner" DockPanel.Dock="Left" Background="{DynamicResource SurfaceBrush}"
+                          BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
+                          Padding="10,6" IsVisible="False" VerticalAlignment="Center">
+                    <TextBlock x:Name="HoverPreviewText" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                  </Border>
+
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="FavoriteButton" Width="38" Height="38" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            ToolTip.Tip="Toggle favorite" Click="FavoriteClicked">
+                      <Path x:Name="FavoriteButtonIcon"
+                            Data="M12,20 C12,20 4,14.5 4,9 A4.5,4.5 0 0 1 12,6.2 A4.5,4.5 0 0 1 20,9 C20,14.5 12,20 12,20 Z"
+                            Width="16" Height="16" Stretch="Uniform"
+                            Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7"
+                            StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                    </Button>
+                    <Button x:Name="UninstallButton" Width="38" Height="38" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            ToolTip.Tip="Uninstall" Click="UninstallClicked">
+                      <Path Data="M4,6 H20 M9,6 V4 H15 V6 M6,6 L7,20 H17 L18,6 M10,10 V16 M14,10 V16"
+                            Width="16" Height="16" Stretch="Uniform"
+                            Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6"
+                            StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Button>
+                    <Button x:Name="EditGameButton" Content="{app:Loc UiEditShort, Fallback='Edit'}"
+                            Height="38" Padding="14,0" Click="EditGameClicked" />
+                    <Button x:Name="SaveBackupButton" Content="{app:Loc UiSaveData, Fallback='Save data'}"
+                            Height="38" Padding="14,0" Click="SaveBackupClicked" />
+                    <Button x:Name="CloudSavesButton" Content="{app:Loc UiCloudSaves, Fallback='Cloud saves'}"
+                            Height="38" Padding="12,0" IsVisible="False" Click="CloudSavesClicked" />
+                    <Button x:Name="CompatibilityButton" Content="{app:Loc UiCompatibility, Fallback='Compatibility'}"
+                            Height="38" Padding="12,0" IsVisible="False" Click="CompatibilityClicked" />
+                    <Button x:Name="MoreGameActionsButton" Width="38" Height="38" Padding="0"
+                            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            ToolTip.Tip="More game actions">
+                      <StackPanel Orientation="Horizontal" Spacing="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Ellipse Width="3.5" Height="3.5" Fill="{Binding $parent[Button].Foreground}" />
+                        <Ellipse Width="3.5" Height="3.5" Fill="{Binding $parent[Button].Foreground}" />
+                        <Ellipse Width="3.5" Height="3.5" Fill="{Binding $parent[Button].Foreground}" />
+                      </StackPanel>
+                      <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                          <MenuItem Header="Watch trailer / Video" Click="VideoClicked" />
+                          <MenuItem Header="Open store page" Click="OpenStorePageClicked" />
+                          <MenuItem Header="PCGamingWiki" Click="PcGamingWikiClicked" />
+                          <MenuItem Header="Refresh metadata &amp; artwork" Click="RefreshGameMetadataClicked" />
+                          <MenuItem Header="Manage groups / copies" Click="ManageSelectedGameGroupClicked" />
+                          <Separator />
+                          <MenuItem Header="View all achievements" Click="AchievementsClicked" />
+                          <MenuItem Header="Game news" Click="GameNewsClicked" />
+                          <MenuItem Header="Personal captures" Click="GameCapturesClicked" />
+                        </MenuFlyout>
+                      </Button.Flyout>
+                    </Button>
+                  </StackPanel>
+                </DockPanel>
+
+                <!-- 2-Column Main Content Area (2* Information Left | 1* Cards Right, collapses at < 765px) -->
+                <Grid x:Name="GameDetailsTwoColGrid" Margin="30,6,30,34" ColumnDefinitions="2*,*" ColumnSpacing="24">
+                  <!-- LEFT COLUMN: Information, Rich Steam HTML Description, Details Expander, Notes Expander -->
+                  <StackPanel x:Name="GameDetailsLeftCol" Grid.Column="0" Spacing="16">
+                    <TextBlock Text="{app:Loc UiInformation, Fallback='Information'}" FontSize="22" FontWeight="SemiBold" />
+
+                    <StackPanel x:Name="GameDescriptionRichHost" Spacing="8" Margin="20,0,20,4" />
+
+                    <TextBlock x:Name="GameDescriptionFallbackEmpty"
+                               Text="No game description available yet. Use More (•••) → Refresh metadata to fetch."
+                               Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="20,0,20,4" IsVisible="False" />
+
+                    <!-- Collapsible Details & PCGamingWiki Technical Info -->
+                    <Expander x:Name="DesktopGameDetailsExpander" Header="{app:Loc UiDetails, Fallback='Details'}"
+                              HorizontalAlignment="Stretch" IsExpanded="False">
+                      <StackPanel Spacing="12" Margin="4,8,4,4">
+                        <Grid x:Name="GameDetailsMetadataTable" ColumnDefinitions="135,*" RowSpacing="6" ColumnSpacing="12" />
+                        <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,4" />
+                        <StackPanel Spacing="6">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="PCGamingWiki" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                            <Button x:Name="OpenWikiInlineButton" Grid.Column="1" Content="{app:Loc UiOpenWiki, Fallback='Open wiki'}"
+                                    Padding="10,4" FontSize="11.5" Click="PcGamingWikiClicked" />
+                          </Grid>
+                          <TextBlock x:Name="PcgwSummaryText" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                          <Grid x:Name="DesktopWikiTechnicalGrid" ColumnDefinitions="150,*" RowSpacing="5" ColumnSpacing="12" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Expander>
+
+                    <!-- Collapsible Notes, Rating & Tags -->
+                    <Expander x:Name="DesktopGameNotesExpander" Header="{app:Loc UiNotes, Fallback='Notes'}"
+                              HorizontalAlignment="Stretch" IsExpanded="False">
+                      <StackPanel Spacing="10" Margin="4,8,4,4">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                          <TextBlock Text="{app:Loc UiPersonalNotes, Fallback='Personal notes'}" FontWeight="SemiBold" FontSize="12.5" VerticalAlignment="Center" />
+                          <TextBlock x:Name="InlineSavedIndicator" Grid.Column="1" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                          <Button Grid.Column="2" Content="+ Add checkbox" Padding="10,4" FontSize="11.5" Click="AddNoteCheckboxClicked" />
+                        </Grid>
+                        <TextBox x:Name="InlineNotesBox" PlaceholderText="{app:Loc UiNotesPlaceholder, Fallback='Write personal notes, tips, or checklists (auto-saved)…'}"
+                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="240"
+                                 TextChanged="InlineNotesChanged" LostFocus="InlineNotesLostFocus" />
+                        <Grid ColumnDefinitions="*,180" ColumnSpacing="10">
+                          <StackPanel Spacing="4">
+                            <TextBlock Text="{app:Loc UiTags, Fallback='Tags'}" Classes="caption" />
+                            <TextBox x:Name="InlineTagsBox" PlaceholderText="{app:Loc UiTagsPlaceholder, Fallback='Comma-separated tags (press Enter to save)'}"
+                                     LostFocus="InlineTagsLostFocus" KeyDown="InlineTagsKeyDown" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="{app:Loc UiUserRating, Fallback='Your rating'}" Classes="caption" />
+                            <ComboBox x:Name="InlineRatingCombo" HorizontalAlignment="Stretch" SelectionChanged="InlineRatingChanged" />
+                          </StackPanel>
+                        </Grid>
+                      </StackPanel>
+                    </Expander>
+                  </StackPanel>
+
+                  <!-- RIGHT COLUMN: Friends playing, Achievements card, HLTB card, Media Stage, Captures, News, Friends who play, Progress status -->
+                  <StackPanel x:Name="GameDetailsRightCol" Grid.Column="1" Spacing="16">
+                    <!-- Currently Playing Friends Strip (borderless DockPanel matching Windows SelectedGameFriendsStrip) -->
+                    <Border x:Name="DesktopLiveFriendsCard" Background="Transparent" BorderThickness="0" Padding="0" IsVisible="False">
+                      <DockPanel LastChildFill="True">
+                        <WrapPanel x:Name="DesktopLiveFriendsAvatars" DockPanel.Dock="Left" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock x:Name="DesktopLiveFriendsLabel" FontSize="12.5" FontWeight="SemiBold" Foreground="#5CC25F"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                      </DockPanel>
+                    </Border>
+
+                    <!-- Achievements Compact Card (1:1 Windows DesktopGameAchievementsCard) -->
+                    <Border x:Name="AchievementsSection" Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6"
+                            Padding="12" IsVisible="False">
+                      <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                          <TextBlock Text="{app:Loc UiAchievements, Fallback='Achievements'}" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" />
+                          <TextBlock x:Name="GameAchievementsSummaryText" Grid.Column="1" FontSize="12" HorizontalAlignment="Right"
+                                     Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,62" ColumnSpacing="6">
+                          <UniformGrid x:Name="GameAchievementsHost" Rows="1" VerticalAlignment="Center" />
+                          <Button x:Name="SeeAllAchievementsTileButton" Grid.Column="1" Width="62" Height="62"
+                                  CornerRadius="4" Padding="4" Background="{DynamicResource RaisedBrush}"
+                                  BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                  Click="AchievementsClicked">
+                            <TextBlock x:Name="SeeAllAchievementsTileText" Text="See all" FontSize="11.5"
+                                       FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+                          </Button>
+                        </Grid>
+                        <StackPanel Spacing="5">
+                          <ProgressBar x:Name="GameAchievementsProgressBar" Minimum="0" Maximum="100" Value="0" Height="6"
+                                       CornerRadius="3" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource RaisedBrush}" />
+                          <TextBlock x:Name="GameAchievementsPercentText" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+
+                    <!-- HowLongToBeat 3-Column Card -->
+                    <Border x:Name="DesktopHltbCard" Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6"
+                            Padding="14">
+                      <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="HowLongToBeat" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+                          <Button x:Name="RefreshHltbButton" Grid.Column="1" Content="{app:Loc UiLookup, Fallback='Lookup'}"
+                                  Padding="10,4" FontSize="12" Click="RefreshHltbClicked" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                          <StackPanel Spacing="3">
+                            <TextBlock Text="Main story" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock x:Name="HltbMainValue" Text="—" FontSize="15" FontWeight="SemiBold" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="Main + sides" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock x:Name="HltbExtraValue" Text="—" FontSize="15" FontWeight="SemiBold" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Spacing="3">
+                            <TextBlock Text="Completionist" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <TextBlock x:Name="HltbCompletionistValue" Text="—" FontSize="15" FontWeight="SemiBold" />
+                          </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="HltbStatusText" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" IsVisible="False" />
+                      </StackPanel>
+                    </Border>
+
+                    <!-- Media Stage (Interactive 16:9 Trailer + Screenshots Carousel + My Captures) -->
+                    <StackPanel x:Name="MediaGallerySection" Spacing="8">
+                      <TextBlock Text="{app:Loc UiMedia, Fallback='Media'}" FontSize="16" FontWeight="SemiBold" />
+                      <Border x:Name="DesktopMediaStage" Background="#000000" BorderBrush="{DynamicResource LineBrush}"
+                              BorderThickness="1" CornerRadius="6" Height="206" ClipToBounds="True">
+                        <Grid>
+                          <Image x:Name="DesktopMediaBackdropImage" Stretch="UniformToFill" Opacity="0.35" />
+                          <ContentControl x:Name="DesktopMediaStageHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                          <TextBlock x:Name="DesktopMediaStatusText" Text="Loading media…" FontSize="12"
+                                     Foreground="#D1D5DB" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False" />
+                          <Button x:Name="DesktopMediaPrevButton" Content="‹" Width="34" Height="34" CornerRadius="17"
+                                  FontSize="20" Padding="0,-2,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                  Margin="8,0,0,0" Background="#99000000" Foreground="White" BorderThickness="0"
+                                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                  IsVisible="False" Click="DesktopMediaPrevClicked" />
+                          <Button x:Name="DesktopMediaNextButton" Content="›" Width="34" Height="34" CornerRadius="17"
+                                  FontSize="20" Padding="0,-2,0,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                  Margin="0,0,8,0" Background="#99000000" Foreground="White" BorderThickness="0"
+                                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                  IsVisible="False" Click="DesktopMediaNextClicked" />
+                          <Button x:Name="DesktopMediaMuteButton" Content="🔇" Width="34" Height="34" CornerRadius="17"
+                                  FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                  Margin="0,0,8,10" Background="#99000000" Foreground="White" BorderThickness="0"
+                                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                  IsVisible="False" Click="DesktopMediaMuteClicked" />
+                        </Grid>
+                      </Border>
+                      <StackPanel x:Name="DesktopMediaDotsHost" Orientation="Horizontal" Spacing="5"
+                                  HorizontalAlignment="Center" Margin="0,2,0,0" />
+
+                      <!-- My captures collapsible list -->
+                      <Expander x:Name="DesktopMyCapturesExpander" Header="{app:Loc UiMyCaptures, Fallback='My captures'}"
+                                HorizontalAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="0,4">
+                        <StackPanel x:Name="DesktopMyCapturesHost" Spacing="6" Margin="0,6,0,0" />
+                      </Expander>
+                    </StackPanel>
+
+                    <!-- Patch Notes and News Visual Banner Cards -->
+                    <StackPanel x:Name="DesktopGameNewsSection" Spacing="8" IsVisible="False">
+                      <TextBlock Text="{app:Loc UiPatchNotesAndNews, Fallback='Patch notes and news'}" FontSize="16" FontWeight="SemiBold" />
+                      <ScrollViewer MaxHeight="208" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="DesktopGameNewsHost" Spacing="8" />
+                      </ScrollViewer>
+                    </StackPanel>
+
+                    <!-- Friends Who Play -->
+                    <StackPanel x:Name="DesktopFriendsWhoPlaySection" Spacing="8" IsVisible="False">
+                      <TextBlock Text="{app:Loc UiFriendsWhoPlay, Fallback='Friends who play'}" FontSize="16" FontWeight="SemiBold" />
+                      <StackPanel x:Name="DesktopFriendsWhoPlayHost" Spacing="6" />
+                      <Button x:Name="DesktopCheckMoreFriendsButton" Content="{app:Loc UiCheckMoreFriends, Fallback='Check more friends'}"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="10,7"
+                              IsVisible="False" Click="DesktopCheckMoreFriendsClicked" />
+                    </StackPanel>
+
+                    <!-- Progress Status Dropdown -->
+                    <StackPanel x:Name="DesktopProgressStatusSection" Spacing="8">
+                      <TextBlock Text="{app:Loc UiProgressStatus, Fallback='Progress status'}" FontSize="16" FontWeight="SemiBold" />
+                      <ComboBox x:Name="InlineStatusCombo" HorizontalAlignment="Stretch" Height="36"
+                                SelectionChanged="InlineStatusChanged" />
+                    </StackPanel>
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- Sticky Compact Top Bar when scrolled past hero (matches Windows DesktopGameStickyBar) -->
+            <Border x:Name="DesktopGameStickyBar" ZIndex="20" VerticalAlignment="Top" IsVisible="False"
+                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="0,0,0,1" Padding="24,9">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                  <Button x:Name="StickyPlayButton" Content="{app:Loc UiPlay, Fallback='Play'}" Classes="accent"
+                          MinWidth="136" Height="36" FontSize="13.5" FontWeight="SemiBold"
+                          Click="DesktopPrimaryActionClicked" />
+                  <StackPanel VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="TIME PLAYED" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+                    <TextBlock x:Name="StickyPlaytimeValue" Text="0 h" FontSize="13" FontWeight="SemiBold" />
+                  </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="6,0">
+                  <Border Width="28" Height="28" CornerRadius="4" ClipToBounds="True" Background="{DynamicResource RaisedBrush}">
+                    <Image x:Name="StickyMiniCover" Stretch="UniformToFill" />
+                  </Border>
+                  <TextBlock x:Name="StickyGameTitle" FontSize="14.5" FontWeight="SemiBold"
+                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Button Width="36" Height="36" Padding="0" ToolTip.Tip="Edit game"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="EditGameClicked">
+                    <Path Data="M4,20 H8 L19,9 L15,5 L4,16 Z M13,7 L17,11"
+                          Width="15" Height="15" Stretch="Uniform"
+                          Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6"
+                          StrokeLineCap="Round" StrokeJoin="Round" />
+                  </Button>
+                  <Button Width="36" Height="36" Padding="0" ToolTip.Tip="Scroll to top"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="DesktopScrollToTopClicked">
+                    <Path Data="M12,19 V5 M6,11 L12,5 L18,11"
+                          Width="15" Height="15" Stretch="Uniform"
+                          Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7"
+                          StrokeLineCap="Round" StrokeJoin="Round" />
+                  </Button>
+                  <Button x:Name="StickyFavoriteButton" Width="36" Height="36" Padding="0" ToolTip.Tip="Toggle favorite"
+                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="FavoriteClicked">
+                    <Path x:Name="StickyFavoriteButtonIcon"
+                          Data="M12,20 C12,20 4,14.5 4,9 A4.5,4.5 0 0 1 12,6.2 A4.5,4.5 0 0 1 20,9 C20,14.5 12,20 12,20 Z"
+                          Width="15" Height="15" Stretch="Uniform"
+                          Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7"
+                          StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" />
+                  </Button>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </Grid>
+        </Border>
+        <!-- 1C. Embedded Section Host (Connections, Emulation, Offers, Stores, Downloads, Settings, Profile, Media, News, Browser) -->
+        <Border x:Name="EmbeddedSectionFrame" Background="{DynamicResource CanvasBrush}" IsVisible="False">
+          <ContentControl x:Name="EmbeddedSectionHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </Border>
+      </Grid>
+
+      <!-- Column 2: Right Friends Rail (1:1 WPF DesktopFriendsPanel: 60px collapsed, 300px expanded) -->
+      <Border x:Name="DesktopFriendsPanel" Grid.Column="2" Width="60"
+              Background="{DynamicResource SidebarBrush}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
+        <Grid>
+          <!-- Collapsed Rail -->
+          <Grid x:Name="DesktopFriendsCollapsed" RowDefinitions="*,Auto">
+            <ScrollViewer Grid.Row="0" Margin="0,8,0,0" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="DesktopFriendsCollapsedList" Spacing="4" HorizontalAlignment="Center" Margin="0,0,0,8" />
+            </ScrollViewer>
+            <StackPanel Grid.Row="1">
+              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="10,0,10,8" />
+              <Button x:Name="DesktopFriendsExpandButton" Classes="sidebar-section" Width="46" Padding="0" Margin="0,0,0,10"
+                      HorizontalAlignment="Center" HorizontalContentAlignment="Center"
+                      Click="DesktopFriendsToggleClicked" ToolTip.Tip="Friends">
+                <Grid Width="30" Height="30">
+                  <Path Data="M9,11 A4,4 0 1 1 9,3 A4,4 0 1 1 9,11 Z M1,21 C1,16 4.5,13.5 9,13.5 C13.5,13.5 17,16 17,21 M16,3.3 A4,4 0 0 1 16,10.7 M19,13.8 C21.5,14.8 23,17.3 23,21"
+                        Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" />
+                  <Border x:Name="FriendsOnlineBadge" MinWidth="16" Height="16" CornerRadius="8" Padding="4,0"
+                          HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0"
+                          Background="#5CC25F" IsVisible="False">
+                    <TextBlock x:Name="FriendsOnlineCountText" Text="0" FontSize="10" FontWeight="Bold"
+                               Foreground="#000000" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                </Grid>
+              </Button>
+            </StackPanel>
+          </Grid>
+
+          <!-- Expanded Friends Panel (1:1 WPF: single Refresh icon top-right, single Collapse button bottom) -->
+          <Grid x:Name="DesktopFriendsExpanded" RowDefinitions="Auto,Auto,*,Auto" IsVisible="False">
+            <DockPanel Grid.Row="0" Margin="16,12,8,8" LastChildFill="True">
+              <Button DockPanel.Dock="Right" Classes="nav" Width="32" Height="32" Padding="0"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                      VerticalAlignment="Center" Click="DesktopFriendsRefreshClicked" ToolTip.Tip="Refresh friends">
+                <Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="14" Height="14" Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+              </Button>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Friends" FontSize="17" FontWeight="SemiBold" />
+                <TextBlock x:Name="FriendsSummaryText" Text="Connect accounts to see friends"
+                           FontSize="11.5" Margin="0,1,0,0" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DockPanel>
+            <TextBox x:Name="DesktopFriendsSearchBox" Grid.Row="1" Margin="14,0,14,8" Height="32"
+                     Padding="9,0,12,0" VerticalContentAlignment="Center"
+                     PlaceholderText="Filter friends…" TextChanged="DesktopFriendsSearchChanged" />
+            <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="DesktopFriendsExpandedList" Margin="4,0,4,12" Spacing="2">
+                <TextBlock Text="Connect Steam, Epic, GOG or Xbox accounts to see live friends activity."
+                           FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="14,14" />
+              </StackPanel>
+            </ScrollViewer>
+            <StackPanel Grid.Row="3" Margin="0,0,0,10">
+              <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="10,0,10,8" />
+              <Button Classes="sidebar-section" Click="DesktopFriendsToggleClicked" ToolTip.Tip="Collapse friends">
+                <Grid ColumnDefinitions="24,*">
+                  <Path Data="M9,4 L17,12 L9,20" Width="17" Height="17" Stretch="Uniform"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+                  <TextBlock Grid.Column="1" Text="Collapse" VerticalAlignment="Center" Margin="10,0,0,0" />
+                </Grid>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Friend Detail Popup Overlay (1:1 WPF FriendDetailPopup: 340px card anchored left of Friends rail) -->
+    <Grid x:Name="FriendDetailPopupOverlay" Grid.RowSpan="3" IsVisible="False" Background="#01000000"
+          PointerPressed="FriendDetailBackdropPressed">
+      <Border x:Name="FriendDetailPopupCard" Width="340" HorizontalAlignment="Right" VerticalAlignment="Center"
+              Margin="0,0,308,0" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="16,16,16,12" BoxShadow="0 6 24 0 #66000000">
+        <StackPanel x:Name="FriendDetailPopupHost" Spacing="12" />
+      </Border>
+    </Grid>
+
+    <!-- MORE Flyout Overlay (matches WPF DesktopMorePopup: Media, News, Browser) -->
+    <Grid x:Name="DesktopMoreOverlay" Grid.RowSpan="3" IsVisible="False" Background="#01000000"
+          PointerPressed="DesktopMoreBackdropPressed">
+      <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="244,324,0,0"
+              MinWidth="228"
+              Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="1" CornerRadius="8" Padding="4"
+              BoxShadow="0 8 24 0 #66000000">
+        <StackPanel Spacing="1">
+          <Button x:Name="CapturesButton" Classes="more-item" Height="44" Click="MoreMenuActionClicked" Tag="Captures">
+            <Grid ColumnDefinitions="24,*">
+              <Path Data="M3,3 H21 V21 H3 Z M7,17 L11,12 L14,15 L17,10 L21,16 M8,8 H8.1" Width="18" Height="18" Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+              <TextBlock Grid.Column="1" Text="MEDIA" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </Grid>
+          </Button>
+          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,2" />
+          <Button x:Name="NewsButton" Classes="more-item" Height="44" Click="MoreMenuActionClicked" Tag="News">
+            <Grid ColumnDefinitions="24,*">
+              <Path Data="M3,4 H17 V20 H3 Z M17,8 H21 V19 C21,19.6 20.6,20 20,20 H17 M6,8 H14 M6,12 H14 M6,16 H11" Width="18" Height="18" Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+              <TextBlock Grid.Column="1" Text="NEWS" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </Grid>
+          </Button>
+          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,2" />
+          <Button x:Name="BrowserButton" Classes="more-item" Height="44" Click="MoreMenuActionClicked" Tag="Browser">
+            <Grid ColumnDefinitions="24,*">
+              <Path Data="M12,1 A11,11 0 1 1 12,23 A11,11 0 1 1 12,1 Z M1,12 H23 M12,1 C6,7 6,17 12,23 M12,1 C18,7 18,17 12,23 M3,6 H21 M3,18 H21" Width="18" Height="18" Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
+              <TextBlock Grid.Column="1" Text="BROWSER" VerticalAlignment="Center" Margin="10,0,0,0" />
+            </Grid>
+          </Button>
+        </StackPanel>
+      </Border>
+      <!-- Secondary command triggers kept in tree for Command Palette & headless checks -->
+      <StackPanel IsVisible="False">
+        <Button x:Name="FriendsButton" Click="MoreMenuActionClicked" Tag="Friends" />
+        <Button x:Name="ActivityButton" Click="MoreMenuActionClicked" Tag="Activity" />
+        <Button x:Name="SteamChatButton" Click="MoreMenuActionClicked" Tag="SteamChat" />
+        <Button x:Name="YouTubeButton" Click="MoreMenuActionClicked" Tag="YouTube" />
+        <Button x:Name="ImportRomsButton" Click="MoreMenuActionClicked" Tag="ImportRoms" />
+        <Button x:Name="MetadataSourcesButton" Click="MoreMenuActionClicked" Tag="Metadata" />
+        <Button x:Name="ExternalImportButton" Click="MoreMenuActionClicked" Tag="ExternalImport" IsEnabled="False" />
+        <Button x:Name="GameGroupsButton" Click="MoreMenuActionClicked" Tag="GameGroups" />
+        <Button x:Name="PluginsButton" Click="MoreMenuActionClicked" Tag="Plugins" IsEnabled="False" />
+        <Button x:Name="EpicButton" Click="MoreMenuActionClicked" Tag="Epic" />
+        <Button x:Name="GogButton" Click="MoreMenuActionClicked" Tag="GOG" />
+        <Button x:Name="AmazonButton" Click="MoreMenuActionClicked" Tag="Amazon" />
+        <Button x:Name="SyncNowButton" Click="MoreMenuActionClicked" Tag="SyncNow" />
+        <Button x:Name="QuickMenuButton" Click="MoreMenuActionClicked" Tag="QuickMenu" />
+        <Button x:Name="TrayMinimizeButton" Click="MoreMenuActionClicked" Tag="Tray" />
+        <Button x:Name="UpdatesButton" Click="MoreMenuActionClicked" Tag="Updates" />
+        <Button x:Name="ViewModeButton" Click="CycleViewModeClicked" />
+        <Button x:Name="ConsoleShellButton" Click="OpenConsoleShellClicked" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Audio Controls Popover (matches Windows MainWindow.MusicPanel: spinning vinyl, transport, seek, volume, track list & title cleaner) -->
+    <Grid x:Name="AudioPopupOverlay" Grid.RowSpan="3" IsVisible="False" Background="#01000000"
+          PointerPressed="AudioPopupBackdropPressed">
+      <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,56,96,0"
+              Width="456" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="1" CornerRadius="10" Padding="16" BoxShadow="0 10 28 0 #77000000">
+        <ContentControl x:Name="DesktopMusicPopoverHost" />
+      </Border>
+    </Grid>
+
+    <Grid x:Name="NotificationHostLayer" Grid.RowSpan="3" />
+
+    <Border x:Name="ToastBanner" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="28"
+            Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+            CornerRadius="4" Padding="14,8" IsVisible="False">
+      <TextBlock x:Name="ToastBannerText" FontSize="13" />
+    </Border>
+
+    <!-- Hidden status bar elements kept for code-behind & test compatibility (Windows desktop has no bottom footer) -->
+    <Border x:Name="StatusFooter" Grid.Row="2" IsVisible="False" Padding="16,6" Background="{DynamicResource SidebarBrush}">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+        <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <TextBlock x:Name="SyncStatusBadge" Grid.Column="1" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+        <TextBlock x:Name="ConnectivityBadge" Grid.Column="2" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <app:ConsoleSearchPanel x:Name="ConsoleSearch" Grid.RowSpan="3" IsVisible="False" />
+  </Grid>
+</Window>

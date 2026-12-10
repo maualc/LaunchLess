@@ -1,0 +1,60 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.CompatibilityWindow"
+        Title="Game compatibility" Width="560" Height="590" MinWidth="430" MinHeight="360"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
+  <Grid RowDefinitions="*,Auto" Margin="24" RowSpacing="16">
+    <ScrollViewer>
+      <StackPanel Spacing="12" Margin="0,0,12,0">
+        <TextBlock Text="Compatibility" FontSize="24" FontWeight="SemiBold" />
+        <StackPanel Spacing="4">
+          <TextBlock Text="Launch with" />
+          <ComboBox x:Name="RuntimeKindBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Launch with" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Text="Proton version" />
+          <ComboBox x:Name="ProtonBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Proton version" />
+          <CheckBox x:Name="DefaultProtonBox" Content="Use this Proton version for other games" />
+          <Button x:Name="InstallProtonButton" Content="Install latest GE-Proton" Click="InstallProtonClicked" />
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Text="Wine prefix" />
+          <TextBox x:Name="PrefixBox" PlaceholderText="Use this game's prefix" AutomationProperties.Name="Wine prefix" />
+          <WrapPanel ItemSpacing="8" LineSpacing="8">
+            <Button x:Name="OpenPrefixButton" Content="Open drive_c" Click="OpenPrefixClicked" />
+            <Button x:Name="WinecfgButton" Content="Run winecfg" Click="WinecfgClicked" />
+            <Button x:Name="WinetricksButton" Content="Run winetricks" Click="WinetricksClicked" />
+          </WrapPanel>
+        </StackPanel>
+        <CheckBox x:Name="GameModeBox" Content="GameMode" />
+        <ComboBox x:Name="MangoHudBox" AutomationProperties.Name="MangoHud" />
+        <CheckBox x:Name="DedicatedGpuBox" Content="Use the dedicated GPU" />
+        <CheckBox x:Name="GamescopeBox" Content="Gamescope" />
+        <TextBox x:Name="GamescopeArgsBox" PlaceholderText="Gamescope options" AutomationProperties.Name="Gamescope options" />
+        <StackPanel Spacing="6">
+          <TextBlock Text="Proton / DXVK quick flags" FontWeight="SemiBold" />
+          <WrapPanel ItemSpacing="12" LineSpacing="6">
+            <CheckBox x:Name="ProtonWaylandBox" Content="PROTON_ENABLE_WAYLAND" />
+            <CheckBox x:Name="ProtonNvapiBox" Content="PROTON_ENABLE_NVAPI" />
+            <CheckBox x:Name="ProtonHdrBox" Content="PROTON_ENABLE_HDR" />
+            <CheckBox x:Name="DxvkAsyncBox" Content="DXVK_ASYNC" />
+            <CheckBox x:Name="DxvkHudBox" Content="DXVK_HUD=fps" />
+            <CheckBox x:Name="ProtonNoEsyncBox" Content="PROTON_NO_ESYNC" />
+            <CheckBox x:Name="ProtonNoFsyncBox" Content="PROTON_NO_FSYNC" />
+            <CheckBox x:Name="ProtonNoNtsyncBox" Content="PROTON_NO_NTSYNC" />
+          </WrapPanel>
+        </StackPanel>
+        <StackPanel Spacing="4">
+          <TextBlock Text="Environment overrides" />
+          <TextBox x:Name="EnvironmentBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64"
+                   PlaceholderText="PROTON_ENABLE_WAYLAND=1" AutomationProperties.Name="Environment overrides" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+    <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <Button x:Name="CancelButton" Grid.Column="1" Content="Cancel" IsCancel="True" Click="CancelClicked" />
+      <Button x:Name="SaveButton" Grid.Column="2" Content="Save" Classes="accent" IsDefault="True" Click="SaveClicked" />
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,153 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:LaunchLess.App.Avalonia"
+        x:Class="LaunchLess.App.Avalonia.QuickMenuWindow"
+        Title="{app:Loc UiQuickMenu, Fallback='Quick menu'}" Width="500" MinWidth="430" MaxHeight="630" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
+  <ScrollViewer>
+  <StackPanel Margin="24" Spacing="16">
+    <TextBlock x:Name="MenuTitle" Text="{app:Loc UiQuickMenu, Fallback='Quick menu'}" FontSize="24" FontWeight="SemiBold" />
+    <TextBlock x:Name="BatteryText" />
+    <TextBlock x:Name="ControllerBatteryText" IsVisible="False" />
+    <TextBlock x:Name="PerformanceText" IsVisible="False" TextWrapping="Wrap" />
+    <Button x:Name="PauseGameButton" Content="{app:Loc UiPauseGame, Fallback='Pause game'}" IsVisible="False" Click="PauseGameClicked" />
+    <TextBlock x:Name="AntiCheatWarningText" IsVisible="False" TextWrapping="Wrap" Foreground="#F59E0B" FontSize="12" />
+    <StackPanel x:Name="QuickResumePanel" Spacing="8" IsVisible="False">
+      <ContentControl x:Name="QuickResumeHost" />
+    </StackPanel>
+    <StackPanel x:Name="RetroArchOverlayPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="RetroArch in-game controls" FontWeight="SemiBold" />
+      <TextBlock x:Name="RetroArchHardcoreText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+      <WrapPanel x:Name="RetroArchActionsPanel" ItemSpacing="8" LineSpacing="8">
+        <Button x:Name="RetroArchPauseButton" Content="Pause / Resume" Tag="PauseToggle" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchMenuButton" Content="Quick Menu" Tag="MenuToggle" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchDiscEjectButton" Content="Eject / Insert disc" Tag="DiskEjectToggle" IsVisible="False" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchDiscNextButton" Content="Next disc" Tag="DiskNext" IsVisible="False" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchShotButton" Content="Screenshot" Tag="Screenshot" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchResetButton" Content="Reset" Tag="Reset" Click="RetroArchCommandClicked" />
+      </WrapPanel>
+      <WrapPanel x:Name="RetroArchStateActionsPanel" ItemSpacing="8" LineSpacing="8" IsEnabled="False">
+        <Button x:Name="RetroArchSaveStateButton" Content="Save state" Tag="SaveState" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchLoadStateButton" Content="Load state" Tag="LoadState" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchSlotPrevButton" Content="Slot −" Tag="StateSlotMinus" Click="RetroArchCommandClicked" />
+        <Button x:Name="RetroArchSlotNextButton" Content="Slot +" Tag="StateSlotPlus" Click="RetroArchCommandClicked" />
+      </WrapPanel>
+      <StackPanel x:Name="RetroArchShaderPanel" Spacing="6" IsVisible="False">
+        <ComboBox x:Name="RetroArchShaderBox" AutomationProperties.Name="RetroArch shader" HorizontalAlignment="Stretch" />
+        <WrapPanel ItemSpacing="8" LineSpacing="8">
+          <Button x:Name="RetroArchApplyShaderButton" Content="Try shader live" Classes="accent" Click="RetroArchApplyShaderClicked" />
+          <Button x:Name="RetroArchSaveShaderButton" Content="Save for game" Click="RetroArchSaveShaderClicked" />
+          <Button x:Name="RetroArchSaveSystemShaderButton" Content="Save for system" Click="RetroArchSaveSystemShaderClicked" />
+          <Button x:Name="RetroArchRevertShaderButton" Content="Revert shaders (game + system)" Click="RetroArchRevertShaderClicked" />
+        </WrapPanel>
+      </StackPanel>
+      <StackPanel x:Name="RetroArchBezelPanel" Spacing="6" IsVisible="False">
+        <ComboBox x:Name="RetroArchBezelBox" AutomationProperties.Name="RetroArch bezel" HorizontalAlignment="Stretch" />
+        <WrapPanel ItemSpacing="8" LineSpacing="8">
+          <Button x:Name="RetroArchSaveBezelGameButton" Content="Apply bezel (game)" Click="RetroArchSaveBezelGameClicked" />
+          <Button x:Name="RetroArchSaveBezelSystemButton" Content="Apply bezel (system)" Click="RetroArchSaveBezelSystemClicked" />
+        </WrapPanel>
+      </StackPanel>
+      <TextBlock x:Name="RetroArchControllerMapText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" IsVisible="False" />
+      <Button x:Name="RetroArchManualButton" Content="Open local manual PDF" IsVisible="False" Click="RetroArchOpenManualClicked" />
+      <TextBlock x:Name="RetroArchStatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock x:Name="VolumeText" Text="System volume" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="VolumeDown" Content="Volume −" Click="VolumeDownClicked" />
+        <Button x:Name="VolumeUp" Content="Volume +" Click="VolumeUpClicked" />
+        <Button x:Name="MuteButton" Content="Mute" Click="MuteClicked" />
+      </StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="AudioOutputsPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Audio output" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="AudioOutputBox" AutomationProperties.Name="Audio output" MaxWidth="290" />
+        <Button x:Name="ApplyAudioOutputButton" Content="Set output" Click="ApplyAudioOutputClicked" />
+      </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="ConsoleMusicPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Console music" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <CheckBox x:Name="AmbientMusicEnabled" Content="Ambient music" />
+        <CheckBox x:Name="AmbientMusicMuted" Content="Mute music" />
+      </WrapPanel>
+      <ComboBox x:Name="AmbientMusicTrack" AutomationProperties.Name="Ambient track" />
+      <Slider x:Name="AmbientMusicVolume" Minimum="0" Maximum="100" TickFrequency="5"
+              AutomationProperties.Name="Music volume" />
+      <Button x:Name="SaveMusicButton" Content="Apply music settings" Click="SaveMusicClicked" />
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock Text="Power profile" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <ComboBox x:Name="PowerProfileBox" MinWidth="180" AutomationProperties.Name="Power profile" />
+        <Button x:Name="ApplyProfileButton" Content="Apply" Click="ApplyProfileClicked" />
+      </StackPanel>
+    </StackPanel>
+    <Button x:Name="WifiButton" Content="Wi-Fi" Click="WifiClicked" />
+    <StackPanel x:Name="WifiNetworksPanel" Spacing="6" IsVisible="False">
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="WifiNetworkBox" MinWidth="200" AutomationProperties.Name="Wi-Fi network" />
+        <TextBox x:Name="WifiPasswordBox" Width="150" PasswordChar="•" PlaceholderText="Password (if secured)" AutomationProperties.Name="Wi-Fi password" />
+        <Button x:Name="WifiConnectButton" Content="Connect" Click="WifiConnectClicked" />
+      </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="BrightnessPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Display brightness" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <Slider x:Name="BrightnessSlider" Minimum="1" Maximum="100" Width="190"
+                AutomationProperties.Name="Display brightness" />
+        <Button x:Name="ApplyBrightnessButton" Content="Apply brightness" Click="ApplyBrightnessClicked" />
+      </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="BluetoothPanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Bluetooth" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="BluetoothAdapterBox" AutomationProperties.Name="Bluetooth adapter" SelectionChanged="BluetoothAdapterChanged" />
+        <Button x:Name="BluetoothButton" Content="Bluetooth" Click="BluetoothClicked" />
+      </WrapPanel>
+      <WrapPanel x:Name="BluetoothDevicesPanel" ItemSpacing="8" LineSpacing="8" IsVisible="False">
+        <ComboBox x:Name="BluetoothDeviceBox" MinWidth="200" AutomationProperties.Name="Bluetooth device" />
+        <Button x:Name="BluetoothDevicePairButton" Content="Pair" Click="BluetoothDevicePairClicked" />
+        <Button x:Name="BluetoothDeviceConnectButton" Content="Toggle connect" Click="BluetoothDeviceConnectClicked" />
+      </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="GamescopePanel" Spacing="8" IsVisible="False">
+      <TextBlock Text="Gamescope session controls" FontWeight="SemiBold" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="GamescopeFpsBox" MinWidth="150" AutomationProperties.Name="FPS limit" SelectionChanged="GamescopeSettingChanged" />
+        <CheckBox x:Name="GamescopeFsrBox" Content="FSR scaling" IsCheckedChanged="GamescopeSettingChanged" />
+      </WrapPanel>
+    </StackPanel>
+    <StackPanel x:Name="HudSettingsPanel" Spacing="8" IsVisible="False">
+      <CheckBox x:Name="HudEnabledBox" Content="MangoHud on local games" />
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="HudPositionBox" AutomationProperties.Name="HUD position" />
+        <ComboBox x:Name="HudDetailBox" AutomationProperties.Name="HUD detail" />
+        <Button x:Name="SaveHudButton" Content="Save HUD" Click="SaveHudClicked" />
+      </WrapPanel>
+      <CheckBox x:Name="DiscordPresenceBox" Content="Show my game on Discord" IsVisible="False" Click="DiscordPresenceClicked" />
+      <CheckBox x:Name="AutostartBox" Content="Start LaunchLess on login" IsVisible="False" Click="AutostartClicked" />
+    </StackPanel>
+    <StackPanel x:Name="OverlayHotkeyPanel" Spacing="6" IsVisible="False">
+      <TextBlock Text="In-game overlay shortcut" FontWeight="SemiBold" />
+      <ContentControl x:Name="OverlayHotkeyHost" />
+    </StackPanel>
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+    <StackPanel x:Name="PowerPanel" Spacing="8" IsVisible="False">
+      <WrapPanel ItemSpacing="8" LineSpacing="8">
+        <ComboBox x:Name="PowerActionBox" AutomationProperties.Name="Power action" SelectionChanged="PowerActionChanged" />
+        <Button x:Name="PowerActionButton" Content="Continue" Click="PowerActionClicked" />
+      </WrapPanel>
+      <TextBlock x:Name="PowerConfirmation" TextWrapping="Wrap" IsVisible="False" />
+    </StackPanel>
+    <WrapPanel ItemSpacing="8" LineSpacing="8">
+      <Button x:Name="ChangeThemeButton" Content="{app:Loc UiChangeTheme, Fallback='Change theme'}" Click="ChangeThemeClicked" />
+      <Button x:Name="DesktopButton" Content="{app:Loc UiReturnToDesktop, Fallback='Return to Desktop'}" IsVisible="False" Click="DesktopClicked" />
+      <Button x:Name="ExitButton" Content="{app:Loc UiExitLaunchLess, Fallback='Exit LaunchLess'}" Click="ExitClicked" />
+    </WrapPanel>
+    <Button x:Name="CloseButton" HorizontalAlignment="Right" Content="{app:Loc UiClose, Fallback='Close'}" IsCancel="True" Click="CloseClicked" />
+  </StackPanel>
+  </ScrollViewer>
+</Window>

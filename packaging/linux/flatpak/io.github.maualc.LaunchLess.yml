@@ -1,0 +1,159 @@
+id: io.github.maualc.LaunchLess
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: launchless
+default-branch: stable
+finish-args:
+  - --allow=devel
+  - --allow=multiarch
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=all
+  - --filesystem=~/.local/share/Steam:ro
+  - --filesystem=~/.steam:ro
+  - --filesystem=~/.var/app/com.valvesoftware.Steam:ro
+  - --filesystem=~/snap/steam:ro
+  - --filesystem=~/.config/heroic:ro
+  - --filesystem=~/.local/share/lutris:ro
+  - --filesystem=~/.config/itch:ro
+  - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/discord-ipc-1
+  - --filesystem=xdg-run/discord-ipc-2
+  - --filesystem=xdg-run/discord-ipc-3
+  - --filesystem=xdg-run/discord-ipc-4
+  - --filesystem=xdg-run/discord-ipc-5
+  - --filesystem=xdg-run/discord-ipc-6
+  - --filesystem=xdg-run/discord-ipc-7
+  - --filesystem=xdg-run/discord-ipc-8
+  - --filesystem=xdg-run/discord-ipc-9
+  - --filesystem=xdg-run/snap.discord
+  - --filesystem=xdg-run/app/com.discordapp.Discord:create
+  - --filesystem=xdg-run/app/dev.vencord.Vesktop:create
+  - --talk-name=org.freedesktop.Flatpak
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.portal.Background
+  - --talk-name=org.freedesktop.secrets
+  - --system-talk-name=org.freedesktop.NetworkManager
+  - --system-talk-name=org.freedesktop.login1
+  - --system-talk-name=org.bluez
+  - --system-talk-name=org.freedesktop.UPower
+  - --system-talk-name=org.freedesktop.UPower.PowerProfiles
+  - --system-talk-name=net.hadess.PowerProfiles
+add-extensions:
+  org.freedesktop.Platform.Compat.i386:
+    directory: lib/i386-linux-gnu
+    version: '25.08'
+  org.freedesktop.Platform.GL32:
+    directory: lib/i386-linux-gnu/GL
+    version: '1.4'
+    versions: 25.08;25.08-extra;1.4
+    subdirectories: true
+    add-ld-path: lib
+    merge-dirs: vulkan/icd.d;glvnd/egl_vendor.d;lib/dri;lib/d3d
+    download-if: active-gl-driver
+    enable-if: active-gl-driver
+    autoprune-unless: active-gl-driver
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    version: '25.08'
+    add-ld-path: .
+    no-autodownload: false
+    autodelete: false
+  org.freedesktop.Platform.VulkanLayer.MangoHud:
+    directory: extensions/VulkanLayer/MangoHud
+    version: '25.08'
+    subdirectories: true
+    no-autodownload: true
+    autodelete: false
+  org.freedesktop.Platform.VulkanLayer.gamescope:
+    directory: extensions/VulkanLayer/gamescope
+    version: '25.08'
+    subdirectories: true
+    no-autodownload: true
+    autodelete: false
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - '*.la'
+modules:
+  - name: libass
+    config-opts:
+      - --disable-static
+    post-install:
+      - install -Dm644 COPYING /app/share/licenses/libass/COPYING
+    sources:
+      - type: git
+        url: https://github.com/libass/libass.git
+        tag: 0.17.5
+        commit: 4a05d8127f525943ebf45fdc6497c9e665947f0d
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - --libdir=lib
+      - -Dopengl=enabled
+      - -Dvulkan=disabled
+      - -Dshaderc=disabled
+      - -Dglslang=disabled
+      - -Ddemos=false
+    post-install:
+      - install -Dm644 /run/build/libplacebo/LICENSE /app/share/licenses/libplacebo/LICENSE
+    sources:
+      - type: git
+        url: https://github.com/haasn/libplacebo.git
+        tag: v7.349.0
+        commit: 1fd3c7bde7b943fe8985c893310b5269a09b46c5
+  - name: libmpv
+    buildsystem: meson
+    config-opts:
+      - --libdir=lib
+      - -Dgpl=false
+      - -Dcplayer=false
+      - -Dlibmpv=true
+      - -Dplain-gl=enabled
+      - -Dpulse=enabled
+      - -Dmanpage-build=disabled
+      - -Dbuild-date=false
+    post-install:
+      - install -Dm644 /run/build/libmpv/LICENSE.LGPL /app/share/licenses/libmpv/LICENSE.LGPL
+    sources:
+      - type: git
+        url: https://github.com/mpv-player/mpv.git
+        tag: v0.41.0
+        commit: 41f6a645068483470267271e1d09966ca3b9f413
+  - name: umu-launcher
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 umu-run /app/bin/umu-run
+      - install -Dm644 LICENSE /app/share/licenses/umu-launcher/LICENSE
+      - mkdir -p /app/lib/i386-linux-gnu/GL /app/lib/ffmpeg /app/extensions/VulkanLayer/MangoHud /app/extensions/VulkanLayer/gamescope
+    sources:
+      - type: archive
+        url: https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4-zipapp.tar
+        sha256: eb590691841f7fad3fc3ad8fd5db4ccb87849fe7948e62b28ece7a4ee48cc851
+        strip-components: 1
+      - type: file
+        url: https://raw.githubusercontent.com/Open-Wine-Components/umu-launcher/cf3d1b107147480c447ffbfb3f789dc74335074c/LICENSE
+        sha256: 3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
+  - name: ludusavi
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 ludusavi /app/bin/ludusavi
+    sources:
+      - type: archive
+        url: https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-linux.tar.gz
+        sha256: 7322ff45d41eae7ae064a80d8c9ecccc5b8fb6fc090a603a66369cd4b054068d
+        strip-components: 0
+  - name: launchless
+    buildsystem: simple
+    build-commands:
+      - cp -a payload/. /app/
+    sources:
+      - type: dir
+        path: payload
+        dest: payload

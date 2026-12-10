@@ -4,11 +4,11 @@
 
 ## Platform
 
-windows
+windows, linux
 
 ## Stack
 
-C# and .NET 10 LTS, WPF/XAML, MVVM, and local SQLite. Native Windows desktop application targeting Windows 10 and 11.
+C# and .NET 10 LTS, local SQLite, WPF/XAML (Windows 10/11), and Avalonia UI with Skia, SDL3, libmpv, and D-Bus (Linux x64: Ubuntu, Fedora, CachyOS).
 
 ## Users
 
@@ -26,8 +26,9 @@ LaunchLess brings a player's PC games into one locally controlled library, lets 
 - Equivalent editions can be grouped across stores; remasters and console versions remain separate by default.
 - Aggregated playtime sums each copy's authoritative store counter, or locally tracked sessions when no store counter exists, without counting the same sessions twice.
 - A game is platinum when one supported storefront's complete achievement set is unlocked. Achievement totals remain separated by store.
-- The first release has one local profile and no LaunchLess account, cloud sync, or public profile.
+- Local multi-profile support with no LaunchLess account, cloud sync, or public profile required.
 - Storefront credentials and local library data remain on the user's PC.
+- Emulation features are strictly local-first: LaunchLess never bundles, hosts, links, or distributes ROMs, BIOS/firmware, encryption keys, DRM-circumvention tools, or third-party emulator binaries. Official open-source emulators are detected locally or installed via OS package managers (`winget` / Flathub) and official HTTPS websites.
 
 ## Brand Commitments
 
@@ -35,4 +36,4 @@ The desktop library should feel familiar to Steam and Epic Games users: a dark, 
 
 ## Evidence on Hand
 
-The repository was empty when implementation began. No existing product assets or code need to be preserved.
+LaunchLess ships shared `.NET 10` / SQLite core services powering both the Windows WPF shell and the Linux Avalonia UI shell, validated by automated Windows, Core, Linux, and headless Avalonia test suites.

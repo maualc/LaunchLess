@@ -1,0 +1,44 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LaunchLess.App.Avalonia.SurprisePickerWindow"
+        Title="Surprise me" Width="620" MinWidth="500" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
+  <StackPanel Margin="24,20" Spacing="12">
+    <Grid ColumnDefinitions="*,10,*,10,*">
+      <StackPanel Grid.Column="0" Spacing="4">
+        <TextBlock Text="Pool" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
+        <ComboBox x:Name="PoolBox" Height="34" HorizontalAlignment="Stretch" SelectionChanged="CriteriaChanged" AutomationProperties.Name="Pool" />
+      </StackPanel>
+      <StackPanel Grid.Column="2" Spacing="4">
+        <TextBlock Text="Duration (HLTB)" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
+        <ComboBox x:Name="DurationBox" Height="34" HorizontalAlignment="Stretch" SelectionChanged="CriteriaChanged" AutomationProperties.Name="Duration" />
+      </StackPanel>
+      <StackPanel Grid.Column="4" Spacing="4">
+        <TextBlock Text="Metric" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
+        <ComboBox x:Name="MetricBox" Height="34" HorizontalAlignment="Stretch" SelectionChanged="CriteriaChanged" AutomationProperties.Name="Metric" />
+      </StackPanel>
+    </Grid>
+    <CheckBox x:Name="IncludeNoHltbBox" Content="Include games without HLTB duration" IsCheckedChanged="CriteriaChanged" />
+    <TextBlock x:Name="CandidateCountText" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+    <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="18,16">
+      <StackPanel Spacing="6">
+        <TextBlock x:Name="PickedSource" FontSize="12" Foreground="{DynamicResource MutedBrush}" IsVisible="False" />
+        <TextBlock x:Name="PickedTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock x:Name="PickedMetaText" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+        <TextBlock x:Name="ExplanationText" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <DockPanel LastChildFill="True">
+      <Button x:Name="HydrateButton" DockPanel.Dock="Left" Content="Fetch missing HLTB durations" Height="32" Padding="10,5" Click="HydrateClicked" />
+      <TextBlock x:Name="HydrateStatusText" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" />
+    </DockPanel>
+    <DockPanel LastChildFill="False">
+      <Button x:Name="SpinButton" DockPanel.Dock="Left" Content="Spin again" MinWidth="112" Height="34" Click="SpinClicked" />
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="SelectButton" Content="Open details" MinWidth="112" Height="34" Click="SelectClicked" />
+        <Button x:Name="PlayButton" Content="Play" Classes="accent" MinWidth="92" Height="34" Click="PlayClicked" />
+        <Button x:Name="CloseButton" Content="Close" MinWidth="82" Height="34" IsCancel="True" Click="CloseClicked" />
+      </StackPanel>
+    </DockPanel>
+  </StackPanel>
+</Window>
