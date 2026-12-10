@@ -18,12 +18,13 @@ public sealed partial class LibraryWindow
     private IReadOnlyList<NewsArticle>? _cachedNewsArticles;
     private IReadOnlyList<string> _cachedNewsFeeds = [];
 
-    private async void NewsClicked(object? sender, RoutedEventArgs e)
+    private async void NewsClicked(object? sender, RoutedEventArgs e) => await OpenNewsAsync(startInFeedManager: false);
+
+    private async Task OpenNewsAsync(bool startInFeedManager)
     {
         if (_session is not { } library) return;
         await RunLibraryOperationAsync(async () =>
         {
-            var ct = _closing.Token;
             var initialArticles = _cachedNewsArticles ?? [];
             var initialFeeds = _cachedNewsFeeds;
             var hasCache = _cachedNewsArticles is not null;
@@ -39,24 +40,14 @@ public sealed partial class LibraryWindow
                     ? "No articles are available right now. Click Manage feeds to select or add RSS/Atom feeds."
                     : "Loading latest articles from your feeds…",
                 reloadAsync: token => FetchConfiguredNewsAsync(library.Store, token),
-                isEmbedded: UseEmbeddedDesktopSections,
-                ownerWindow: this,
+                isEmbedded: true,
                 openArticleUrl: url => _ = OpenBrowserAsync(url));
 
-            if (UseEmbeddedDesktopSections)
-            {
-                EmbedSectionWindow("more", dialog, onCleanup: () => dialog.DeactivateEmbedded());
-                if (!hasCache)
-                    _ = dialog.RefreshAsync();
-                return;
-            }
-
-            if (!hasCache)
+            EmbedSectionWindow("more", dialog, onCleanup: () => dialog.DeactivateEmbedded());
+            if (startInFeedManager)
+                await dialog.ToggleFeedManagerAsync();
+            else if (!hasCache)
                 _ = dialog.RefreshAsync();
-
-            _gamepadBaseline = true;
-            try { await dialog.ShowDialog(this); }
-            finally { if (!_closed) _gamesView.Focus(); }
         });
     }
 
@@ -79,7 +70,6 @@ public sealed partial class LibraryWindow
                 emptyMessage: "Steam has no recent news for this game.",
                 reloadAsync: null,
                 isEmbedded: false,
-                ownerWindow: this,
                 openArticleUrl: url => _ = OpenBrowserAsync(url));
             _gamepadBaseline = true;
             try { await dialog.ShowDialog(this); }
@@ -137,7 +127,6 @@ public sealed partial class LibraryWindow
 
         private readonly LibraryStore? _store;
         private readonly Func<CancellationToken, Task<(IReadOnlyList<NewsArticle> Articles, IReadOnlyList<string> Feeds)>>? _reloadAsync;
-        private readonly Window? _ownerWindow;
         private readonly Action<string>? _openArticleUrl;
         private readonly bool _allowFeedManagement;
         private readonly bool _isEmbedded;
@@ -177,7 +166,6 @@ public sealed partial class LibraryWindow
             string emptyMessage,
             Func<CancellationToken, Task<(IReadOnlyList<NewsArticle> Articles, IReadOnlyList<string> Feeds)>>? reloadAsync,
             bool isEmbedded,
-            Window? ownerWindow = null,
             Action<string>? openArticleUrl = null)
         {
             _articles = articles;
@@ -186,7 +174,6 @@ public sealed partial class LibraryWindow
             _allowFeedManagement = allowFeedManagement;
             _reloadAsync = reloadAsync;
             _isEmbedded = isEmbedded;
-            _ownerWindow = ownerWindow;
             _openArticleUrl = openArticleUrl;
             _defaultSubtitle = subtitle;
             _emptyMessage = emptyMessage;
@@ -463,7 +450,7 @@ public sealed partial class LibraryWindow
             }
         }
 
-        private async Task ToggleFeedManagerAsync()
+        internal async Task ToggleFeedManagerAsync()
         {
             if (_store is null || _closed) return;
             if (_managingFeeds)

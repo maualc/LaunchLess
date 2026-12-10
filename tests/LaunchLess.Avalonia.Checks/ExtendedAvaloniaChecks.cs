@@ -90,7 +90,7 @@ internal static class ExtendedAvaloniaChecks
             check(overlay.ActiveTabIndex == 2, "GameOverlayWindow second NextTab must switch to Achievements tab.");
             overlay.HandleGamepad(GamepadNavigationAction.Overlay);
 
-            // 5. Desktop Parity Dialogs (Settings, BulkEdit, AddGame, FriendsAndAchievements, StartupProfile, PluginPermission, ConfirmDialog, YouTube)
+            // 5. Desktop Parity Dialogs (Settings, BulkEdit, AddGame, SteamLibraryComparison, StartupProfile, PluginPermission, ConfirmDialog, YouTube)
             var compat = new LinuxGameCompatibility(paths.DataDirectory, new LinuxSteamInstallation(paths), launcher);
             var settings = new SettingsWindow(store, paths, compat);
             settings.Show();
@@ -104,9 +104,9 @@ internal static class ExtendedAvaloniaChecks
             addGame.Show();
             addGame.Close();
 
-            var friends = new FriendsAndAchievementsWindow(store);
-            friends.Show();
-            friends.Close();
+            var steamCompare = new SteamLibraryComparisonWindow(store);
+            steamCompare.Show();
+            steamCompare.Close();
 
             var profiles = new StartupProfileWindow([new LocalProfileInfo("default", "Player 1", null, DateTimeOffset.UtcNow)], "default");
             profiles.Show();

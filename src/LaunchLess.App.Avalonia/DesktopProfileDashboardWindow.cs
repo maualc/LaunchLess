@@ -32,8 +32,6 @@ internal sealed class DesktopProfileDashboardWindow : Window
     private readonly StackPanel _pageStack;
     private bool _closed;
 
-    internal Window? EmbeddedHostWindow { get; set; }
-
     internal DesktopProfileDashboardWindow(
         LibraryStore store,
         Func<Task> onEditProfileAsync,
@@ -47,12 +45,6 @@ internal sealed class DesktopProfileDashboardWindow : Window
         _onOpenGame = onOpenGame;
         _onSurpriseMe = onSurpriseMe;
 
-        Title = Loc.T("UiProfile", "Profile");
-        Width = 1160;
-        Height = 760;
-        MinWidth = 760;
-        MinHeight = 520;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("CanvasBrush").ToBinding();
         this[!ForegroundProperty] = this.GetResourceObservable("TextBrush").ToBinding();
 
@@ -71,8 +63,6 @@ internal sealed class DesktopProfileDashboardWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = _pageStack
         };
-
-        Opened += (_, _) => _ = LoadDashboardAsync();
     }
 
     internal void ActivateEmbedded() => _ = LoadDashboardAsync();

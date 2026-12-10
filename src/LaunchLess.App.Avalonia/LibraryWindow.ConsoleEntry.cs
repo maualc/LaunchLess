@@ -137,10 +137,7 @@ public sealed partial class LibraryWindow
             CompatibilityClicked(null, new RoutedEventArgs());
         };
         shell.QuickMenuRequested += () => ShowGameOverlayOrQuickMenu();
-        shell.OpenOffersRequested += () => OffersClicked(null, new RoutedEventArgs());
-        shell.OpenDownloadsRequested += () => DownloadsClicked(null, new RoutedEventArgs());
         shell.OpenConnectionsRequested += () => ConnectionsClicked(null, new RoutedEventArgs());
-        shell.OpenCapturesRequested += () => CapturesClicked(null, new RoutedEventArgs());
         shell.OpenSettingsRequested += () => SettingsClicked(null, new RoutedEventArgs());
         shell.SwitchProfileRequested += async profileId =>
         {

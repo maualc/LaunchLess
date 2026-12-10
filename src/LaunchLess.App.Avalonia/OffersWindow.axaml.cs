@@ -179,11 +179,9 @@ internal sealed partial class OffersWindow : Window
     private readonly ComboBox _pageSizeBox;
     private readonly TextBlock _status;
     private readonly Border _featuredSection;
-    private readonly StackPanel _featuredStrip;
     private readonly StackPanel _editorialShelvesHost;
     private readonly TextBox _targetPriceBox;
     private readonly CheckBox _alertEnabledBox;
-    private readonly Button[] _quickTabButtons;
     private readonly ToggleButton _gridViewToggle;
     private readonly ToggleButton _listViewToggle;
     private readonly Border _priceWatchBar;
@@ -279,7 +277,6 @@ internal sealed partial class OffersWindow : Window
             _featuredPointerHovering = false;
             _featuredLastTickUtc = DateTime.UtcNow;
         };
-        _featuredStrip = Find<StackPanel>("FeaturedStrip");
         _editorialShelvesHost = Find<StackPanel>("EditorialShelvesHost");
         _targetPriceBox = Find<TextBox>("TargetPriceBox");
         _alertEnabledBox = Find<CheckBox>("AlertEnabledBox");
@@ -303,14 +300,6 @@ internal sealed partial class OffersWindow : Window
         _bottomPaginationBar = Find<Border>("BottomPaginationBar");
         _wishlistBackButton = Find<Button>("WishlistBackButton");
         _modalFooterRow = Find<StackPanel>("ModalFooterRow");
-        _quickTabButtons =
-        [
-            Find<Button>("TabAllButton"),
-            Find<Button>("TabDiscountsButton"),
-            Find<Button>("TabFreeButton"),
-            Find<Button>("TabComingSoonButton"),
-            Find<Button>("TabWishlistButton")
-        ];
 
         _filter.ItemsSource = new[] { "All offers", "Discounts", "Free games", "Coming soon", "Wishlist" };
         _filter.SelectedIndex = 0;
@@ -732,7 +721,6 @@ internal sealed partial class OffersWindow : Window
     {
         if (_featuredSection is null || _editorialShelvesHost is null || _closed) return;
         _editorialShelvesHost.Children.Clear();
-        _featuredStrip.Children.Clear();
 
         var showEditorial = _offers.Count > 0
             && _filter.SelectedIndex == 0
@@ -1806,23 +1794,10 @@ internal sealed partial class OffersWindow : Window
 
     private void UpdateQuickTabStyles()
     {
-        if (_quickTabButtons is null) return;
         _wishlistCountBadge.Text = _saved.Count.ToString(CultureInfo.InvariantCulture);
-        _quickTabButtons[4].Content = _saved.Count > 0 ? $"Wishlist ({_saved.Count})" : "Wishlist";
-        for (var i = 0; i < _quickTabButtons.Length; i++)
-        {
-            if (i == _filter.SelectedIndex) _quickTabButtons[i].Classes.Add("accent");
-            else _quickTabButtons[i].Classes.Remove("accent");
-        }
         var headerWishlistBtn = Find<Button>("OfferWishlistHeaderButton");
         if (_filter.SelectedIndex == 4) headerWishlistBtn.Classes.Add("accent");
         else headerWishlistBtn.Classes.Remove("accent");
-    }
-
-    private void QuickTabClicked(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string raw } && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
-            _filter.SelectedIndex = Math.Clamp(index, 0, _filter.ItemCount - 1);
     }
 
     private void GridViewToggleClicked(object? sender, RoutedEventArgs e)

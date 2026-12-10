@@ -379,11 +379,6 @@ internal sealed class EmulationManagementWindow : Window
         Opened += async (_, _) => await RefreshAllAsync();
     }
 
-    internal Window? EmbeddedHostWindow { get; set; }
-    private Window HostWindow => EmbeddedHostWindow ?? this;
-    internal void ActivateEmbedded() => _ = RefreshAllAsync();
-    internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
-
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
@@ -521,20 +516,6 @@ internal sealed class EmulationManagementWindow : Window
         await EmulatorLayeredConfigService.SaveAsync(_store, updated);
         await RefreshLayeredConfigAsync();
         _statusText.Text = $"Reverted {scope} layer ({key}).";
-    }
-
-    internal void HandleGamepad(GamepadNavigationAction action)
-    {
-        switch (action)
-        {
-            case GamepadNavigationAction.Back: Close(); break;
-            case GamepadNavigationAction.Left:
-                _tabs.SelectedIndex = Math.Max(0, _tabs.SelectedIndex - 1);
-                break;
-            case GamepadNavigationAction.Right:
-                _tabs.SelectedIndex = Math.Min(_tabs.ItemCount - 1, _tabs.SelectedIndex + 1);
-                break;
-        }
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -821,14 +802,14 @@ internal sealed class EmulationManagementWindow : Window
 
     private async Task BrowseEmulatorFileAsync(TextBox target, string title)
     {
-        var files = await HostWindow.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false });
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = false });
         var path = files.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrWhiteSpace(path)) target.Text = path;
     }
 
     private async Task BrowseFolderIntoAsync(TextBox target, string title)
     {
-        var folders = await HostWindow.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
         var path = folders.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrWhiteSpace(path)) target.Text = path;
     }
@@ -1708,7 +1689,7 @@ internal sealed class EmulationManagementWindow : Window
     private async Task OpenSetupWizardAsync()
     {
         var wizard = new EmulationSetupWizardWindow(_store, _palette);
-        await wizard.ShowDialog(HostWindow);
+        await wizard.ShowDialog(this);
         await RefreshAllAsync();
         if (wizard.FinalReport is { } report)
             _statusText.Text = $"Setup wizard finished: {report.Added} ROM(s) added · {wizard.TotalHashedRoms} RA hash(es) computed.";
@@ -1828,7 +1809,7 @@ internal sealed class EmulationManagementWindow : Window
         }
 
         var viewer = new RomManualViewerWindow(resolvedPath, gameTitle, _palette);
-        await viewer.ShowDialog(HostWindow);
+        await viewer.ShowDialog(this);
         _statusText.Text = $"Viewed manual: {Path.GetFileName(resolvedPath)}";
     }
 

@@ -71,12 +71,6 @@ internal sealed class DesktopEmulationHubWindow : Window
         _onScanRomsAsync = onScanRomsAsync;
         _onLibraryChangedAsync = onLibraryChangedAsync;
 
-        Title = Loc.T("UiEmulation", "Emulation");
-        Width = 1160;
-        Height = 760;
-        MinWidth = 760;
-        MinHeight = 520;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
         this[!BackgroundProperty] = this.GetResourceObservable("CanvasBrush").ToBinding();
         this[!ForegroundProperty] = this.GetResourceObservable("TextBrush").ToBinding();
 
@@ -152,7 +146,6 @@ internal sealed class DesktopEmulationHubWindow : Window
         };
 
         UpdateTabStyles();
-        Opened += (_, _) => _ = RefreshDataAsync();
     }
 
     internal void ActivateEmbedded() => _ = RefreshDataAsync();

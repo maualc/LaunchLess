@@ -53,8 +53,6 @@ internal sealed class ConnectionsWindow : Window
     private readonly StackPanel _metadataHost = new() { Spacing = 10 };
     private readonly TextBlock _statusText;
     private readonly TextBlock _achievementSyncStatusText;
-    private readonly Button _closeBtn;
-    private readonly List<Control> _gamepadStops = [];
 
     private TextBox? _steamApiKeyBox;
     private TextBox? _steamIdBox;
@@ -281,44 +279,26 @@ internal sealed class ConnectionsWindow : Window
             }
         };
 
-        _closeBtn = new Button { Content = Loc.T("UiClose", "Close") };
-        _closeBtn.Click += (_, _) => Close();
-        DockPanel.SetDock(_closeBtn, Dock.Right);
-
         _statusText = new TextBlock
         {
             Foreground = mutedBrush,
             VerticalAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.Wrap
         };
-        var footer = new DockPanel
-        {
-            Margin = new Thickness(30, 4, 30, 14),
-            Children = { _closeBtn, _statusText }
-        };
 
-        var root = new Grid
-        {
-            RowDefinitions = new RowDefinitions("*,Auto")
-        };
-        Grid.SetRow(scroll, 0);
-        Grid.SetRow(footer, 1);
-        root.Children.Add(scroll);
-        root.Children.Add(footer);
-
-        Content = root;
+        Content = scroll;
         Opened += async (_, _) => await RefreshAsync();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && EmbeddedHostWindow is null) { Close(); e.Handled = true; return; }
+        base.OnKeyDown(e);
     }
 
     internal Window? EmbeddedHostWindow { get; set; }
     private Window HostWindow => EmbeddedHostWindow ?? this;
-    internal void ActivateEmbedded()
-    {
-        _closeBtn.IsVisible = false;
-        if (_closeBtn.Parent is Control footerPanel)
-            footerPanel.IsVisible = false;
-        _ = RefreshAsync();
-    }
+    internal void ActivateEmbedded() => _ = RefreshAsync();
     internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
 
     protected override void OnClosed(EventArgs e)
@@ -371,7 +351,6 @@ internal sealed class ConnectionsWindow : Window
         _platformCards.Clear();
         _raHost.Children.Clear();
         _metadataHost.Children.Clear();
-        _gamepadStops.Clear();
 
         var orderedIds = new List<string>(10);
         foreach (var provider in ConnectionProviderRegistry.All.Where(p => !p.Id.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase)))
@@ -521,32 +500,6 @@ internal sealed class ConnectionsWindow : Window
         await RefreshAsync();
         if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
         return retired;
-    }
-
-    internal void HandleGamepad(GamepadNavigationAction action)
-    {
-        if (action == GamepadNavigationAction.Back) { Close(); return; }
-        var visible = _gamepadStops.Where(c => c.IsEnabled && c.IsEffectivelyVisible).ToArray();
-        if (visible.Length == 0) return;
-        var idx = Array.FindIndex(visible, c => c.IsKeyboardFocusWithin);
-        switch (action)
-        {
-            case GamepadNavigationAction.Up or GamepadNavigationAction.Left:
-                visible[Math.Clamp((idx < 0 ? 1 : idx) - 1, 0, visible.Length - 1)].Focus();
-                break;
-            case GamepadNavigationAction.Down or GamepadNavigationAction.Right:
-                visible[Math.Clamp(idx + 1, 0, visible.Length - 1)].Focus();
-                break;
-            case GamepadNavigationAction.Play when idx >= 0 && visible[idx] is Button b:
-                b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                break;
-        }
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape) { Close(); e.Handled = true; return; }
-        base.OnKeyDown(e);
     }
 
     private async Task SyncNowAsync()
@@ -1669,7 +1622,6 @@ internal sealed class ConnectionsWindow : Window
         var btn = new Button { Content = label };
         if (accent) btn.Classes.Add("accent");
         btn.Click += async (_, _) => await RunSafeAsync(action);
-        _gamepadStops.Add(btn);
         return btn;
     }
 

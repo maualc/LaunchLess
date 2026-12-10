@@ -50,7 +50,6 @@ public sealed partial class LibraryWindow : Window
     private InstallGameWindow? _installDialog;
     private GameEditorWindow? _gameEditor;
     private StoreConnectionWindow? _storeDialog;
-    private DownloadsWindow? _downloadsDialog;
     private LibraryEntry[] _entries = [];
     private bool _busy;
     private bool _closed;
@@ -667,13 +666,12 @@ public sealed partial class LibraryWindow : Window
     {
         var foreground = IsActive || _compatibilityDialog?.IsActive == true || _quickMenu?.IsActive == true
             || _videoDialog?.IsActive == true || _saveBackupDialog?.IsActive == true || _profileDialog?.IsActive == true
-            || _updateDialog?.IsActive == true || _installDialog?.IsActive == true || _downloadsDialog?.IsInteractionActive == true
+            || _updateDialog?.IsActive == true || _installDialog?.IsActive == true
             || _storeDialog?.IsActive == true || _cloudSaveDialog?.IsActive == true || _filterDialog?.IsActive == true || _gameEditor?.IsActive == true
             || _insightsDialog?.IsActive == true || _capturesDialog?.IsInteractionActive == true
             || _offersDialog?.IsActive == true || _pluginsDialog?.IsInteractionActive == true
             || _surpriseDialog?.IsActive == true || _externalImportDialog?.IsActive == true
             || _appearanceDialog?.IsActive == true || _metadataSourcesDialog?.IsActive == true
-            || _emulationDialog?.IsActive == true || _connectionsDialog?.IsActive == true
             || _gameGroupDialog?.IsActive == true;
         if (!foreground && _gameSession is null) return;
         var action = _gamepad?.Poll(_gamepadBaseline);
@@ -688,9 +686,7 @@ public sealed partial class LibraryWindow : Window
         if (_appearanceDialog is { } appearance) { appearance.HandleGamepad(action); return; }
         if (_metadataSourcesDialog is { } metadataSources) { metadataSources.HandleGamepad(action); return; }
         if (_gameGroupDialog is { } gameGroups) { gameGroups.HandleGamepad(action); return; }
-        if (_emulationDialog is { } emulation) { emulation.HandleGamepad(action); return; }
         if (_storeDialog is { } activeStore) { activeStore.HandleGamepad(action); return; }
-        if (_connectionsDialog is { } connections) { connections.HandleGamepad(action); return; }
         if (_externalImportDialog is { } externalImport) { externalImport.HandleGamepad(action); return; }
         if (_surpriseDialog is { } surprise) { surprise.HandleGamepad(action); return; }
         if (_pluginsDialog is { } plugins) { plugins.HandleGamepad(action); return; }
@@ -698,8 +694,6 @@ public sealed partial class LibraryWindow : Window
         if (_capturesDialog is { } captures) { captures.HandleGamepad(action); return; }
         if (_insightsDialog is { } insights) { insights.HandleGamepad(action); return; }
         if (_installDialog is { } install) { install.HandleGamepad(action); return; }
-        if (_downloadsDialog is { } downloads) { downloads.HandleGamepad(action); return; }
-        if (_storeDialog is { } store) { store.HandleGamepad(action); return; }
         if (_cloudSaveDialog is { } cloud) { cloud.HandleGamepad(action); return; }
         if (_filterDialog is { } filters) { filters.HandleGamepad(action); return; }
         if (_gameEditor is { } edit) { edit.HandleGamepad(action); return; }
@@ -1645,25 +1639,13 @@ public sealed partial class LibraryWindow : Window
         });
     }
 
-    private async void DownloadsClicked(object? sender, RoutedEventArgs e)
+    private void DownloadsClicked(object? sender, RoutedEventArgs e)
     {
         if (_downloads is not { } downloads) return;
-        if (UseEmbeddedDesktopSections)
-        {
-            var dialog = new DownloadsWindow(downloads, _session?.Store) { EmbeddedHostWindow = this };
-            EmbedSectionWindow("downloads", dialog,
-                onActivate: () => dialog.ActivateEmbedded(),
-                onCleanup: () => dialog.DeactivateEmbedded());
-            return;
-        }
-        await RunLibraryOperationAsync(async () =>
-        {
-            var dialog = new DownloadsWindow(downloads, _session?.Store);
-            _downloadsDialog = dialog;
-            _gamepadBaseline = true;
-            try { await ShowOwnedDialogAsync(dialog); }
-            finally { _downloadsDialog = null; if (!_closed) _gamesView.Focus(); }
-        });
+        var dialog = new DownloadsWindow(downloads, _session?.Store) { EmbeddedHostWindow = this };
+        EmbedSectionWindow("downloads", dialog,
+            onActivate: () => dialog.ActivateEmbedded(),
+            onCleanup: () => dialog.DeactivateEmbedded());
     }
 
     private async Task RunLibraryOperationAsync(Func<Task> operation)

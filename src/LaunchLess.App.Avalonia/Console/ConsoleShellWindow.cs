@@ -200,10 +200,7 @@ public sealed partial class ConsoleShellWindow : Window
 #pragma warning disable CS0067 // Compatibility events kept for LibraryWindow.ConsoleEntry host hooks
     public event Action? QuickMenuRequested;
     public event Action? ReturnToDesktopRequested;
-    public event Action? OpenOffersRequested;
-    public event Action? OpenDownloadsRequested;
     public event Action? OpenConnectionsRequested;
-    public event Action? OpenCapturesRequested;
     public event Action? OpenSettingsRequested;
 #pragma warning restore CS0067
     public event Action<string>? SwitchProfileRequested;

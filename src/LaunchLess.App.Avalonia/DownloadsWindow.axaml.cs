@@ -54,8 +54,6 @@ internal sealed partial class DownloadsWindow : Window
     private bool _busy;
     private bool _closed;
 
-    internal bool IsInteractionActive => IsActive || _schedule?.IsActive == true;
-
     public DownloadsWindow(LinuxDownloadQueue downloads, LibraryStore? store = null)
     {
         _downloads = downloads;
@@ -77,17 +75,12 @@ internal sealed partial class DownloadsWindow : Window
         _sampleTimer.Tick += (_, _) => DrawActivity();
         _downloads.Changed += QueueChanged;
         UpdateToolbarState();
-        Opened += async (_, _) => await InitializeDownloadsViewAsync();
     }
 
     internal Window? EmbeddedHostWindow { get; set; }
     private Window HostWindow => EmbeddedHostWindow ?? this;
 
-    internal void ActivateEmbedded()
-    {
-        Find<Button>("CloseButton").IsVisible = false;
-        _ = InitializeDownloadsViewAsync();
-    }
+    internal void ActivateEmbedded() => _ = InitializeDownloadsViewAsync();
 
     internal void DeactivateEmbedded() => OnClosed(EventArgs.Empty);
 
@@ -135,12 +128,6 @@ internal sealed partial class DownloadsWindow : Window
         _closing.Cancel();
         _closing.Dispose();
         base.OnClosed(e);
-    }
-
-    internal void HandleGamepad(GamepadNavigationAction action)
-    {
-        if (_schedule is { } schedule) { schedule.HandleGamepad(action); return; }
-        if (action == GamepadNavigationAction.Back) { Close(); return; }
     }
 
     private void QueueChanged() => Dispatcher.UIThread.Post(async () => await RefreshAsync());
@@ -618,6 +605,5 @@ internal sealed partial class DownloadsWindow : Window
         }
     }
 
-    private void CloseClicked(object? sender, RoutedEventArgs e) => Close();
     private T Find<T>(string name) where T : Control => this.FindControl<T>(name)!;
 }

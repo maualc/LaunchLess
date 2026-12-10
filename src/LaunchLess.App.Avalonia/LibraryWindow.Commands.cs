@@ -9,8 +9,6 @@ public sealed partial class LibraryWindow
 {
     private CommandPaletteWindow? _commandPalette;
     private MetadataSourcesWindow? _metadataSourcesDialog;
-    private EmulationManagementWindow? _emulationDialog;
-    private ConnectionsWindow? _connectionsDialog;
     private GameGroupManagerWindow? _gameGroupDialog;
     private bool _steamChatOpen;
 
@@ -23,52 +21,42 @@ public sealed partial class LibraryWindow
         _ = OpenGameGroupManagerAsync((_gamesView.SelectedItem as LibraryEntry)?.GameId);
     private void SyncNowClicked(object? sender, RoutedEventArgs e) => _ = TriggerManualSyncAsync();
 
-    private async Task OpenBrowserAsync(string? url = null)
+    private Task OpenBrowserAsync(string? url = null)
     {
         if (_coreServices is not { } core || _closed)
         {
             ShowToast("Core browser services are still initializing.");
-            return;
+            return Task.CompletedTask;
         }
         try
         {
             var win = EmbeddedBrowserWindow.CreateBrowser(core, url);
-            if (UseEmbeddedDesktopSections)
-            {
-                EmbedSectionWindow("more", win, onCleanup: () => win.DeactivateEmbedded());
-                return;
-            }
-            await win.ShowDialog(this);
+            EmbedSectionWindow("more", win, onCleanup: () => win.DeactivateEmbedded());
         }
         catch (Exception ex)
         {
             RecordError("Browser", ex);
         }
+        return Task.CompletedTask;
     }
 
-    private async Task OpenStorefrontsAsync(string? storefrontKey = null)
+    private Task OpenStorefrontsAsync(string? storefrontKey = null)
     {
         if (_coreServices is not { } core || _closed)
         {
             ShowToast("Core storefront services are still initializing.");
-            return;
+            return Task.CompletedTask;
         }
         try
         {
             var win = EmbeddedBrowserWindow.CreateStorefronts(core, storefrontKey);
-            if (UseEmbeddedDesktopSections)
-            {
-                EmbedSectionWindow("stores", win, onCleanup: () => win.DeactivateEmbedded());
-                return;
-            }
-            await win.ShowDialog(this);
-            if (win.CapturedSession && !_closed)
-                await RefreshLibraryAsync();
+            EmbedSectionWindow("stores", win, onCleanup: () => win.DeactivateEmbedded());
         }
         catch (Exception ex)
         {
             RecordError("Storefronts", ex);
         }
+        return Task.CompletedTask;
     }
 
     private async Task OpenSteamChatAsync(string? friendDisplayName = null)
@@ -144,7 +132,7 @@ public sealed partial class LibraryWindow
 
     private async Task ShowConnectionsAsync()
     {
-        if (_session is not { } session || _closed || _connectionsDialog is not null) return;
+        if (_session is not { } session || _closed) return;
         var callbacks = new LinuxConnectionsCallbacks(
             RefreshSteamAsync: () => RunLibraryOperationAsync(RefreshLibraryAsync),
             OpenEpicAsync: async () =>
@@ -186,10 +174,7 @@ public sealed partial class LibraryWindow
                 onCleanup: () => dialog.DeactivateEmbedded());
             return;
         }
-        _connectionsDialog = dialog;
-        _gamepadBaseline = true;
-        try { await ShowOwnedDialogAsync(dialog); }
-        finally { _connectionsDialog = null; if (!_closed) _gamesView.Focus(); }
+        await ShowOwnedDialogAsync(dialog);
     }
 
     private async Task ShowMetadataSourcesAsync()
@@ -224,57 +209,40 @@ public sealed partial class LibraryWindow
         finally { _metadataSourcesDialog = null; if (!_closed) _gamesView.Focus(); }
     }
 
-    private async Task ShowEmulationManagementAsync()
+    private Task ShowEmulationManagementAsync()
     {
-        if (_session is not { } session || _closed || _emulationDialog is not null) return;
-        if (UseEmbeddedDesktopSections)
-        {
-            var hub = new DesktopEmulationHubWindow(
-                session.Store,
-                secrets: _secrets,
-                coreServices: _coreServices,
-                onOpenGame: game =>
-                {
-                    var match = _entries.FirstOrDefault(e => e.Game?.Id == game.Id);
-                    if (match is not null) OpenGameDetailView(match);
-                },
-                onScanRomsAsync: async () =>
-                {
-                    var scanner = new LaunchLess.Desktop.Services.Emulation.RomScannerService(
-                        session.Store,
-                        new LaunchLess.Desktop.Services.Emulation.RomHashCalculator());
-                    var report = await scanner.ScanAndImportAllEnabledFoldersAsync(ct: _closing.Token);
-                    await RefreshLibraryAsync();
-                    await RefreshSidebarFacetsAsync();
-                    ShowToast($"ROM scan complete · {report.Added} added, {report.Updated} updated.");
-                },
-                onLibraryChangedAsync: async () =>
-                {
-                    await RefreshLibraryAsync();
-                    await RefreshSidebarFacetsAsync();
-                })
+        if (_session is not { } session || _closed) return Task.CompletedTask;
+        var hub = new DesktopEmulationHubWindow(
+            session.Store,
+            secrets: _secrets,
+            coreServices: _coreServices,
+            onOpenGame: game =>
             {
-                EmbeddedHostWindow = this
-            };
-            EmbedSectionWindow("emulation", hub,
-                onActivate: () => hub.ActivateEmbedded(),
-                onCleanup: () => hub.DeactivateEmbedded());
-            return;
-        }
-        var dialog = new EmulationManagementWindow(session.Store, secrets: _secrets, romWatchService: _coreServices?.RomWatcher);
-        _emulationDialog = dialog;
-        _gamepadBaseline = true;
-        try { await ShowOwnedDialogAsync(dialog); }
-        finally { _emulationDialog = null; if (!_closed) _gamesView.Focus(); }
-    }
-
-    private async Task OpenNewsFeedManagerAsync()
-    {
-        if (_session is not { } session || _closed) return;
-        var dialog = new NewsFeedManagerWindow(session.Store);
-        await dialog.ShowDialog(this);
-        if (dialog.Changed && !_closed)
-            ShowToast("News feeds updated.");
+                var match = _entries.FirstOrDefault(e => e.Game?.Id == game.Id);
+                if (match is not null) OpenGameDetailView(match);
+            },
+            onScanRomsAsync: async () =>
+            {
+                var scanner = new LaunchLess.Desktop.Services.Emulation.RomScannerService(
+                    session.Store,
+                    new LaunchLess.Desktop.Services.Emulation.RomHashCalculator());
+                var report = await scanner.ScanAndImportAllEnabledFoldersAsync(ct: _closing.Token);
+                await RefreshLibraryAsync();
+                await RefreshSidebarFacetsAsync();
+                ShowToast($"ROM scan complete · {report.Added} added, {report.Updated} updated.");
+            },
+            onLibraryChangedAsync: async () =>
+            {
+                await RefreshLibraryAsync();
+                await RefreshSidebarFacetsAsync();
+            })
+        {
+            EmbeddedHostWindow = this
+        };
+        EmbedSectionWindow("emulation", hub,
+            onActivate: () => hub.ActivateEmbedded(),
+            onCleanup: () => hub.DeactivateEmbedded());
+        return Task.CompletedTask;
     }
 
     private async void ShowCommandPalette()
@@ -295,7 +263,7 @@ public sealed partial class LibraryWindow
             ButtonCommand("ProfilesButton", Loc.T("UiProfiles", "Local profiles"), "Switch or create a local profile", "profile, user"),
             ButtonCommand("ActivityButton", Loc.T("UiActivity", "Profile activity"), "View playtime, streaks and your year in review", "profile, sessions, statistics"),
             ButtonCommand("NewsButton", Loc.T("UiNews", "Gaming news"), "Read the latest gaming headlines", "discovery, RSS, feeds"),
-            new("news-feeds", "Manage news feeds (RSS)", "Add, remove, or toggle RSS gaming news feeds", "news, rss, feeds, sources", "LaunchLess", () => _ = OpenNewsFeedManagerAsync()),
+            new("news-feeds", "Manage news feeds (RSS)", "Add, remove, or toggle RSS gaming news feeds", "news, rss, feeds, sources", "LaunchLess", () => _ = OpenNewsAsync(startInFeedManager: true)),
             ButtonCommand("OffersButton", Loc.T("UiOffers", "Offers and wishlist"), "Browse store deals and track games", "discounts, free, stores"),
             ButtonCommand("PluginsButton", Loc.T("UiPlugins", "Plugins"), "Manage plugin packages and permissions", "extensions, .NET, safe mode"),
             ButtonCommand("ExternalImportButton", Loc.T("UiImportDiagnostics", "Import Heroic / Lutris & Diagnostics"), "Import installed games from Heroic or Lutris, or export sanitized diagnostics", "heroic, lutris, import, diagnostics, logs"),

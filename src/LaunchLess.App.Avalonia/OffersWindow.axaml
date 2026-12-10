@@ -45,13 +45,7 @@
           <ComboBox x:Name="FilterBox" AutomationProperties.Name="Offer type" SelectionChanged="FilterChanged" Width="153" Height="36" />
           <ComboBox x:Name="StoreFilterBox" AutomationProperties.Name="Store filter" SelectionChanged="StoreFilterChanged" Width="136" Height="36" />
           <ComboBox x:Name="CurrencyBox" AutomationProperties.Name="Offer currency" SelectionChanged="CurrencyChanged" Width="152" Height="36" />
-          <!-- Hidden legacy/test-compatibility controls -->
           <TextBox x:Name="CountryBox" IsVisible="False" AutomationProperties.Name="Store country code" MaxLength="2" />
-          <Button x:Name="TabAllButton" IsVisible="False" Click="QuickTabClicked" Tag="0" />
-          <Button x:Name="TabDiscountsButton" IsVisible="False" Click="QuickTabClicked" Tag="1" />
-          <Button x:Name="TabFreeButton" IsVisible="False" Click="QuickTabClicked" Tag="2" />
-          <Button x:Name="TabComingSoonButton" IsVisible="False" Click="QuickTabClicked" Tag="3" />
-          <Button x:Name="TabWishlistButton" IsVisible="False" Click="QuickTabClicked" Tag="4" />
         </StackPanel>
 
         <TextBox x:Name="SearchBox" Grid.Column="1" Height="36" VerticalContentAlignment="Center"
@@ -179,8 +173,6 @@
             </Grid>
 
             <StackPanel x:Name="FeaturedDotsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" />
-            <!-- Hidden strip container kept for compatibility -->
-            <StackPanel x:Name="FeaturedStrip" IsVisible="False" />
           </StackPanel>
         </Border>
 
