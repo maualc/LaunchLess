@@ -144,19 +144,27 @@ public sealed partial class LibraryWindow
         private readonly string _defaultSubtitle;
         private readonly string _emptyMessage;
         private readonly TextBlock _subtitleText;
+        private readonly Button? _manageButton;
         private readonly Button? _refreshButton;
+        private readonly Button? _restoreDefaultsButton;
         private readonly WrapPanel _filterPillsPanel;
         private readonly ScrollViewer _cardsScroll;
         private readonly WrapPanel _cardsWrap;
         private readonly Border _emptyStateCard;
         private readonly TextBlock _emptyStateText;
+        private readonly ScrollViewer _feedManagerScroll;
+        private readonly StackPanel _feedManagerHost;
         private readonly DispatcherTimer _resizeTimer;
         private readonly CancellationTokenSource _closing = new();
         private IReadOnlyList<NewsArticle> _articles;
         private IReadOnlyList<string> _configuredFeeds;
+        private List<string> _managedFeeds = [];
         private string? _selectedFeedKey;
         private double _lastLayoutWidth = -1;
         private bool _refreshing;
+        private bool _managingFeeds;
+        private bool _feedsChangedWhileManaging;
+        private bool _showAllFeedLanguages;
         private bool _closed;
 
         public VisualNewsReaderWindow(
@@ -232,15 +240,25 @@ public sealed partial class LibraryWindow
             };
             if (allowFeedManagement && _store is not null)
             {
-                var manageBtn = new Button
+                _restoreDefaultsButton = new Button
+                {
+                    Content = Loc.T("UiNewsRestoreDefaults", "Restore defaults"),
+                    Padding = new Thickness(14, 7),
+                    MinHeight = 36,
+                    IsVisible = false
+                };
+                _restoreDefaultsButton.Click += async (_, _) => await RestoreDefaultFeedsAsync();
+                headerButtons.Children.Add(_restoreDefaultsButton);
+
+                _manageButton = new Button
                 {
                     Content = Loc.T("UiNewsManageFeeds", "Manage feeds"),
                     Padding = new Thickness(14, 7),
                     MinHeight = 36,
                     FontWeight = FontWeight.SemiBold
                 };
-                manageBtn.Click += async (_, _) => await OpenFeedManagerAsync();
-                headerButtons.Children.Add(manageBtn);
+                _manageButton.Click += async (_, _) => await ToggleFeedManagerAsync();
+                headerButtons.Children.Add(_manageButton);
             }
             if (_reloadAsync is not null)
             {
@@ -312,7 +330,7 @@ public sealed partial class LibraryWindow
                     Padding = new Thickness(14, 8),
                     Margin = new Thickness(0, 18, 0, 0)
                 };
-                emptyManageBtn.Click += async (_, _) => await OpenFeedManagerAsync();
+                emptyManageBtn.Click += async (_, _) => await ToggleFeedManagerAsync();
                 emptyStack.Children.Add(emptyManageBtn);
             }
 
@@ -349,6 +367,15 @@ public sealed partial class LibraryWindow
                 }
             };
 
+            _feedManagerHost = new StackPanel { Spacing = 14, Margin = new Thickness(0, 0, 0, 16) };
+            _feedManagerScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                IsVisible = false,
+                Content = _feedManagerHost
+            };
+
             var root = new Grid
             {
                 Margin = new Thickness(28, 22, 28, 20),
@@ -361,6 +388,8 @@ public sealed partial class LibraryWindow
             root.Children.Add(_filterPillsPanel);
             Grid.SetRow(_cardsScroll, 2);
             root.Children.Add(_cardsScroll);
+            Grid.SetRow(_feedManagerScroll, 2);
+            root.Children.Add(_feedManagerScroll);
 
             if (!_isEmbedded)
             {
@@ -434,30 +463,503 @@ public sealed partial class LibraryWindow
             }
         }
 
-        private async Task OpenFeedManagerAsync()
+        private async Task ToggleFeedManagerAsync()
         {
             if (_store is null || _closed) return;
+            if (_managingFeeds)
+            {
+                _managingFeeds = false;
+                _feedManagerScroll.IsVisible = false;
+                _cardsScroll.IsVisible = true;
+                RebuildFilterPills();
+                if (_manageButton is not null)
+                    _manageButton.Content = Loc.T("UiNewsManageFeeds", "Manage feeds");
+                if (_refreshButton is not null)
+                    _refreshButton.IsVisible = true;
+                if (_restoreDefaultsButton is not null)
+                    _restoreDefaultsButton.IsVisible = false;
+                _subtitleText.Text = _defaultSubtitle;
+                if (_feedsChangedWhileManaging)
+                {
+                    _feedsChangedWhileManaging = false;
+                    await RefreshAsync();
+                }
+                return;
+            }
+
             try
             {
-                // When embedded inside LibraryWindow, `this` is a detached Window that was never shown,
-                // so calling ShowDialog(this) throws InvalidOperationException. Resolve the real host Window
-                // from the attached visual tree (`_cardsScroll`) or the explicit `_ownerWindow`.
-                var owner = TopLevel.GetTopLevel(_cardsScroll) as Window
-                    ?? _ownerWindow
-                    ?? (IsVisible ? this : null);
-                var manager = new NewsFeedManagerWindow(_store);
-                if (owner is not null && owner.IsVisible)
-                    await manager.ShowDialog(owner);
-                else
-                    manager.Show();
-                if (manager.Changed && !_closed)
-                    await RefreshAsync();
+                var saved = await _store.GetPreferenceAsync(NewsFeedCatalog.PreferenceKey, _closing.Token);
+                if (_closed) return;
+                _managedFeeds = (saved is null
+                    ? NewsFeedCatalog.DefaultUrls(LocalizationService.CurrentCode)
+                    : NewsFeedService.ParseFeedUrls(saved))
+                    .Select(u => NewsFeedService.Normalize(u) ?? u.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                _managingFeeds = true;
+                _feedsChangedWhileManaging = false;
+                _filterPillsPanel.IsVisible = false;
+                _cardsScroll.IsVisible = false;
+                _feedManagerScroll.IsVisible = true;
+                if (_manageButton is not null)
+                    _manageButton.Content = "← " + Loc.T("UiNewsBackToNews", "Back to news");
+                if (_refreshButton is not null)
+                    _refreshButton.IsVisible = false;
+                if (_restoreDefaultsButton is not null)
+                    _restoreDefaultsButton.IsVisible = true;
+                _subtitleText.Text = $"{_managedFeeds.Count} / {NewsFeedService.MaximumFeeds}";
+                RebuildEmbeddedFeedManager();
             }
+            catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 if (!_closed)
                     _subtitleText.Text = $"Could not open feed manager: {ex.Message}";
             }
+        }
+
+        private async Task PersistManagedFeedsAsync()
+        {
+            if (_store is null || _closed) return;
+            var serialized = string.Join('\n', _managedFeeds);
+            await _store.SetPreferenceAsync(NewsFeedCatalog.PreferenceKey, serialized, _closing.Token);
+            _configuredFeeds = _managedFeeds.ToArray();
+            _feedsChangedWhileManaging = true;
+            _subtitleText.Text = $"{_managedFeeds.Count} / {NewsFeedService.MaximumFeeds}";
+        }
+
+        private async Task RestoreDefaultFeedsAsync()
+        {
+            if (_store is null || _closed) return;
+            _managedFeeds = NewsFeedCatalog.DefaultUrls(LocalizationService.CurrentCode)
+                .Select(u => NewsFeedService.Normalize(u) ?? u.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            await PersistManagedFeedsAsync();
+            RebuildEmbeddedFeedManager();
+        }
+
+        private void RebuildEmbeddedFeedManager()
+        {
+            if (_closed) return;
+            _feedManagerHost.Children.Clear();
+
+            var active = AvaloniaAppearanceService.Current;
+            var surfaceBrush = AvaloniaAppearanceService.Brush(active, "SurfaceBrush");
+            var raisedBrush = AvaloniaAppearanceService.Brush(active, "RaisedBrush");
+            var lineBrush = AvaloniaAppearanceService.Brush(active, "LineBrush");
+            var mutedBrush = AvaloniaAppearanceService.Brush(active, "MutedBrush");
+            var textBrush = AvaloniaAppearanceService.Brush(active, "TextBrush");
+
+            Border SectionCard(Control child) => new()
+            {
+                Background = surfaceBrush,
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(18),
+                Child = child
+            };
+
+            // 1. Following card (matches Windows NewsFollowedFeeds)
+            var followingHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 12) };
+            followingHeader.Children.Add(new TextBlock
+            {
+                Text = Loc.T("NewsFeedsYours", "Following"),
+                FontSize = 16,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = textBrush,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            var countBadge = new Border
+            {
+                Background = raisedBrush,
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(8, 3),
+                Child = new TextBlock
+                {
+                    Text = $"{_managedFeeds.Count} / {NewsFeedService.MaximumFeeds}",
+                    FontSize = 12,
+                    Foreground = mutedBrush
+                }
+            };
+            Grid.SetColumn(countBadge, 1);
+            followingHeader.Children.Add(countBadge);
+
+            var followingBody = new StackPanel { Spacing = 8 };
+            followingBody.Children.Add(followingHeader);
+            if (_managedFeeds.Count == 0)
+            {
+                followingBody.Children.Add(new TextBlock
+                {
+                    Text = "No feeds followed yet. Follow a source below or add a custom RSS/Atom URL.",
+                    Foreground = mutedBrush,
+                    FontSize = 13
+                });
+            }
+            else
+            {
+                var followingWrap = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 12 };
+                foreach (var url in _managedFeeds.ToArray())
+                {
+                    var capturedUrl = url;
+                    var known = NewsFeedCatalog.Find(capturedUrl);
+                    var displayName = known?.Name ?? NewsFeedCatalog.DisplayName(capturedUrl);
+                    var secondary = known is not null
+                        ? known.Group.ToString()
+                        : (Uri.TryCreate(capturedUrl, UriKind.Absolute, out var u) ? u.Host : capturedUrl);
+
+                    followingWrap.Children.Add(BuildFeedSourceCard(
+                        displayName,
+                        secondary,
+                        capturedUrl,
+                        actionLabel: Loc.T("UiRemove", "Remove"),
+                        accentAction: false,
+                        raisedBrush, lineBrush, textBrush, mutedBrush,
+                        onAction: async () =>
+                        {
+                            _managedFeeds.RemoveAll(f => string.Equals(f, capturedUrl, StringComparison.OrdinalIgnoreCase));
+                            await PersistManagedFeedsAsync();
+                            RebuildEmbeddedFeedManager();
+                        }));
+                }
+                followingBody.Children.Add(followingWrap);
+            }
+            _feedManagerHost.Children.Add(SectionCard(followingBody));
+
+            // 2. Add custom feed card (matches Windows NewsFeedEntry)
+            var customBox = new TextBox
+            {
+                PlaceholderText = "https://example.com/rss.xml",
+                MinHeight = 36
+            };
+            var customStatus = new TextBlock
+            {
+                FontSize = 12,
+                Foreground = mutedBrush,
+                TextWrapping = TextWrapping.Wrap,
+                IsVisible = false
+            };
+            var testBtn = new Button { Content = Loc.T("UiNewsTestFeed", "Test"), MinHeight = 36, Padding = new Thickness(12, 6) };
+            var addBtn = new Button { Content = Loc.T("UiAdd", "Add"), Classes = { "accent" }, MinHeight = 36, Padding = new Thickness(14, 6) };
+
+            async Task AddCustomAsync()
+            {
+                var raw = customBox.Text?.Trim() ?? "";
+                var parsed = NewsFeedService.ParseFeedUrls(raw);
+                if (parsed.Count == 0)
+                {
+                    customStatus.Text = "Enter a valid http:// or https:// RSS/Atom feed URL.";
+                    customStatus.IsVisible = true;
+                    return;
+                }
+                var added = 0;
+                foreach (var url in parsed)
+                {
+                    var norm = NewsFeedService.Normalize(url) ?? url;
+                    if (_managedFeeds.Contains(norm, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (_managedFeeds.Count >= NewsFeedService.MaximumFeeds)
+                    {
+                        customStatus.Text = $"Maximum of {NewsFeedService.MaximumFeeds} feeds reached.";
+                        customStatus.IsVisible = true;
+                        break;
+                    }
+                    _managedFeeds.Add(norm);
+                    added++;
+                }
+                if (added > 0)
+                {
+                    customBox.Text = "";
+                    await PersistManagedFeedsAsync();
+                    RebuildEmbeddedFeedManager();
+                }
+            }
+
+            addBtn.Click += async (_, _) => await AddCustomAsync();
+            customBox.KeyDown += async (_, args) =>
+            {
+                if (args.Key == Key.Enter)
+                {
+                    args.Handled = true;
+                    await AddCustomAsync();
+                }
+            };
+            testBtn.Click += async (_, _) =>
+            {
+                var norm = NewsFeedService.Normalize(customBox.Text);
+                if (norm is null)
+                {
+                    customStatus.Text = "Enter a valid http:// or https:// RSS/Atom feed URL.";
+                    customStatus.IsVisible = true;
+                    return;
+                }
+                testBtn.IsEnabled = false;
+                customStatus.Text = "Testing feed…";
+                customStatus.IsVisible = true;
+                try
+                {
+                    using var svc = new NewsFeedService();
+                    var articles = await svc.RefreshAsync([norm], _closing.Token);
+                    customStatus.Text = articles.Count > 0
+                        ? $"Valid feed — {articles.Count} article(s) found."
+                        : "Reachable, but no articles were parsed.";
+                }
+                catch (Exception ex)
+                {
+                    customStatus.Text = $"Test failed: {ex.Message}";
+                }
+                finally
+                {
+                    testBtn.IsEnabled = true;
+                }
+            };
+
+            var inputRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 8 };
+            inputRow.Children.Add(customBox);
+            Grid.SetColumn(testBtn, 1);
+            inputRow.Children.Add(testBtn);
+            Grid.SetColumn(addBtn, 2);
+            inputRow.Children.Add(addBtn);
+
+            var customStack = new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = Loc.T("NewsFeedsAdd", "Add custom feed"), FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = textBrush },
+                    inputRow,
+                    customStatus
+                }
+            };
+            _feedManagerHost.Children.Add(SectionCard(customStack));
+
+            // 3. Suggested & Official feeds (with site logos, matching Windows)
+            var followedSet = new HashSet<string>(_managedFeeds, StringComparer.OrdinalIgnoreCase);
+            var catalog = _showAllFeedLanguages
+                ? NewsFeedCatalog.All
+                : NewsFeedCatalog.For(LocalizationService.CurrentCode);
+            var available = catalog
+                .Where(s => !followedSet.Contains(NewsFeedService.Normalize(s.Url) ?? s.Url))
+                .ToArray();
+
+            var suggestedHeader = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 12) };
+            suggestedHeader.Children.Add(new TextBlock
+            {
+                Text = Loc.T("NewsFeedsSuggested", "Suggested"),
+                FontSize = 16,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = textBrush,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            var allLangCheck = new CheckBox
+            {
+                Content = Loc.T("UiNewsAllLanguages", "All languages"),
+                IsChecked = _showAllFeedLanguages,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            allLangCheck.IsCheckedChanged += (_, _) =>
+            {
+                _showAllFeedLanguages = allLangCheck.IsChecked == true;
+                RebuildEmbeddedFeedManager();
+            };
+            Grid.SetColumn(allLangCheck, 1);
+            suggestedHeader.Children.Add(allLangCheck);
+
+            var suggestedBody = new StackPanel { Spacing = 14 };
+            suggestedBody.Children.Add(suggestedHeader);
+
+            var groups = new[]
+            {
+                (Title: "Media", Items: available.Where(s => s.Group == NewsFeedGroup.Media).ToArray()),
+                (Title: "Esports", Items: available.Where(s => s.Group == NewsFeedGroup.Esports).ToArray()),
+                (Title: "Official", Items: available.Where(s => s.Group == NewsFeedGroup.Official).ToArray())
+            };
+
+            var anyAvailable = false;
+            foreach (var (groupTitle, items) in groups)
+            {
+                if (items.Length == 0) continue;
+                anyAvailable = true;
+                suggestedBody.Children.Add(new TextBlock
+                {
+                    Text = groupTitle.ToUpperInvariant(),
+                    FontSize = 11.5,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = mutedBrush
+                });
+                var wrap = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 12 };
+                foreach (var src in items)
+                {
+                    var captured = src;
+                    var norm = NewsFeedService.Normalize(captured.Url) ?? captured.Url;
+                    var subtitle = _showAllFeedLanguages
+                        ? $"{captured.Group} · {captured.Language.ToUpperInvariant()}"
+                        : captured.Group.ToString();
+                    wrap.Children.Add(BuildFeedSourceCard(
+                        captured.Name,
+                        subtitle,
+                        norm,
+                        actionLabel: Loc.T("UiFollow", "Follow"),
+                        accentAction: true,
+                        raisedBrush, lineBrush, textBrush, mutedBrush,
+                        onAction: async () =>
+                        {
+                            if (_managedFeeds.Count >= NewsFeedService.MaximumFeeds)
+                            {
+                                _subtitleText.Text = $"Maximum of {NewsFeedService.MaximumFeeds} feeds reached.";
+                                return;
+                            }
+                            if (!_managedFeeds.Contains(norm, StringComparer.OrdinalIgnoreCase))
+                            {
+                                _managedFeeds.Add(norm);
+                                await PersistManagedFeedsAsync();
+                                RebuildEmbeddedFeedManager();
+                            }
+                        }));
+                }
+                suggestedBody.Children.Add(wrap);
+            }
+
+            if (!anyAvailable)
+            {
+                suggestedBody.Children.Add(new TextBlock
+                {
+                    Text = "All suggested feeds are already followed.",
+                    Foreground = mutedBrush,
+                    FontSize = 13
+                });
+            }
+
+            _feedManagerHost.Children.Add(SectionCard(suggestedBody));
+        }
+
+        private Control BuildFeedSourceCard(
+            string name,
+            string subtitle,
+            string feedUrl,
+            string actionLabel,
+            bool accentAction,
+            IBrush raisedBrush,
+            IBrush lineBrush,
+            IBrush textBrush,
+            IBrush mutedBrush,
+            Func<Task> onAction)
+        {
+            var initial = name.FirstOrDefault(char.IsLetterOrDigit);
+            var initialText = new TextBlock
+            {
+                Text = initial == default ? "?" : char.ToUpperInvariant(initial).ToString(),
+                FontSize = 20,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var logoImg = new Image
+            {
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(4)
+            };
+
+            var logoBox = new Border
+            {
+                Width = 44,
+                Height = 44,
+                CornerRadius = new CornerRadius(8),
+                ClipToBounds = true,
+                Background = NewsSourceTint(name, feedUrl, _managedFeeds),
+                Child = new Grid { Children = { initialText, logoImg } }
+            };
+
+            var site = NewsFeedCatalog.SiteOf(feedUrl);
+            if (site is not null)
+            {
+                var candidates = new List<string>(2)
+                {
+                    new Uri(site, "/apple-touch-icon.png").AbsoluteUri,
+                    $"https://www.google.com/s2/favicons?sz=128&domain={Uri.EscapeDataString(site.Host)}"
+                };
+                AvaloniaArtworkCache.LoadIntoImage(
+                    logoImg,
+                    candidates,
+                    decodeWidth: 96,
+                    onLoaded: loaded =>
+                    {
+                        if (loaded && !_closed)
+                        {
+                            initialText.IsVisible = false;
+                            logoBox.Background = Brushes.White;
+                        }
+                    },
+                    _closing.Token);
+            }
+
+            var infoStack = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Spacing = 2,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = name,
+                        FontSize = 13.5,
+                        FontWeight = FontWeight.SemiBold,
+                        Foreground = textBrush,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    },
+                    new TextBlock
+                    {
+                        Text = subtitle,
+                        FontSize = 11.5,
+                        Foreground = mutedBrush,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    }
+                }
+            };
+
+            var actionBtn = new Button
+            {
+                Content = actionLabel,
+                Padding = new Thickness(11, 5),
+                MinHeight = 30,
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            if (accentAction) actionBtn.Classes.Add("accent");
+            actionBtn.Click += async (_, _) =>
+            {
+                actionBtn.IsEnabled = false;
+                try { await onAction(); }
+                finally { if (!_closed) actionBtn.IsEnabled = true; }
+            };
+
+            var cardGrid = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+                ColumnSpacing = 12
+            };
+            cardGrid.Children.Add(logoBox);
+            Grid.SetColumn(infoStack, 1);
+            cardGrid.Children.Add(infoStack);
+            Grid.SetColumn(actionBtn, 2);
+            cardGrid.Children.Add(actionBtn);
+
+            return new Border
+            {
+                Width = 310,
+                Background = raisedBrush,
+                BorderBrush = lineBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 10),
+                Child = cardGrid
+            };
         }
 
         private void RebuildFilterPills()
