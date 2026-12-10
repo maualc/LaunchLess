@@ -278,22 +278,7 @@ public sealed partial class ConsoleShellWindow
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             IsVisible = false,
-            Content = _homeScreenshotsRow,
-            // Smoothstep bottom dissolve into the hero backdrop (matches Windows UpdateHomeBottomFade)
-            OpacityMask = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-                GradientStops =
-                [
-                    new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.0),
-                    new GradientStop(Color.FromArgb(255, 0, 0, 0), 0.54),
-                    new GradientStop(Color.FromArgb(220, 0, 0, 0), 0.68),
-                    new GradientStop(Color.FromArgb(132, 0, 0, 0), 0.81),
-                    new GradientStop(Color.FromArgb(46, 0, 0, 0), 0.92),
-                    new GradientStop(Color.FromArgb(0, 0, 0, 0), 1.0)
-                ]
-            }
+            Content = _homeScreenshotsRow
         };
 
         _homeTrailerAudioButton = new Button
@@ -344,15 +329,37 @@ public sealed partial class ConsoleShellWindow
         _homeLowerStack.Children.Add(screenshotsGrid);
         _homeLowerStack.Children.Add(_homeUtilityPanel);
 
-        _homeRootView = new Grid
+        var viewport = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto,*"),
             ClipToBounds = false
         };
+        _homeRootView = viewport;
         Grid.SetRow(_homeRailScroll, 0);
         Grid.SetRow(_homeLowerStack, 1);
-        _homeRootView.Children.Add(_homeRailScroll);
-        _homeRootView.Children.Add(_homeLowerStack);
+        viewport.Children.Add(_homeRailScroll);
+        viewport.Children.Add(_homeLowerStack);
+
+        // Keep the fade at the bottom of Home while the screenshots slide up into view.
+        var bottomFade = new LinearGradientBrush
+        {
+            GradientStops =
+            [
+                new GradientStop(Colors.Black, 0),
+                new GradientStop(Color.FromArgb(215, 0, 0, 0), 0.25),
+                new GradientStop(Color.FromArgb(128, 0, 0, 0), 0.5),
+                new GradientStop(Color.FromArgb(40, 0, 0, 0), 0.75),
+                new GradientStop(Colors.Transparent, 1)
+            ]
+        };
+        viewport.SizeChanged += (_, e) =>
+        {
+            var height = e.NewSize.Height;
+            var fadeHeight = Math.Clamp(height * 0.065, 44, 96);
+            bottomFade.StartPoint = new RelativePoint(0, height - fadeHeight, RelativeUnit.Absolute);
+            bottomFade.EndPoint = new RelativePoint(0, height, RelativeUnit.Absolute);
+            viewport.OpacityMask = height >= fadeHeight * 3 ? bottomFade : null;
+        };
 
         // Open on first game (or matching _selectedGame), just like Windows ResolveHomeInitialFocus!
         if (_homeCarouselGames.Count > 0)
@@ -1418,6 +1425,7 @@ public sealed partial class ConsoleShellWindow
             {
                 _homeFocusZone = HomeFocusZone.Screenshots;
                 _homeScreenshotIndex = idx;
+                SetHomeStripHidden(true);
                 UpdateHomeSubFocusVisuals();
                 OpenScreenshotGalleryLightbox(_homeScreenshotEntries, idx);
                 args.Handled = true;
