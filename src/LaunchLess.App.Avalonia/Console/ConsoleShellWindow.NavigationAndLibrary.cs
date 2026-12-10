@@ -19,7 +19,22 @@ namespace LaunchLess.App.Avalonia.ConsoleMode;
 
 public sealed partial class ConsoleShellWindow
 {
-    private static readonly SolidColorBrush ConsoleFocusWhiteBrush = new(Color.Parse("#F5F5F5"));
+    private static readonly IBrush ConsoleFocusWhiteBrush = new SolidColorBrush(Color.Parse("#F5F5F5"));
+
+    // ==================== Platinum Trophy Asset (Windows parity: platinum-trophy.png) ====================
+    private Bitmap? _platinumTrophyBitmap;
+
+    private Bitmap? GetPlatinumTrophyBitmap()
+    {
+        if (_platinumTrophyBitmap is not null) return _platinumTrophyBitmap;
+        try
+        {
+            using var stream = AssetLoader.Open(new Uri("avares://LaunchLess.App.Avalonia/Assets/platinum-trophy.png"));
+            _platinumTrophyBitmap = new Bitmap(stream);
+        }
+        catch { }
+        return _platinumTrophyBitmap;
+    }
 
     // ==================== Paginated Console Library + Filter Overlay (Windows parity) ====================
     private int _libraryPageIndex;
@@ -697,6 +712,488 @@ public sealed partial class ConsoleShellWindow
                     _libraryFilterItems[_libraryFilterSelectedIndex].Invoke();
                 }
                 return true;
+        }
+        return true;
+    }
+
+    // ==================== Achievements / Trophies In-Place Focus Navigation (Zero Cover Reload!) ====================
+    private enum TrophyFocusZone { Rarest, Games, Header, Pager }
+    private readonly List<(Border Card, Action Activate)> _trophyRarestCards = [];
+    private readonly List<(Border Card, Action Activate)> _trophyGameCards = [];
+    private readonly List<(Button Button, Action Activate)> _trophyHeaderButtons = [];
+    private readonly List<(Button Button, Action Activate)> _trophyPagerButtons = [];
+    private TrophyFocusZone _trophyFocusZone = TrophyFocusZone.Games;
+    private int _trophyFocusIndex;
+    private int _trophyTotalPages = 1;
+
+    private readonly List<(Border Row, Action Activate)> _perGameAchRows = [];
+    private int _perGameAchRowIndex;
+
+    private void UpdateTrophiesFocusVisuals()
+    {
+        for (var i = 0; i < _trophyRarestCards.Count; i++)
+        {
+            var sel = _trophyFocusZone == TrophyFocusZone.Rarest && i == _trophyFocusIndex;
+            var card = _trophyRarestCards[i].Card;
+            card.BorderBrush = sel ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
+            card.BorderThickness = new Thickness(sel ? 2.5 : 1);
+            if (sel) card.BringIntoView();
+        }
+        for (var i = 0; i < _trophyGameCards.Count; i++)
+        {
+            var sel = _trophyFocusZone == TrophyFocusZone.Games && i == _trophyFocusIndex;
+            var card = _trophyGameCards[i].Card;
+            card.BorderBrush = sel ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
+            card.BorderThickness = new Thickness(sel ? 2.5 : 1);
+            if (sel) card.BringIntoView();
+        }
+        for (var i = 0; i < _trophyHeaderButtons.Count; i++)
+        {
+            var sel = _trophyFocusZone == TrophyFocusZone.Header && i == _trophyFocusIndex;
+            var btn = _trophyHeaderButtons[i].Button;
+            btn.BorderBrush = sel ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
+            btn.BorderThickness = new Thickness(sel ? 2.5 : 1);
+        }
+        for (var i = 0; i < _trophyPagerButtons.Count; i++)
+        {
+            var sel = _trophyFocusZone == TrophyFocusZone.Pager && i == _trophyFocusIndex;
+            var btn = _trophyPagerButtons[i].Button;
+            btn.BorderBrush = sel ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
+            btn.BorderThickness = new Thickness(sel ? 2.5 : 1);
+        }
+    }
+
+    private void UpdatePerGameAchFocusVisuals()
+    {
+        for (var i = 0; i < _perGameAchRows.Count; i++)
+        {
+            var sel = i == _perGameAchRowIndex;
+            var row = _perGameAchRows[i].Row;
+            row.Background = sel ? new SolidColorBrush(Color.FromArgb(38, 255, 255, 255)) : Brushes.Transparent;
+            row.BorderBrush = sel ? ConsoleFocusWhiteBrush : new SolidColorBrush(Color.FromArgb(38, 255, 255, 255));
+            row.BorderThickness = sel ? new Thickness(2) : new Thickness(0, 0, 0, 1);
+            if (sel) row.BringIntoView();
+        }
+    }
+
+    private bool HandleTrophiesDirectionalInput(GamepadNavigationAction action)
+    {
+        if (ActiveSection != ConsoleSection.Trophies) return false;
+
+        if (_achievementsDetailGame is not null)
+        {
+            if (_perGameAchRows.Count == 0) return false;
+            switch (action)
+            {
+                case GamepadNavigationAction.Up:
+                    _perGameAchRowIndex = Math.Max(0, _perGameAchRowIndex - 1);
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdatePerGameAchFocusVisuals();
+                    return true;
+                case GamepadNavigationAction.Down:
+                    _perGameAchRowIndex = Math.Min(_perGameAchRows.Count - 1, _perGameAchRowIndex + 1);
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdatePerGameAchFocusVisuals();
+                    return true;
+                case GamepadNavigationAction.PageUp:
+                    _perGameAchRowIndex = Math.Max(0, _perGameAchRowIndex - 6);
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdatePerGameAchFocusVisuals();
+                    return true;
+                case GamepadNavigationAction.PageDown:
+                    _perGameAchRowIndex = Math.Min(_perGameAchRows.Count - 1, _perGameAchRowIndex + 6);
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdatePerGameAchFocusVisuals();
+                    return true;
+                case GamepadNavigationAction.Play:
+                    if (_perGameAchRowIndex >= 0 && _perGameAchRowIndex < _perGameAchRows.Count)
+                    {
+                        _uiSounds.Play(UiSound.Confirm);
+                        _perGameAchRows[_perGameAchRowIndex].Activate();
+                    }
+                    return true;
+                case GamepadNavigationAction.Left or GamepadNavigationAction.Right:
+                    return true;
+            }
+            return false;
+        }
+
+        if (action == GamepadNavigationAction.PageUp)
+        {
+            if (_trophiesPageIndex > 0) { _trophiesPageIndex--; _trophyFocusZone = TrophyFocusZone.Games; _trophyFocusIndex = 0; _uiSounds.Play(UiSound.Navigate); RenderActiveSection(); }
+            return true;
+        }
+        if (action == GamepadNavigationAction.PageDown)
+        {
+            if (_trophiesPageIndex + 1 < _trophyTotalPages) { _trophiesPageIndex++; _trophyFocusZone = TrophyFocusZone.Games; _trophyFocusIndex = 0; _uiSounds.Play(UiSound.Navigate); RenderActiveSection(); }
+            return true;
+        }
+
+        var gameCols = _trophiesPageIndex == 0 ? 2 : 3;
+        switch (_trophyFocusZone)
+        {
+            case TrophyFocusZone.Games:
+                if (_trophyGameCards.Count == 0)
+                {
+                    if (_trophyHeaderButtons.Count > 0) { _trophyFocusZone = TrophyFocusZone.Header; _trophyFocusIndex = 0; UpdateTrophiesFocusVisuals(); }
+                    return true;
+                }
+                var gRow = _trophyFocusIndex / gameCols;
+                var gCol = _trophyFocusIndex % gameCols;
+                if (action == GamepadNavigationAction.Right)
+                {
+                    if (gCol + 1 < gameCols && _trophyFocusIndex + 1 < _trophyGameCards.Count)
+                    {
+                        _trophyFocusIndex++;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    else if (_trophiesPageIndex + 1 < _trophyTotalPages)
+                    {
+                        _trophiesPageIndex++;
+                        _trophyFocusZone = TrophyFocusZone.Games;
+                        _trophyFocusIndex = gRow * 3;
+                        _uiSounds.Play(UiSound.Navigate);
+                        RenderActiveSection();
+                    }
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Left)
+                {
+                    if (gCol > 0)
+                    {
+                        _trophyFocusIndex--;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    else if (_trophiesPageIndex == 0 && _trophyRarestCards.Count > 0)
+                    {
+                        _trophyFocusZone = TrophyFocusZone.Rarest;
+                        var rRow = Math.Clamp(gRow, 0, Math.Max(0, (_trophyRarestCards.Count - 1) / 4));
+                        _trophyFocusIndex = Math.Min(_trophyRarestCards.Count - 1, rRow * 4 + 3);
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    else if (_trophiesPageIndex > 0)
+                    {
+                        _trophiesPageIndex--;
+                        var prevCols = _trophiesPageIndex == 0 ? 2 : 3;
+                        _trophyFocusZone = TrophyFocusZone.Games;
+                        _trophyFocusIndex = gRow * prevCols + (prevCols - 1);
+                        _uiSounds.Play(UiSound.Navigate);
+                        RenderActiveSection();
+                    }
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Down)
+                {
+                    var next = _trophyFocusIndex + gameCols;
+                    if (next < _trophyGameCards.Count)
+                    {
+                        _trophyFocusIndex = next;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    else if (_trophyPagerButtons.Count > 0)
+                    {
+                        _trophyFocusZone = TrophyFocusZone.Pager;
+                        _trophyFocusIndex = Math.Min(1, _trophyPagerButtons.Count - 1);
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Up)
+                {
+                    if (gRow > 0)
+                    {
+                        _trophyFocusIndex -= gameCols;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    else if (_trophyHeaderButtons.Count > 0)
+                    {
+                        _trophyFocusZone = TrophyFocusZone.Header;
+                        _trophyFocusIndex = 0;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Play)
+                {
+                    _uiSounds.Play(UiSound.Confirm);
+                    _trophyGameCards[_trophyFocusIndex].Activate();
+                    return true;
+                }
+                return true;
+
+            case TrophyFocusZone.Rarest:
+                if (_trophyRarestCards.Count == 0) { _trophyFocusZone = TrophyFocusZone.Games; _trophyFocusIndex = 0; UpdateTrophiesFocusVisuals(); return true; }
+                var rRow2 = _trophyFocusIndex / 4;
+                var rCol2 = _trophyFocusIndex % 4;
+                if (action == GamepadNavigationAction.Right)
+                {
+                    if (rCol2 + 1 < 4 && _trophyFocusIndex + 1 < _trophyRarestCards.Count)
+                    {
+                        _trophyFocusIndex++;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    else if (_trophyGameCards.Count > 0)
+                    {
+                        _trophyFocusZone = TrophyFocusZone.Games;
+                        _trophyFocusIndex = Math.Min(_trophyGameCards.Count - 1, rRow2 * gameCols);
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Left)
+                {
+                    if (rCol2 > 0)
+                    {
+                        _trophyFocusIndex--;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Down)
+                {
+                    if (_trophyFocusIndex + 4 < _trophyRarestCards.Count)
+                    {
+                        _trophyFocusIndex += 4;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Up)
+                {
+                    if (rRow2 > 0)
+                    {
+                        _trophyFocusIndex -= 4;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    else if (_trophyHeaderButtons.Count > 0)
+                    {
+                        _trophyFocusZone = TrophyFocusZone.Header;
+                        _trophyFocusIndex = 0;
+                        _uiSounds.Play(UiSound.Navigate);
+                        UpdateTrophiesFocusVisuals();
+                    }
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Play)
+                {
+                    _uiSounds.Play(UiSound.Confirm);
+                    _trophyRarestCards[_trophyFocusIndex].Activate();
+                    return true;
+                }
+                return true;
+
+            case TrophyFocusZone.Header:
+                if (action == GamepadNavigationAction.Left && _trophyFocusIndex > 0)
+                {
+                    _trophyFocusIndex--;
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdateTrophiesFocusVisuals();
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Right && _trophyFocusIndex + 1 < _trophyHeaderButtons.Count)
+                {
+                    _trophyFocusIndex++;
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdateTrophiesFocusVisuals();
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Down && _trophyGameCards.Count > 0)
+                {
+                    _trophyFocusZone = TrophyFocusZone.Games;
+                    _trophyFocusIndex = 0;
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdateTrophiesFocusVisuals();
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Play && _trophyFocusIndex >= 0 && _trophyFocusIndex < _trophyHeaderButtons.Count)
+                {
+                    _uiSounds.Play(UiSound.Confirm);
+                    _trophyHeaderButtons[_trophyFocusIndex].Activate();
+                    return true;
+                }
+                return true;
+
+            case TrophyFocusZone.Pager:
+                if (action == GamepadNavigationAction.Left && _trophyFocusIndex > 0)
+                {
+                    _trophyFocusIndex--;
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdateTrophiesFocusVisuals();
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Right && _trophyFocusIndex + 1 < _trophyPagerButtons.Count)
+                {
+                    _trophyFocusIndex++;
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdateTrophiesFocusVisuals();
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Up && _trophyGameCards.Count > 0)
+                {
+                    _trophyFocusZone = TrophyFocusZone.Games;
+                    _trophyFocusIndex = Math.Max(0, _trophyGameCards.Count - 1);
+                    _uiSounds.Play(UiSound.Navigate);
+                    UpdateTrophiesFocusVisuals();
+                    return true;
+                }
+                if (action == GamepadNavigationAction.Play && _trophyFocusIndex >= 0 && _trophyFocusIndex < _trophyPagerButtons.Count)
+                {
+                    _uiSounds.Play(UiSound.Confirm);
+                    _trophyPagerButtons[_trophyFocusIndex].Activate();
+                    return true;
+                }
+                return true;
+        }
+        return true;
+    }
+
+    // ==================== Generic Spatial Focus Navigation (Offers, Downloads, Media, Connections, Profile, Settings) ====================
+    private Control? _spatialFocusedControl;
+    private IBrush? _spatialSavedBorderBrush;
+    private Thickness _spatialSavedBorderThickness;
+
+    private void ClearSpatialFocus()
+    {
+        if (_spatialFocusedControl is Border b)
+        {
+            b.BorderBrush = _spatialSavedBorderBrush;
+            b.BorderThickness = _spatialSavedBorderThickness;
+        }
+        else if (_spatialFocusedControl is Button btn)
+        {
+            btn.BorderBrush = _spatialSavedBorderBrush;
+            btn.BorderThickness = _spatialSavedBorderThickness;
+        }
+        _spatialFocusedControl = null;
+    }
+
+    private void ApplySpatialFocus(Control target)
+    {
+        if (ReferenceEquals(_spatialFocusedControl, target)) return;
+        ClearSpatialFocus();
+        _spatialFocusedControl = target;
+        if (target is Border b)
+        {
+            _spatialSavedBorderBrush = b.BorderBrush;
+            _spatialSavedBorderThickness = b.BorderThickness;
+            b.BorderBrush = ConsoleFocusWhiteBrush;
+            b.BorderThickness = new Thickness(2.5);
+        }
+        else if (target is Button btn)
+        {
+            _spatialSavedBorderBrush = btn.BorderBrush;
+            _spatialSavedBorderThickness = btn.BorderThickness;
+            btn.BorderBrush = ConsoleFocusWhiteBrush;
+            btn.BorderThickness = new Thickness(2.5);
+        }
+        target.BringIntoView();
+    }
+
+    private List<Control> CollectSpatialCandidates(Control root)
+    {
+        var candidates = new List<Control>();
+        foreach (var visual in root.GetVisualDescendants())
+        {
+            if (visual is Button { IsEffectivelyVisible: true, IsEnabled: true } btn && btn.Bounds.Width > 8 && btn.Bounds.Height > 8)
+            {
+                candidates.Add(btn);
+            }
+            else if (visual is Border { IsEffectivelyVisible: true, Tag: Action } taggedCard && taggedCard.Bounds.Width > 8 && taggedCard.Bounds.Height > 8)
+            {
+                candidates.Add(taggedCard);
+            }
+        }
+        return candidates;
+    }
+
+
+    private bool HandleGenericSpatialNavigation(GamepadNavigationAction action)
+    {
+        if (_sectionHost.Content is not Control root) return false;
+        if (ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores) return false;
+
+        var candidates = CollectSpatialCandidates(root);
+        if (candidates.Count == 0) return true;
+
+        if (_spatialFocusedControl is null || !candidates.Contains(_spatialFocusedControl))
+        {
+            ApplySpatialFocus(candidates[0]);
+            _uiSounds.Play(UiSound.Navigate);
+            return true;
+        }
+
+        if (action == GamepadNavigationAction.Play)
+        {
+            _uiSounds.Play(UiSound.Confirm);
+            if (_spatialFocusedControl is Button btn)
+                btn.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            else if (_spatialFocusedControl is Border { Tag: Action invoke })
+                invoke();
+            return true;
+        }
+
+        if (action is not (GamepadNavigationAction.Left or GamepadNavigationAction.Right or GamepadNavigationAction.Up or GamepadNavigationAction.Down))
+            return false;
+
+        if (_spatialFocusedControl.TranslatePoint(new Point(_spatialFocusedControl.Bounds.Width / 2, _spatialFocusedControl.Bounds.Height / 2), root) is not { } origin)
+            return true;
+
+        Control? best = null;
+        var bestScore = double.MaxValue;
+        foreach (var cand in candidates)
+        {
+            if (ReferenceEquals(cand, _spatialFocusedControl)) continue;
+            if (cand.TranslatePoint(new Point(cand.Bounds.Width / 2, cand.Bounds.Height / 2), root) is not { } center) continue;
+            var dx = center.X - origin.X;
+            var dy = center.Y - origin.Y;
+
+            double primary, secondary;
+            switch (action)
+            {
+                case GamepadNavigationAction.Right:
+                    if (dx <= 10) continue;
+                    primary = dx; secondary = Math.Abs(dy);
+                    break;
+                case GamepadNavigationAction.Left:
+                    if (dx >= -10) continue;
+                    primary = -dx; secondary = Math.Abs(dy);
+                    break;
+                case GamepadNavigationAction.Down:
+                    if (dy <= 10) continue;
+                    primary = dy; secondary = Math.Abs(dx);
+                    break;
+                case GamepadNavigationAction.Up:
+                    if (dy >= -10) continue;
+                    primary = -dy; secondary = Math.Abs(dx);
+                    break;
+                default:
+                    continue;
+            }
+
+            var score = primary + secondary * 2.4;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = cand;
+            }
+        }
+
+        if (best is not null)
+        {
+            ApplySpatialFocus(best);
+            _uiSounds.Play(UiSound.Navigate);
         }
         return true;
     }

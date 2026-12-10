@@ -839,6 +839,8 @@ public sealed partial class ConsoleShellWindow : Window
         _uiSounds.Dispose();
         _heroBitmapA?.Dispose();
         _heroBitmapB?.Dispose();
+        _platinumTrophyBitmap?.Dispose();
+        _platinumTrophyBitmap = null;
         foreach (var bmp in _coverThumbCache.Values) bmp.Dispose();
         _coverThumbCache.Clear();
         _remoteMediaHttp.Dispose();
@@ -1492,6 +1494,18 @@ public sealed partial class ConsoleShellWindow : Window
             return;
         }
 
+        if (ActiveSection == ConsoleSection.Trophies
+            && action is GamepadNavigationAction.Left or GamepadNavigationAction.Right or GamepadNavigationAction.Up or GamepadNavigationAction.Down or GamepadNavigationAction.PageUp or GamepadNavigationAction.PageDown or GamepadNavigationAction.Play
+            && HandleTrophiesDirectionalInput(action))
+        {
+            return;
+        }
+
+        if (action is GamepadNavigationAction.Left or GamepadNavigationAction.Right or GamepadNavigationAction.Up or GamepadNavigationAction.Down or GamepadNavigationAction.Play
+            && HandleGenericSpatialNavigation(action))
+        {
+            return;
+        }
 
         switch (action)
         {
@@ -1599,6 +1613,7 @@ public sealed partial class ConsoleShellWindow : Window
         _activeSectionIndex = Math.Clamp(index, 0, Sections.Length - 1);
         CloseBrowserOsk();
         CloseConsoleLibraryFiltersModal(silent: true);
+        ClearSpatialFocus();
 
         if (previous == ConsoleSection.GamePage && ActiveSection != ConsoleSection.GamePage)
             StopGamePageTrailer();

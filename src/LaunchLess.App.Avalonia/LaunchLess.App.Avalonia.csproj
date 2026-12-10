@@ -18,6 +18,7 @@
     <Content Include="../LaunchLess.Core/Assets/Themes/THIRD_PARTY.md" Link="THEMES-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LaunchLess.Core/Assets/Avatars/THIRD_PARTY.md" Link="AVATARS-THIRD-PARTY.md" CopyToPublishDirectory="PreserveNewest" />
     <AvaloniaResource Include="../LaunchLess.Core/Assets/Brand/launchless-logo.png" Link="Assets/launchless-logo.png" />
+    <AvaloniaResource Include="../LaunchLess.Core/Assets/Brand/platinum-trophy.png" Link="Assets/platinum-trophy.png" />
     <AvaloniaResource Include="../LaunchLess.Core/Assets/Avatars/*.png" Link="Assets/Avatars/%(Filename)%(Extension)" />
     <AvaloniaResource Include="../LaunchLess.Core/Assets/Wallpapers/*.jpg" Link="Assets/Wallpapers/%(Filename)%(Extension)" />
     <AvaloniaResource Include="../LaunchLess.Core/Assets/Connections/*.svg" Link="Assets/Connections/%(Filename)%(Extension)" />

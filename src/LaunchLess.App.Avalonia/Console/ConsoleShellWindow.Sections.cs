@@ -118,6 +118,11 @@ public sealed partial class ConsoleShellWindow
             _embeddedBrowserView = null;
             try { _ = browser.DisposeAsync(); } catch { }
         }
+        if (_storesWebView is { } stores)
+        {
+            _storesWebView = null;
+            try { _ = stores.DisposeAsync(); } catch { }
+        }
         if (_steamChatView is { } chat)
         {
             _steamChatView = null;
@@ -196,6 +201,11 @@ public sealed partial class ConsoleShellWindow
 
     private Control BuildTrophiesView()
     {
+        _trophyRarestCards.Clear();
+        _trophyGameCards.Clear();
+        _trophyHeaderButtons.Clear();
+        _trophyPagerButtons.Clear();
+
         var allGamesWithAch = _games
             .Where(g => _achievementSummaries.TryGetValue(g.Id, out var s) && s.Total > 0)
             .Select(g => (Game: g, Summary: _achievementSummaries[g.Id]))
@@ -219,22 +229,26 @@ public sealed partial class ConsoleShellWindow
         var sortModes = new (string Id, string Label)[] { ("percent", "Sort: Completion"), ("title", "Sort: Title"), ("store", "Sort: Store") };
         var sortLabel = sortModes.FirstOrDefault(m => m.Id == _trophiesSortMode).Label ?? "Sort: Completion";
 
+        Action syncAction = () => _ = SyncAllTrophiesFromConsoleAsync();
         var syncBtn = ConsoleThemeHelper.MakeConsoleButton(
             _trophiesSyncing ? "Syncing…" : "Sync Achievements",
-            () => _ = SyncAllTrophiesFromConsoleAsync(),
+            syncAction,
             primary: true,
             iconData: ConsoleThemeHelper.IconRefresh,
             minHeight: 44,
             fontSize: 15);
         syncBtn.IsEnabled = !_trophiesSyncing;
 
-        var sortBtn = ConsoleThemeHelper.MakeConsoleButton(sortLabel, () =>
+        Action sortAction = () =>
         {
             var idx = Array.FindIndex(sortModes, m => m.Id == _trophiesSortMode);
             _trophiesSortMode = sortModes[(idx + 1) % sortModes.Length].Id;
             _trophiesPageIndex = 0;
             RenderActiveSection();
-        }, iconData: ConsoleThemeHelper.IconSort, minHeight: 44, fontSize: 14);
+        };
+        var sortBtn = ConsoleThemeHelper.MakeConsoleButton(sortLabel, sortAction, iconData: ConsoleThemeHelper.IconSort, minHeight: 44, fontSize: 14);
+        _trophyHeaderButtons.Add((sortBtn, sortAction));
+        _trophyHeaderButtons.Add((syncBtn, syncAction));
 
         var header = new DockPanel
         {
@@ -294,6 +308,7 @@ public sealed partial class ConsoleShellWindow
         var totalPages = sortedGames.Length <= page0Count
             ? 1
             : 1 + (int)Math.Ceiling((sortedGames.Length - page0Count) / (double)laterPageCount);
+        _trophyTotalPages = totalPages;
         _trophiesPageIndex = Math.Clamp(_trophiesPageIndex, 0, Math.Max(0, totalPages - 1));
 
         var pageGames = _trophiesPageIndex == 0
@@ -301,11 +316,24 @@ public sealed partial class ConsoleShellWindow
             : sortedGames.Skip(page0Count + (_trophiesPageIndex - 1) * laterPageCount).Take(laterPageCount).ToArray();
 
         // Right/Main Games Grid
+        var platinumBmp = GetPlatinumTrophyBitmap();
         var gamesGrid = new UniformGrid { Columns = _trophiesPageIndex == 0 ? 2 : 3 };
         foreach (var (game, summary) in pageGames)
         {
             var captured = game;
+            var cardIndex = _trophyGameCards.Count;
             var isPlat = summary.Total > 0 && summary.Unlocked >= summary.Total;
+            Control platBadge = platinumBmp is not null
+                ? new Image
+                {
+                    Source = platinumBmp,
+                    Width = Bounds.Width >= 1400 ? 64 : 52,
+                    Height = Bounds.Width >= 1400 ? 78 : 64,
+                    Stretch = Stretch.Uniform,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+                : ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 36, ConsoleThemeHelper.PlatinumBrush, 1.8);
+
             var cardContent = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("66,*,Auto"),
@@ -331,8 +359,8 @@ public sealed partial class ConsoleShellWindow
                         [Grid.ColumnProperty] = 2,
                         IsVisible = isPlat,
                         VerticalAlignment = VerticalAlignment.Center,
-                        Padding = new Thickness(6),
-                        Child = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 36, ConsoleThemeHelper.PlatinumBrush, 1.8)
+                        Padding = new Thickness(4, 0, 2, 0),
+                        Child = platBadge
                     }
                 }
             };
@@ -348,9 +376,10 @@ public sealed partial class ConsoleShellWindow
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Child = cardContent
             };
-            gameCard.PointerEntered += (_, _) => gameCard.BorderBrush = ConsoleThemeHelper.AccentBrush;
-            gameCard.PointerExited += (_, _) => gameCard.BorderBrush = ConsoleThemeHelper.LineBrush;
-            gameCard.PointerPressed += (_, _) => OpenGameAchievementsPage(captured);
+            Action openGameAch = () => OpenGameAchievementsPage(captured);
+            gameCard.PointerEntered += (_, _) => { _trophyFocusZone = TrophyFocusZone.Games; _trophyFocusIndex = cardIndex; UpdateTrophiesFocusVisuals(); };
+            gameCard.PointerPressed += (_, e) => { _trophyFocusZone = TrophyFocusZone.Games; _trophyFocusIndex = cardIndex; openGameAch(); e.Handled = true; };
+            _trophyGameCards.Add((gameCard, openGameAch));
             gamesGrid.Children.Add(gameCard);
         }
 
@@ -404,6 +433,7 @@ public sealed partial class ConsoleShellWindow
             foreach (var r in rarest)
             {
                 var captured = r;
+                var rareIdx = _trophyRarestCards.Count;
                 var ach = captured.Achievement;
                 var gameName = _games.FirstOrDefault(g => g.Id == captured.GameId)?.Title ?? "";
                 var fallbackIcon = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 28, ConsoleThemeHelper.GoldBrush, 1.6);
@@ -445,9 +475,10 @@ public sealed partial class ConsoleShellWindow
                     }
                 };
                 ToolTip.SetTip(tile, string.IsNullOrWhiteSpace(gameName) ? ach.Name : $"{ach.Name} ({gameName})");
-                tile.PointerEntered += (_, _) => tile.BorderBrush = ConsoleThemeHelper.AccentBrush;
-                tile.PointerExited += (_, _) => tile.BorderBrush = ConsoleThemeHelper.LineBrush;
-                tile.PointerPressed += (_, _) => ShowRareTrophyOverlay(captured);
+                Action openRare = () => ShowRareTrophyOverlay(captured);
+                tile.PointerEntered += (_, _) => { _trophyFocusZone = TrophyFocusZone.Rarest; _trophyFocusIndex = rareIdx; UpdateTrophiesFocusVisuals(); };
+                tile.PointerPressed += (_, e) => { _trophyFocusZone = TrophyFocusZone.Rarest; _trophyFocusIndex = rareIdx; openRare(); e.Handled = true; };
+                _trophyRarestCards.Add((tile, openRare));
                 rarestGrid.Children.Add(tile);
             }
 
@@ -481,6 +512,18 @@ public sealed partial class ConsoleShellWindow
         }
 
         // Bottom-right pager (matches Windows _libraryPager)
+        Action prevPageAction = () => { if (_trophiesPageIndex > 0) { _trophiesPageIndex--; _trophyFocusZone = TrophyFocusZone.Games; _trophyFocusIndex = 0; RenderActiveSection(); } };
+        Action nextPageAction = () => { if (_trophiesPageIndex + 1 < totalPages) { _trophiesPageIndex++; _trophyFocusZone = TrophyFocusZone.Games; _trophyFocusIndex = 0; RenderActiveSection(); } };
+        var prevPageBtn = ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconBack, "Previous page", prevPageAction, size: 42, iconSize: 16);
+        prevPageBtn.IsEnabled = _trophiesPageIndex > 0;
+        var nextPageBtn = ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconForward, "Next page", nextPageAction, size: 42, iconSize: 16);
+        nextPageBtn.IsEnabled = _trophiesPageIndex + 1 < totalPages;
+        if (totalPages > 1)
+        {
+            _trophyPagerButtons.Add((prevPageBtn, prevPageAction));
+            _trophyPagerButtons.Add((nextPageBtn, nextPageAction));
+        }
+
         var pager = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -490,11 +533,28 @@ public sealed partial class ConsoleShellWindow
             IsVisible = totalPages > 1,
             Children =
             {
-                ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconBack, "Previous page", () => { _trophiesPageIndex = Math.Max(0, _trophiesPageIndex - 1); RenderActiveSection(); }, size: 42, iconSize: 16),
+                prevPageBtn,
                 new TextBlock { Text = $"{_trophiesPageIndex + 1} / {totalPages}", FontSize = 18, Foreground = ConsoleThemeHelper.TextBrush, VerticalAlignment = VerticalAlignment.Center },
-                ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconForward, "Next page", () => { _trophiesPageIndex = Math.Min(totalPages - 1, _trophiesPageIndex + 1); RenderActiveSection(); }, size: 42, iconSize: 16)
+                nextPageBtn
             }
         };
+
+        // Clamp focus zone/index cleanly and paint selector immediately!
+        if (_trophyFocusZone == TrophyFocusZone.Games && _trophyGameCards.Count > 0)
+            _trophyFocusIndex = Math.Clamp(_trophyFocusIndex, 0, _trophyGameCards.Count - 1);
+        else if (_trophyFocusZone == TrophyFocusZone.Rarest && _trophyRarestCards.Count > 0)
+            _trophyFocusIndex = Math.Clamp(_trophyFocusIndex, 0, _trophyRarestCards.Count - 1);
+        else if (_trophyGameCards.Count > 0)
+        {
+            _trophyFocusZone = TrophyFocusZone.Games;
+            _trophyFocusIndex = 0;
+        }
+        else if (_trophyHeaderButtons.Count > 0)
+        {
+            _trophyFocusZone = TrophyFocusZone.Header;
+            _trophyFocusIndex = 0;
+        }
+        UpdateTrophiesFocusVisuals();
 
         return new ScrollViewer
         {
@@ -954,6 +1014,8 @@ public sealed partial class ConsoleShellWindow
                     progressBar.Value = pct;
                     PopulateTrophyTiers(all, pct);
                     rowsHost.Children.Clear();
+                    _perGameAchRows.Clear();
+                    _perGameAchRowIndex = 0;
 
                     if (filtered.Length == 0)
                     {
@@ -1087,15 +1149,20 @@ public sealed partial class ConsoleShellWindow
                             Cursor = new Cursor(StandardCursorType.Hand),
                             Child = rowGrid
                         };
-                        rowSurface.PointerEntered += (_, _) => rowSurface.Background = new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
-                        rowSurface.PointerExited += (_, _) => rowSurface.Background = Brushes.Transparent;
+                        var rowIdx = _perGameAchRows.Count;
+                        Action openRow = () => ShowAchievementDetailOverlay(game.Title, captured, storeLabel);
+                        rowSurface.PointerEntered += (_, _) => { _perGameAchRowIndex = rowIdx; UpdatePerGameAchFocusVisuals(); };
                         rowSurface.PointerPressed += (_, e) =>
                         {
-                            ShowAchievementDetailOverlay(game.Title, captured, storeLabel);
+                            _perGameAchRowIndex = rowIdx;
+                            UpdatePerGameAchFocusVisuals();
+                            openRow();
                             e.Handled = true;
                         };
+                        _perGameAchRows.Add((rowSurface, openRow));
                         rowsHost.Children.Add(rowSurface);
                     }
+                    UpdatePerGameAchFocusVisuals();
                 });
             }
             catch { }
@@ -1866,20 +1933,7 @@ public sealed partial class ConsoleShellWindow
                 }
             });
 
-            var card = new Border
-            {
-                Width = 304,
-                Height = 171,
-                CornerRadius = new CornerRadius(4),
-                ClipToBounds = true,
-                BorderBrush = ConsoleThemeHelper.LineBrush,
-                BorderThickness = new Thickness(1),
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Child = surface
-            };
-            card.PointerEntered += (_, _) => { card.BorderBrush = ConsoleThemeHelper.AccentBrush; card.BorderThickness = new Thickness(2); };
-            card.PointerExited += (_, _) => { card.BorderBrush = ConsoleThemeHelper.LineBrush; card.BorderThickness = new Thickness(1); };
-            card.PointerPressed += (_, _) =>
+            Action openCapture = () =>
             {
                 if (captured.IsVideo)
                 {
@@ -1892,6 +1946,20 @@ public sealed partial class ConsoleShellWindow
                     OpenScreenshotGalleryLightbox(imageGallery, Math.Max(0, idx));
                 }
             };
+            var card = new Border
+            {
+                Tag = openCapture,
+                Width = 304,
+                Height = 171,
+                CornerRadius = new CornerRadius(4),
+                ClipToBounds = true,
+                BorderBrush = ConsoleThemeHelper.LineBrush,
+                BorderThickness = new Thickness(1),
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Child = surface
+            };
+            card.PointerEntered += (_, _) => ApplySpatialFocus(card);
+            card.PointerPressed += (_, e) => { openCapture(); e.Handled = true; };
             grid.Children.Add(card);
         }
 

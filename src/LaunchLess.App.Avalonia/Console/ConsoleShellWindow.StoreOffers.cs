@@ -467,18 +467,14 @@ public sealed partial class ConsoleShellWindow
                 }
             }
         };
+        Action openOffer = () => OpenOfferDetailInConsole(offer);
+        card.Tag = openOffer;
         card.PointerEntered += (_, _) =>
         {
-            card.BorderBrush = ConsoleThemeHelper.AccentBrush;
-            card.BorderThickness = new Thickness(2);
+            ApplySpatialFocus(card);
             onHoverPreview?.Invoke(offer);
         };
-        card.PointerExited += (_, _) =>
-        {
-            card.BorderBrush = ConsoleThemeHelper.LineBrush;
-            card.BorderThickness = new Thickness(1);
-        };
-        card.PointerPressed += (_, _) => OpenOfferDetailInConsole(offer);
+        card.PointerPressed += (_, e) => { openOffer(); e.Handled = true; };
         return card;
     }
 
