@@ -34,9 +34,11 @@ public sealed class VideoSurface : UserControl
 
     internal bool IsPlaying => _rendered && _player?.HasPlaybackPosition() == true;
     internal bool MuteAndLoop { get; set; }
+    internal bool FillViewport { get; set; }
     internal string? CurrentSource => _source;
     internal event Action<string>? PlaybackFailed;
     internal event Action? FirstFrameRendered;
+    internal event Action? PlaybackEnded;
 
     public VideoSurface()
     {
@@ -118,7 +120,7 @@ public sealed class VideoSurface : UserControl
 
     private void StartPlayer(string source)
     {
-        _image.Stretch = MuteAndLoop ? Stretch.UniformToFill : Stretch.Uniform;
+        _image.Stretch = (MuteAndLoop || FillViewport) ? Stretch.UniformToFill : Stretch.Uniform;
         try
         {
             _player = new LibMpvPlayer(QueueFrame, source, MuteAndLoop, _muted ?? MuteAndLoop, _volumePercent);
@@ -141,7 +143,8 @@ public sealed class VideoSurface : UserControl
     {
         Volatile.Write(ref _frameQueued, 0);
         if (!_attached || _player is not { } player) return;
-        if (player.ReadPlaybackError() is { } error)
+        player.PollPlaybackEvents(out var error, out var ended);
+        if (error is not null)
         {
             ReleasePlayer();
             if (!_tryingDashFallback && SteamStoreTrailerProvider.GetDashFallbackUri(_source) is { } dash)
@@ -153,6 +156,15 @@ public sealed class VideoSurface : UserControl
             {
                 PlaybackFailed?.Invoke(error);
             }
+            return;
+        }
+        if (ended && !MuteAndLoop)
+        {
+            var wasRendered = _rendered;
+            _source = null;
+            ReleasePlayer();
+            if (wasRendered)
+                PlaybackEnded?.Invoke();
             return;
         }
 

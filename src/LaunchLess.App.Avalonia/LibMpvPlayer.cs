@@ -9,6 +9,7 @@ internal sealed class LibMpvPlayer : IDisposable
     private const string Library = "libmpv.so.2";
     private const int NoEvent = 0;
     private const int EndFileEvent = 7;
+    private const int FileEof = 0;
     private const int FileError = 4;
     private const int OptionNotFound = -5;
     private const int FlagFormat = 3;
@@ -206,15 +207,29 @@ internal sealed class LibMpvPlayer : IDisposable
 
     public string? ReadPlaybackError()
     {
+        PollPlaybackEvents(out var error, out _);
+        return error;
+    }
+
+    public void PollPlaybackEvents(out string? error, out bool ended)
+    {
+        error = null;
+        ended = false;
         while (true)
         {
             var pointer = mpv_wait_event(_handle, 0);
-            if (pointer == 0) return null;
+            if (pointer == 0) return;
             var message = Marshal.PtrToStructure<PlayerEvent>(pointer);
-            if (message.Id == NoEvent) return null;
+            if (message.Id == NoEvent) return;
             if (message.Id != EndFileEvent || message.Data == 0) continue;
             var reason = Marshal.ReadInt32(message.Data);
-            if (reason == FileError) return ReadError(Marshal.ReadInt32(message.Data, sizeof(int)));
+            if (reason == FileError)
+            {
+                error = ReadError(Marshal.ReadInt32(message.Data, sizeof(int)));
+                return;
+            }
+            if (reason == FileEof)
+                ended = true;
         }
     }
 
