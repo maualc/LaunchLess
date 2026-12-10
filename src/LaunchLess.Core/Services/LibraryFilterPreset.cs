@@ -53,7 +53,8 @@ public sealed record LibraryFilterPreset(
     bool IncludeWithoutHltb = false,
     bool SortDescending = false,
     bool IsPinned = true,
-    FilterSurfaceScope Scope = FilterSurfaceScope.Both)
+    FilterSurfaceScope Scope = FilterSurfaceScope.Both,
+    LinuxPlayabilityFilterMode LinuxPlayability = LinuxPlayabilityFilterMode.Any)
 {
     [JsonIgnore]
     public bool IsBuiltIn { get; init; }
@@ -81,7 +82,8 @@ public sealed record LibraryFilterPreset(
         || IncludeWithoutHltb
         || SortDescending
         || !IsPinned
-        || Scope != FilterSurfaceScope.Both;
+        || Scope != FilterSurfaceScope.Both
+        || LinuxPlayability != LinuxPlayabilityFilterMode.Any;
 
     public static LibraryFilterPreset FromV1(ControllerFilter filter) => new(
         filter.Id,

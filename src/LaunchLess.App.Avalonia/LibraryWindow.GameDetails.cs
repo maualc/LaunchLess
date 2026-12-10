@@ -38,6 +38,165 @@ public sealed partial class LibraryWindow
     private int _steamHistoryOffset;
     private readonly List<FriendPlayHistoryItem> _steamHistoryLoaded = [];
     private string? _steamHistoryAppId;
+    private DispatcherTimer? _playabilityRefreshTimer;
+
+    private void ScheduleLinuxPlayabilityBatch()
+    {
+        if (_closed || _coreServices?.LinuxPlayability is not { } service || _entries.Length == 0) return;
+        service.ScheduleBackgroundBatch(_entries.Select(e => e.SteamAppId ?? e.SteamMediaId));
+    }
+
+    private void OnLinuxPlayabilityUpdated()
+    {
+        if (_closed) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_closed) return;
+            _playabilityRefreshTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+            _playabilityRefreshTimer.Stop();
+            _playabilityRefreshTimer.Tick -= OnPlayabilityRefreshTimerTick;
+            _playabilityRefreshTimer.Tick += OnPlayabilityRefreshTimerTick;
+            _playabilityRefreshTimer.Start();
+        });
+    }
+
+    private void OnPlayabilityRefreshTimerTick(object? sender, EventArgs e)
+    {
+        _playabilityRefreshTimer?.Stop();
+        if (_closed) return;
+
+        if (_quickFilter == "linux-playable"
+            || (_activeFilter is { LinuxPlayability: not LinuxPlayabilityFilterMode.Any }))
+        {
+            FilterGames();
+        }
+
+        if (_showingGameDetail && _gamesView.SelectedItem is LibraryEntry selected)
+        {
+            UpdateGameLinuxPlayabilityBadge(selected);
+        }
+    }
+
+    private void UpdateGameLinuxPlayabilityBadge(LibraryEntry? entry)
+    {
+        var badge = this.FindControl<Button>("LinuxPlayabilityBadge");
+        if (badge is null) return;
+        if (entry is null)
+        {
+            badge.IsVisible = false;
+            return;
+        }
+
+        var report = EvaluateLinuxPlayability(entry);
+        badge.IsVisible = true;
+        if (this.FindControl<TextBlock>("LinuxPlayabilityBadgeText") is { } label)
+            label.Text = report.BadgeLabel;
+
+        if (this.FindControl<global::Avalonia.Controls.Shapes.Ellipse>("LinuxPlayabilityDot") is { } dot)
+        {
+            var hex = report.Status switch
+            {
+                LinuxPlayabilityStatus.Native or LinuxPlayabilityStatus.Playable => "#67E48A",
+                LinuxPlayabilityStatus.Tinker => "#F5B942",
+                LinuxPlayabilityStatus.Unsupported => "#F26D6D",
+                _ => "#94A3B8"
+            };
+            dot.Fill = SolidColorBrush.Parse(hex);
+        }
+
+        ToolTip.SetTip(badge, $"{report.BadgeLabel}\n{report.DetailReason}\nClick to override or refresh.");
+
+        var canOverride = entry.Game is { Id: > 0 } && _coreServices?.LinuxPlayability is not null;
+        if (this.FindControl<MenuItem>("MarkLinuxPlayableMenuItem") is { } markPlayable)
+            markPlayable.IsEnabled = canOverride;
+        if (this.FindControl<MenuItem>("MarkLinuxUnsupportedMenuItem") is { } markUnsupported)
+            markUnsupported.IsEnabled = canOverride;
+        if (this.FindControl<MenuItem>("ClearLinuxOverrideMenuItem") is { } clearOverride)
+            clearOverride.IsEnabled = canOverride && report.IsUserOverride;
+    }
+
+    private async Task ResolveSelectedGameLinuxPlayabilityAsync(LibraryEntry entry, CancellationToken ct)
+    {
+        if (_closed || _coreServices?.LinuxPlayability is not { } service) return;
+        var game = entry.Game ?? (entry.SteamAppId is not null ? CreateDiscoveredSteamGame(entry) : null);
+        if (game is null) return;
+        try
+        {
+            await service.ResolveSingleAsync(game, entry.SteamAppId ?? entry.SteamMediaId, forceRefresh: false, ct);
+            if (_closed || ct.IsCancellationRequested) return;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!_closed && ReferenceEquals(_gamesView.SelectedItem, entry))
+                    UpdateGameLinuxPlayabilityBadge(entry);
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
+    private async void MarkGameLinuxPlayableClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_coreServices?.LinuxPlayability is not { } service
+            || _gamesView.SelectedItem is not LibraryEntry { Game: { Id: > 0 } game } entry)
+            return;
+        try
+        {
+            await service.SetOverrideAsync(game.Id, LinuxPlayabilityStatus.Playable, _closing.Token);
+            if (_closed) return;
+            UpdateGameLinuxPlayabilityBadge(entry);
+            ShowToast($"Marked '{entry.Title}' as playable on Linux.");
+        }
+        catch (Exception ex) { ShowToast($"Could not save compatibility override: {ex.Message}"); }
+    }
+
+    private async void MarkGameLinuxUnsupportedClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_coreServices?.LinuxPlayability is not { } service
+            || _gamesView.SelectedItem is not LibraryEntry { Game: { Id: > 0 } game } entry)
+            return;
+        try
+        {
+            await service.SetOverrideAsync(game.Id, LinuxPlayabilityStatus.Unsupported, _closing.Token);
+            if (_closed) return;
+            UpdateGameLinuxPlayabilityBadge(entry);
+            ShowToast($"Marked '{entry.Title}' as unsupported on Linux.");
+        }
+        catch (Exception ex) { ShowToast($"Could not save compatibility override: {ex.Message}"); }
+    }
+
+    private async void ClearGameLinuxOverrideClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_coreServices?.LinuxPlayability is not { } service
+            || _gamesView.SelectedItem is not LibraryEntry { Game: { Id: > 0 } game } entry)
+            return;
+        try
+        {
+            await service.SetOverrideAsync(game.Id, null, _closing.Token);
+            if (_closed) return;
+            UpdateGameLinuxPlayabilityBadge(entry);
+            ShowToast($"Restored automatic Linux detection for '{entry.Title}'.");
+        }
+        catch (Exception ex) { ShowToast($"Could not clear compatibility override: {ex.Message}"); }
+    }
+
+    private async void RefreshGameLinuxPlayabilityClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_coreServices?.LinuxPlayability is not { } service
+            || _gamesView.SelectedItem is not LibraryEntry entry)
+            return;
+        var game = entry.Game ?? (entry.SteamAppId is not null ? CreateDiscoveredSteamGame(entry) : null);
+        if (game is null) return;
+        try
+        {
+            ShowToast($"Refreshing Linux compatibility for '{entry.Title}'…");
+            var report = await service.ResolveSingleAsync(game, entry.SteamAppId ?? entry.SteamMediaId, forceRefresh: true, _closing.Token);
+            if (_closed) return;
+            UpdateGameLinuxPlayabilityBadge(entry);
+            ShowToast($"{entry.Title}: {report.BadgeLabel}");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { ShowToast($"Could not refresh compatibility data: {ex.Message}"); }
+    }
 
     private void InitializeDesktopGameDetailsHooks()
     {
@@ -170,6 +329,7 @@ public sealed partial class LibraryWindow
         {
             _detailCopies = [];
             _selectedDetailCopy = null;
+            UpdateGameLinuxPlayabilityBadge(null);
             return;
         }
 
@@ -234,6 +394,10 @@ public sealed partial class LibraryWindow
 
         // Update favorite heart buttons (red filled heart when favorite, matching Windows)
         UpdateDetailFavoriteButtons(game?.IsFavorite == true);
+
+        // Update Linux playability compatibility pill & resolve fresh report if uncached
+        UpdateGameLinuxPlayabilityBadge(entry);
+        _ = ResolveSelectedGameLinuxPlayabilityAsync(entry, ct);
 
         // Populate collapsible Details metadata table
         PopulateDetailsMetadataTable(entry, _selectedDetailCopy, snapshot);

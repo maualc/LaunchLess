@@ -165,6 +165,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         HowLongToBeatIndex = new HowLongToBeatLibraryIndex(store);
         SteamGameNews = new SteamGameNewsService();
         DetailsCache = new LocalDetailsDiskCache(profileRoot);
+        LinuxPlayability = new LinuxPlayabilityService(store, Path.Combine(profileRoot, "Cache"), _sharedHttp);
         RetroScraperCredentials = new RetroScraperCredentialStore(store, secrets);
 
         _builtInMetadataProviders =
@@ -253,6 +254,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
     public HowLongToBeatLibraryIndex HowLongToBeatIndex { get; }
     public SteamGameNewsService SteamGameNews { get; }
     internal LocalDetailsDiskCache DetailsCache { get; }
+    public LinuxPlayabilityService LinuxPlayability { get; }
     public CrossPlatformMetadataBatchEngine MetadataBatch { get; private set; }
     public CoreOfferPriceWatchService OfferPriceWatch { get; }
     public CrossPlatformPluginRuntimeCoordinator? PluginRuntime { get; private set; }
@@ -582,7 +584,19 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
             }
         }, ct);
 
-        await Task.WhenAll(offersTask, hltbTask, friendsTask, romTask).ConfigureAwait(false);
+        var playabilityTask = Task.Run(async () =>
+        {
+            try
+            {
+                await LinuxPlayability.InitializeAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                AppDiagnosticsLog.Warning("AvaloniaCoreServices", "Could not initialize LinuxPlayabilityService.", ex);
+            }
+        }, ct);
+
+        await Task.WhenAll(offersTask, hltbTask, friendsTask, romTask, playabilityTask).ConfigureAwait(false);
 
         try
         {
@@ -703,6 +717,7 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
         StoreDetails.Dispose();
         HowLongToBeat.Dispose();
         SteamGameNews.Dispose();
+        LinuxPlayability.Dispose();
         OffersCatalog.FeedUpdated -= OnOffersCatalogFeedUpdated;
         OfferPriceWatch.Dispose();
         OffersCatalog.Dispose();

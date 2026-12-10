@@ -29,12 +29,27 @@ internal sealed partial class LibraryFiltersWindow : Window
         public override string ToString() => Label;
     }
 
+    private sealed record LinuxPlayabilityChoice(LinuxPlayabilityFilterMode Mode, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private static readonly LinuxPlayabilityChoice[] LinuxPlayabilityChoices =
+    [
+        new(LinuxPlayabilityFilterMode.Any, "Any"),
+        new(LinuxPlayabilityFilterMode.PlayableOnLinux, "Playable on Linux (excludes confirmed incompatible)"),
+        new(LinuxPlayabilityFilterMode.ConfirmedPlayableOnly, "Confirmed playable only (Native, Emulated, ProtonDB / Deck)"),
+        new(LinuxPlayabilityFilterMode.NativeOrEmulatedOnly, "Linux Native / Emulated only"),
+        new(LinuxPlayabilityFilterMode.UnsupportedOnly, "Unsupported on Linux only")
+    ];
+
     private static readonly string[] StoreChoices =
         ["Any store", "Steam", "Epic", "GOG", "Itch", "Xbox", "EA", "Ubisoft", "BattleNet", "Amazon", "Rockstar", "Equipo", "Emulador"];
 
     private readonly ListBox _filters;
     private readonly string _search;
     private readonly LibraryStore? _store;
+    private readonly LinuxPlayabilityService? _playability;
     private readonly List<LibraryFilterPreset> _presets;
     private IReadOnlyList<Game>? _games;
     private bool _syncingForm;
@@ -47,12 +62,14 @@ internal sealed partial class LibraryFiltersWindow : Window
         LibraryFilterPreset? current,
         string search,
         LibraryStore? store = null,
-        IReadOnlyList<Game>? games = null)
+        IReadOnlyList<Game>? games = null,
+        LinuxPlayabilityService? playability = null)
     {
         AvaloniaXamlLoader.Load(this);
         _search = search;
         _store = store;
         _games = games;
+        _playability = playability;
         _presets = filters.ToList();
         _filters = Find<ListBox>("PresetsList");
 
@@ -66,6 +83,10 @@ internal sealed partial class LibraryFiltersWindow : Window
         var statusBox = Find<ComboBox>("StatusBox");
         statusBox.ItemsSource = statusChoices;
         statusBox.SelectedIndex = 0;
+
+        var linuxBox = Find<ComboBox>("LinuxPlayabilityBox");
+        linuxBox.ItemsSource = LinuxPlayabilityChoices;
+        linuxBox.SelectedIndex = 0;
 
         RebuildList(current?.Id);
 
@@ -138,6 +159,9 @@ internal sealed partial class LibraryFiltersWindow : Window
             Find<TextBox>("HltbMaxHoursBox").Text = preset?.HltbMaxMinutes is > 0
                 ? (preset.HltbMaxMinutes.Value / 60d).ToString("0.##", CultureInfo.InvariantCulture)
                 : "";
+            var linuxMode = preset?.LinuxPlayability ?? LinuxPlayabilityFilterMode.Any;
+            var linuxBox = Find<ComboBox>("LinuxPlayabilityBox");
+            linuxBox.SelectedItem = LinuxPlayabilityChoices.FirstOrDefault(x => x.Mode == linuxMode) ?? LinuxPlayabilityChoices[0];
             Find<CheckBox>("InstalledCheck").IsChecked = preset?.Installed == true;
             Find<CheckBox>("FavoritesCheck").IsChecked = preset?.Favorites == true;
             Find<CheckBox>("PinnedCheck").IsChecked = preset?.IsPinned ?? true;
@@ -170,6 +194,9 @@ internal sealed partial class LibraryFiltersWindow : Window
             hltbMaxMinutes = (int)Math.Round(hours * 60d);
         }
 
+        var linuxPlayability = (Find<ComboBox>("LinuxPlayabilityBox").SelectedItem as LinuxPlayabilityChoice)?.Mode
+            ?? LinuxPlayabilityFilterMode.Any;
+
         return new LibraryFilterPreset(
             Id: id,
             Name: name,
@@ -182,7 +209,8 @@ internal sealed partial class LibraryFiltersWindow : Window
             Tags: tags.Length > 0 ? tags : null,
             CompletionStatuses: !string.IsNullOrWhiteSpace(statusSel) ? [statusSel] : null,
             HltbMaxMinutes: hltbMaxMinutes,
-            IsPinned: Find<CheckBox>("PinnedCheck").IsChecked == true)
+            IsPinned: Find<CheckBox>("PinnedCheck").IsChecked == true,
+            LinuxPlayability: linuxPlayability)
         {
             IsBuiltIn = false
         };
@@ -217,7 +245,7 @@ internal sealed partial class LibraryFiltersWindow : Window
         label.Text = $"{count} matching game(s)";
     }
 
-    private static int CountMatchingGames(LibraryFilterPreset? preset, IReadOnlyList<Game> games)
+    private int CountMatchingGames(LibraryFilterPreset? preset, IReadOnlyList<Game> games)
     {
         if (preset is null) return games.Count;
         var count = 0;
@@ -230,6 +258,10 @@ internal sealed partial class LibraryFiltersWindow : Window
             if (game.IsHidden && !preset.Hidden) continue;
             if (preset.Favorites && !game.IsFavorite) continue;
             if (preset.Installed && !game.SourceCopies.Any(c => !c.IsRetired && (c.InstallState == "Installed" || !string.IsNullOrWhiteSpace(c.LaunchTarget))))
+                continue;
+            if (preset.LinuxPlayability != LinuxPlayabilityFilterMode.Any
+                && _playability is not null
+                && !_playability.Evaluate(game).MatchesFilter(preset.LinuxPlayability))
                 continue;
 
             if (!string.IsNullOrWhiteSpace(preset.Search))

@@ -59,6 +59,11 @@
             </StackPanel>
           </Grid>
 
+          <StackPanel Spacing="4">
+            <TextBlock Text="Linux compatibility" />
+            <ComboBox x:Name="LinuxPlayabilityBox" HorizontalAlignment="Stretch" SelectionChanged="CriteriaSelectionChanged" />
+          </StackPanel>
+
           <WrapPanel ItemSpacing="14" LineSpacing="6" Margin="0,4,0,0">
             <CheckBox x:Name="InstalledCheck" Content="Installed only" IsCheckedChanged="CriteriaCheckChanged" />
             <CheckBox x:Name="FavoritesCheck" Content="Favorites only" IsCheckedChanged="CriteriaCheckChanged" />

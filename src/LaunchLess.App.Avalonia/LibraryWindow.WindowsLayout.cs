@@ -46,6 +46,7 @@ public sealed partial class LibraryWindow
     [
         ("all", "All"),
         ("installed", "Installed"),
+        ("linux-playable", "Playable on Linux"),
         ("favorites", "Favorites"),
         ("unplayed", "Unplayed"),
         ("recent", "Recently played"),

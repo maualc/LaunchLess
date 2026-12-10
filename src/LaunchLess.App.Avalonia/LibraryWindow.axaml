@@ -391,6 +391,7 @@
                 <WrapPanel x:Name="QuickFiltersBar" ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center">
                   <Button x:Name="QuickFilterAll" Classes="pill-filter accent" Content="{app:Loc UiAll, Fallback='All'}" Tag="all" Click="QuickFilterClicked" />
                   <Button x:Name="QuickFilterInstalled" Classes="pill-filter" Content="{app:Loc UiInstalled, Fallback='Installed'}" Tag="installed" Click="QuickFilterClicked" />
+                  <Button x:Name="QuickFilterLinuxPlayable" Classes="pill-filter" Content="Playable on Linux" Tag="linux-playable" Click="QuickFilterClicked" />
                   <Button x:Name="QuickFilterFavorites" Classes="pill-filter" Content="{app:Loc UiFavorites, Fallback='Favorites'}" Tag="favorites" Click="QuickFilterClicked" />
                   <Button x:Name="QuickFilterUnplayed" Classes="pill-filter" Content="{app:Loc UiUnplayed, Fallback='Unplayed'}" Tag="unplayed" Click="QuickFilterClicked" />
                   <Button x:Name="QuickFilterRecent" Classes="pill-filter" Content="{app:Loc UiRecentlyPlayed, Fallback='Recently played'}" Tag="recent" Click="QuickFilterClicked" />
@@ -624,6 +625,25 @@
 
                 <!-- Secondary Right-Aligned Action Row (matches Windows Favorite, Trash, Edit, Save data + More) -->
                 <DockPanel Margin="30,14,30,6">
+                  <Button x:Name="LinuxPlayabilityBadge" DockPanel.Dock="Left" Height="34" Padding="12,0"
+                          CornerRadius="17" VerticalAlignment="Center" IsVisible="False"
+                          Margin="0,0,10,0">
+                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                      <Ellipse x:Name="LinuxPlayabilityDot" Width="8" Height="8" VerticalAlignment="Center" Fill="#94A3B8" />
+                      <TextBlock x:Name="LinuxPlayabilityBadgeText" FontSize="12" FontWeight="SemiBold"
+                                 VerticalAlignment="Center" Text="Unverified (Linux)" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem x:Name="MarkLinuxPlayableMenuItem" Header="Mark as playable on Linux" Click="MarkGameLinuxPlayableClicked" />
+                        <MenuItem x:Name="MarkLinuxUnsupportedMenuItem" Header="Mark as unsupported on Linux" Click="MarkGameLinuxUnsupportedClicked" />
+                        <MenuItem x:Name="ClearLinuxOverrideMenuItem" Header="Use automatic detection" Click="ClearGameLinuxOverrideClicked" IsEnabled="False" />
+                        <Separator />
+                        <MenuItem Header="Refresh compatibility data" Click="RefreshGameLinuxPlayabilityClicked" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
+
                   <Border x:Name="HoverPreviewBanner" DockPanel.Dock="Left" Background="{DynamicResource SurfaceBrush}"
                           BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4"
                           Padding="10,6" IsVisible="False" VerticalAlignment="Center">

@@ -112,6 +112,7 @@ public sealed partial class LibraryWindow
         {
             ("QuickFilterAll", "all"),
             ("QuickFilterInstalled", "installed"),
+            ("QuickFilterLinuxPlayable", "linux-playable"),
             ("QuickFilterFavorites", "favorites"),
             ("QuickFilterUnplayed", "unplayed"),
             ("QuickFilterRecent", "recent"),
@@ -208,12 +209,44 @@ public sealed partial class LibraryWindow
             var matches = LibraryFilterEngine.EvaluateAll(games, [], preset, _collectionsById, _controllerPreferences,
                 includePartialControllerSupport: _controllerPreferences.GetValueOrDefault("controller.partial") != "false", isConsole: console,
                 installedOnPlatform: (game, copy) => copy is null ? entriesById[game.Id].CanPlay
-                    : _installedCopyIds.Contains(copy.Id) || copy.Store == "Steam" && _installedSteamIds.Contains(copy.ExternalId));
+                    : _installedCopyIds.Contains(copy.Id) || copy.Store == "Steam" && _installedSteamIds.Contains(copy.ExternalId),
+                matchesLinuxPlayability: (game, mode) =>
+                {
+                    var entry = entriesById[game.Id];
+                    return EvaluateLinuxPlayability(game, entry.SteamAppId ?? entry.SteamMediaId).MatchesFilter(mode);
+                });
             filtered = matches.FilteredGames.Select(game => entriesById[game.Id]).ToArray();
         }
 
         filtered = ApplyQuickFilter(filtered);
         return filtered;
+    }
+
+    internal LinuxPlayabilityReport EvaluateLinuxPlayability(LibraryEntry entry)
+    {
+        var game = entry.Game ?? (entry.SteamAppId is not null ? CreateDiscoveredSteamGame(entry) : null);
+        return EvaluateLinuxPlayability(game, entry.SteamAppId ?? entry.SteamMediaId);
+    }
+
+    internal LinuxPlayabilityReport EvaluateLinuxPlayability(Game? game, string? steamAppIdHint = null)
+    {
+        if (_coreServices?.LinuxPlayability is { } service)
+            return service.Evaluate(game, steamAppIdHint);
+
+        if (game is null)
+            return new LinuxPlayabilityReport(LinuxPlayabilityStatus.Unknown, "Unverified (Linux)", "No compatibility data available yet.", "None");
+
+        var copies = game.SourceCopies.Where(c => !c.IsRetired).ToArray();
+        if (copies.Any(c => string.Equals(c.Store, "Emulador", StringComparison.OrdinalIgnoreCase))
+            || string.Equals(game.Platform, "Emulador", StringComparison.OrdinalIgnoreCase))
+        {
+            return new LinuxPlayabilityReport(LinuxPlayabilityStatus.Native, "Emulated (Linux)", "Runs via configured Linux emulator.", "Local");
+        }
+        if (copies.Length > 0 && copies.All(c => string.Equals(c.Store, "Xbox", StringComparison.OrdinalIgnoreCase)))
+        {
+            return new LinuxPlayabilityReport(LinuxPlayabilityStatus.Unsupported, "Unsupported (Xbox PC)", "Microsoft Store / Xbox PC games are not supported natively on Linux.", "Store");
+        }
+        return new LinuxPlayabilityReport(LinuxPlayabilityStatus.Unknown, "Unverified (Linux)", "No compatibility reports cached yet. Most single-player games work via Proton.", "None");
     }
 
     private LibraryEntry[] ApplyQuickFilter(LibraryEntry[] entries)
@@ -222,6 +255,7 @@ public sealed partial class LibraryWindow
         return _quickFilter switch
         {
             "installed" => entries.Where(e => e.CanPlay).ToArray(),
+            "linux-playable" => entries.Where(e => EvaluateLinuxPlayability(e).MatchesFilter(LinuxPlayabilityFilterMode.PlayableOnLinux)).ToArray(),
             "favorites" => entries.Where(e => e.Game?.IsFavorite == true).ToArray(),
             "unplayed" => entries.Where(e => (e.Game?.PlaytimeSeconds ?? 0) == 0 && e.Game?.LastPlayedAtUtc is null).ToArray(),
             "recent" => entries.Where(e => e.Game?.LastPlayedAtUtc is { } played && played >= recentCutoff).ToArray(),
@@ -349,7 +383,14 @@ public sealed partial class LibraryWindow
             var options = LibraryFilterPresetStore.CreateDefaultSmartPresets().Where(preset => !hidden.Contains(preset.Id))
                 .Concat(custom).Where(preset => preset.AppliesTo(console));
             var search = Control<TextBox>("SearchBox");
-            var dialog = new LibraryFiltersWindow(options, _activeFilter, search.Text?.Trim() ?? "");
+            var currentGames = _entries.Select(entry => entry.Game ?? CreateDiscoveredSteamGame(entry)).ToArray();
+            var dialog = new LibraryFiltersWindow(
+                options,
+                _activeFilter,
+                search.Text?.Trim() ?? "",
+                store: session.Store,
+                games: currentGames,
+                playability: _coreServices?.LinuxPlayability);
             _filterDialog = dialog;
             _gamepadBaseline = true;
             try

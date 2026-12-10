@@ -53,7 +53,8 @@ public static class LibraryFilterEngine
         bool isConsole = false,
         bool consoleCompatibleOnly = false,
         IReadOnlyDictionary<long, int>? hltbMainMinutesByGame = null,
-        Func<Game, GameCopy?, bool>? installedOnPlatform = null)
+        Func<Game, GameCopy?, bool>? installedOnPlatform = null,
+        Func<Game, LinuxPlayabilityFilterMode, bool>? matchesLinuxPlayability = null)
     {
         var compiledCounts = new CompiledFilter[presetsToCount.Count];
         var counts = new int[presetsToCount.Count];
@@ -92,14 +93,14 @@ public static class LibraryFilterEngine
                 if (!game.IsHidden && (!isConsole || !consoleCompatibleOnly || IsControllerEligible(bestSupport, includePartialControllerSupport, verifiedOnly: false)))
                     matched.Add(game);
             }
-            else if (Matches(game, compiledActive, isInstalled, bestSupport, searchBlob, hltbMinutes, collectionMembershipsById, includePartialControllerSupport, isConsole, consoleCompatibleOnly, installedOnPlatform))
+            else if (Matches(game, compiledActive, isInstalled, bestSupport, searchBlob, hltbMinutes, collectionMembershipsById, includePartialControllerSupport, isConsole, consoleCompatibleOnly, installedOnPlatform, matchesLinuxPlayability))
             {
                 matched.Add(game);
             }
 
             for (var pIdx = 0; pIdx < compiledCounts.Length; pIdx++)
             {
-                if (Matches(game, compiledCounts[pIdx], isInstalled, bestSupport, searchBlob, hltbMinutes, collectionMembershipsById, includePartialControllerSupport, isConsole, consoleCompatibleOnly, installedOnPlatform))
+                if (Matches(game, compiledCounts[pIdx], isInstalled, bestSupport, searchBlob, hltbMinutes, collectionMembershipsById, includePartialControllerSupport, isConsole, consoleCompatibleOnly, installedOnPlatform, matchesLinuxPlayability))
                     counts[pIdx]++;
             }
         }
@@ -151,7 +152,8 @@ public static class LibraryFilterEngine
         bool includePartialControllerSupport,
         bool isConsole,
         bool consoleCompatibleOnly,
-        Func<Game, GameCopy?, bool>? installedOnPlatform)
+        Func<Game, GameCopy?, bool>? installedOnPlatform,
+        Func<Game, LinuxPlayabilityFilterMode, bool>? matchesLinuxPlayability)
     {
         var preset = compiled.Preset;
 
@@ -167,6 +169,10 @@ public static class LibraryFilterEngine
 
         if (preset.Favorites && !game.IsFavorite) return false;
         if (preset.Installed && !isInstalled) return false;
+        if (preset.LinuxPlayability != LinuxPlayabilityFilterMode.Any
+            && matchesLinuxPlayability is not null
+            && !matchesLinuxPlayability(game, preset.LinuxPlayability))
+            return false;
 
         // Playtime mode
         if (preset.PlaytimeMode == PlaytimeFilterMode.NeverPlayed && (game.PlaytimeSeconds > 0 || game.LastPlayedAtUtc is not null))

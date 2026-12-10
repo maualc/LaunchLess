@@ -273,6 +273,7 @@ public sealed partial class LibraryWindow : Window
         core.SyncCoordinator.SyncCompleted += OnSyncCoordinatorCompleted;
         core.RomWatcher.DirtyFoldersChanged += OnRomFoldersDirty;
         core.Friends.Changed += OnDesktopFriendsChanged;
+        core.LinuxPlayability.CompatibilityUpdated += OnLinuxPlayabilityUpdated;
         _coreServices = core;
         try
         {
@@ -280,6 +281,7 @@ public sealed partial class LibraryWindow : Window
             core.Friends.SetActive(true);
             RefreshDesktopFriendsRail();
             UpdateSyncStatusBadge(core.SyncCoordinator.Status);
+            ScheduleLinuxPlayabilityBatch();
         }
         catch (OperationCanceledException) when (_closed) { }
         catch (Exception ex)
@@ -297,6 +299,7 @@ public sealed partial class LibraryWindow : Window
         core.SyncCoordinator.SyncCompleted -= OnSyncCoordinatorCompleted;
         core.RomWatcher.DirtyFoldersChanged -= OnRomFoldersDirty;
         core.Friends.Changed -= OnDesktopFriendsChanged;
+        core.LinuxPlayability.CompatibilityUpdated -= OnLinuxPlayabilityUpdated;
         try
         {
             await core.LaunchToolRunner.CompleteAllActiveSessionsAsync(runPostExit: false);
@@ -423,6 +426,7 @@ public sealed partial class LibraryWindow : Window
         _audioFocusTimer?.Stop();
         _inlineNotesDebounceTimer?.Stop();
         _steamArtworkTimer?.Stop();
+        _playabilityRefreshTimer?.Stop();
         DisposeCoverLoadTokens();
         DisposeDesktopLocalMusic();
         _detailLoadCts?.Cancel();
@@ -595,6 +599,7 @@ public sealed partial class LibraryWindow : Window
         FilterGames();
         UpdateTrayRecentGames();
         StartBackgroundSteamArtworkLookup();
+        ScheduleLinuxPlayabilityBatch();
         _status.Text = _entries.Length == 0 ? "Add a local game or install a game in Steam to get started."
             : $"{_visibleEntries.Length.ToString("N0", CultureInfo.CurrentCulture)} games";
     }
