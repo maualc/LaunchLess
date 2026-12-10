@@ -6,6 +6,7 @@ Icon=io.github.maualc.LaunchLess
 Terminal=false
 Type=Application
 Categories=Game;
+StartupWMClass=io.github.maualc.LaunchLess
 StartupNotify=true
 Actions=Console;
 

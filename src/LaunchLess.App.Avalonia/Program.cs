@@ -41,8 +41,12 @@ internal static class Program
         if (args.Contains("--software-rendering", StringComparer.Ordinal))
         {
             Environment.SetEnvironmentVariable("LIBGL_ALWAYS_SOFTWARE", "1");
-            application.With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Software] })
+            application.With(new X11PlatformOptions { WmClass = "io.github.maualc.LaunchLess", RenderingMode = [X11RenderingMode.Software] })
                 .With(new WaylandPlatformOptions { GlProfiles = [], UseDmabufSwapchain = false });
+        }
+        else
+        {
+            application.With(new X11PlatformOptions { WmClass = "io.github.maualc.LaunchLess" });
         }
         if (args.Contains("--wayland", StringComparer.Ordinal)
             || (!args.Contains("--prefer-x11", StringComparer.Ordinal)

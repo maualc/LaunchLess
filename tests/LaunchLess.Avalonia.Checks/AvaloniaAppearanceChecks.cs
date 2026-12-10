@@ -42,6 +42,7 @@ internal static class AvaloniaAppearanceChecks
                 await CheckLinuxMetadataAndEmulationParityAsync(root.FullName);
                 await CheckLinuxConnectionsParityAsync(root.FullName);
                 await CheckWizardQuickThemeAndBrowserUiAsync(root.FullName);
+                CheckSidebarCategoryReorder();
                 return true;
             }, CancellationToken.None);
 
@@ -991,6 +992,28 @@ internal static class AvaloniaAppearanceChecks
         }
         using var fs = File.Create(path);
         bmp.Save(fs, new PngBitmapEncoderOptions());
+    }
+
+    private static void CheckSidebarCategoryReorder()
+    {
+        var initial = new[] { "favorites", "all", "collection:1", "collection:2" };
+
+        var movedBefore = SidebarCategoryOrder.Reorder(initial, "collection:2", "favorites", after: false);
+        Check(movedBefore is not null && movedBefore.SequenceEqual(["collection:2", "favorites", "all", "collection:1"]),
+            "Dragging a category above the first category moves it before the target.");
+
+        var movedAfter = SidebarCategoryOrder.Reorder(initial, "favorites", "collection:1", after: true);
+        Check(movedAfter is not null && movedAfter.SequenceEqual(["all", "collection:1", "favorites", "collection:2"]),
+            "Dragging a category below another category moves it after the target.");
+
+        var noOpSame = SidebarCategoryOrder.Reorder(initial, "all", "all", after: false);
+        var noOpAdjacent = SidebarCategoryOrder.Reorder(initial, "favorites", "all", after: false);
+        Check(noOpSame is null && noOpAdjacent is null,
+            "Dropping a category onto itself or into its existing slot is a no-op.");
+
+        var missing = SidebarCategoryOrder.Reorder(initial, "collection:99", "all", after: true);
+        Check(missing is null,
+            "Reordering ignores unknown category keys.");
     }
 
     private static void Check(bool condition, string message)

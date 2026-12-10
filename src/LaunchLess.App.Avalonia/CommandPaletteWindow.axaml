@@ -1,8 +1,9 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:core="using:LaunchLess.Desktop.Services"
+        xmlns:app="using:LaunchLess.App.Avalonia"
         x:Class="LaunchLess.App.Avalonia.CommandPaletteWindow"
         Title="Command palette" Width="560" Height="460" MinWidth="420" MinHeight="280"
+        Icon="avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png"
         WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <Grid Margin="20" RowDefinitions="Auto,*" RowSpacing="12">
     <TextBox x:Name="QueryBox" PlaceholderText="Find a game or command" TextChanged="QueryChanged"
@@ -10,11 +11,37 @@
     <ListBox x:Name="ResultsList" Grid.Row="1" Background="{DynamicResource SurfaceBrush}" DoubleTapped="ResultTapped"
              AutomationProperties.Name="Command results">
       <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="core:CommandPaletteResult">
-          <StackPanel Spacing="3">
-            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
-          </StackPanel>
+        <DataTemplate x:DataType="app:CommandPaletteRow">
+          <Grid ColumnDefinitions="36,*" ColumnSpacing="12" MinHeight="42">
+            <!-- Game cover thumbnail -->
+            <Border Grid.Column="0" Width="30" Height="42" CornerRadius="4" ClipToBounds="True"
+                    Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsVisible="{Binding IsGame}">
+              <Grid>
+                <Path Data="M5,7 H19 C22,7 23,10 23,14 C23,19 20,20 17,16 H7 C4,20 1,19 1,14 C1,10 2,7 5,7 Z"
+                      Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5"
+                      IsVisible="{Binding HasNoCover}" />
+                <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill" />
+              </Grid>
+            </Border>
+
+            <!-- Command vector icon -->
+            <Border Grid.Column="0" Width="34" Height="34" CornerRadius="6"
+                    Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsVisible="{Binding !IsGame}">
+              <Path Data="{Binding IconGeometry}" Width="16" Height="16" Stretch="Uniform" Margin="0"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round" />
+            </Border>
+
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Subtitle}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>

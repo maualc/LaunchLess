@@ -427,6 +427,7 @@ public sealed partial class LibraryWindow : Window
         _inlineNotesDebounceTimer?.Stop();
         _steamArtworkTimer?.Stop();
         _playabilityRefreshTimer?.Stop();
+        _friendsRailDebounceTimer?.Stop();
         DisposeCoverLoadTokens();
         DisposeDesktopLocalMusic();
         _detailLoadCts?.Cancel();
@@ -531,8 +532,10 @@ public sealed partial class LibraryWindow : Window
         _metadataSnapshots = await snapshotsTask;
         _hltbByGameId = await hltbTask;
 
+        var allPrefs = await allPrefsTask;
+        LoadSidebarCategoryOrder(allPrefs.TryGetValue("library.sidebarOrder", out var sidebarOrderJson) ? sidebarOrderJson : null);
         var prefCopyMap = new Dictionary<long, string>();
-        foreach (var kv in await allPrefsTask)
+        foreach (var kv in allPrefs)
         {
             if (kv.Key.StartsWith("game.preferredCopy.", StringComparison.Ordinal)
                 && long.TryParse(kv.Key["game.preferredCopy.".Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var gid)

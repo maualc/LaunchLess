@@ -1060,7 +1060,12 @@ public sealed partial class LibraryWindow
         if (this.FindControl<Button>("DesktopMediaMuteButton") is { } mute)
         {
             mute.IsVisible = isVideo;
-            mute.Content = _desktopMediaMuted ? "🔇" : "🔊";
+            if (this.FindControl<global::Avalonia.Controls.Shapes.Path>("DesktopMediaMuteIcon") is { } icon)
+            {
+                icon.Data = Geometry.Parse(_desktopMediaMuted
+                    ? "M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9 L21,15 M21,9 L16,15"
+                    : "M3,9 H7 L12,5 V19 L7,15 H3 Z M15.5,8.5 A4.5,4.5 0 0 1 15.5,15.5 M18.5,6 A8,8 0 0 1 18.5,18");
+            }
         }
         if (this.FindControl<StackPanel>("DesktopMediaDotsHost") is { } dots)
         {
