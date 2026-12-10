@@ -977,6 +977,7 @@ public sealed partial class ConsoleShellWindow : Window
 
         var inWebSection = ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores
             && !IsConsoleLoading
+            && !_topHeaderFocused
             && !_entryBanner.IsVisible
             && !_idleScreen.IsVisible
             && _consoleQuickMenuOverlay is not { IsVisible: true }
@@ -1459,6 +1460,10 @@ public sealed partial class ConsoleShellWindow : Window
             _virtualKeyboard.HandleGamepad(action);
             return;
         }
+        if (HandleTopHeaderInput(action))
+        {
+            return;
+        }
         if (_virtualPointer.IsVisible)
         {
             if (action == GamepadNavigationAction.Play && _virtualPointer.TryClickUnderPointer(this))
@@ -1472,6 +1477,12 @@ public sealed partial class ConsoleShellWindow : Window
                 return;
         }
 
+        if (ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores
+            && action == GamepadNavigationAction.Up
+            && EnterTopHeaderFocus(ActiveSection))
+        {
+            return;
+        }
 
         if (ActiveSection == ConsoleSection.GamePage
             && action is GamepadNavigationAction.Left or GamepadNavigationAction.Right or GamepadNavigationAction.Up or GamepadNavigationAction.Down or GamepadNavigationAction.PageUp or GamepadNavigationAction.PageDown or GamepadNavigationAction.Play or GamepadNavigationAction.Back
@@ -1611,9 +1622,11 @@ public sealed partial class ConsoleShellWindow : Window
     {
         var previous = ActiveSection;
         _activeSectionIndex = Math.Clamp(index, 0, Sections.Length - 1);
+        ClearTopHeaderFocus();
         CloseBrowserOsk();
         CloseConsoleLibraryFiltersModal(silent: true);
         ClearSpatialFocus();
+        _spatialSavedBeforeHeader = null;
 
         if (previous == ConsoleSection.GamePage && ActiveSection != ConsoleSection.GamePage)
             StopGamePageTrailer();
@@ -2571,6 +2584,7 @@ public sealed partial class ConsoleShellWindow : Window
 
     private void OpenGlobalSearch()
     {
+        ClearTopHeaderFocus();
         _uiSounds.Play(UiSound.OpenPanel);
         var friends = _coreServices?.Friends.Friends.ToArray() ?? [];
         var quickActions = new (string Id, string Title, string Subtitle)[]

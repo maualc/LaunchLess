@@ -544,6 +544,7 @@ public sealed partial class ConsoleShellWindow
         var capturedIndex = railIndex;
         card.PointerPressed += (_, args) =>
         {
+            ClearTopHeaderFocus();
             _homeFocusZone = HomeFocusZone.Rail;
             SetHomeStripHidden(false);
             if (_homeRailIndex == capturedIndex)
@@ -616,6 +617,7 @@ public sealed partial class ConsoleShellWindow
         var capturedIndex = railIndex;
         card.PointerPressed += (_, args) =>
         {
+            ClearTopHeaderFocus();
             _homeFocusZone = HomeFocusZone.Rail;
             SetHomeStripHidden(false);
             if (_homeRailIndex == capturedIndex)
@@ -729,9 +731,9 @@ public sealed partial class ConsoleShellWindow
     private void ApplyHomeSelectionVisuals(bool instant)
     {
         if (_homeRailItems.Count == 0) return;
-        var railFocused = _homeFocusZone == HomeFocusZone.Rail;
+        var railFocused = !_topHeaderFocused && _homeFocusZone == HomeFocusZone.Rail;
         var extraWidth = HomeRailTileSize * (HomeRailSelectedScale - 1.0);
-        var accentBorder = new SolidColorBrush(Color.Parse("#F5F5F5"));
+        var accentBorder = ConsoleFocusWhiteBrush;
 
         for (var i = 0; i < _homeRailItems.Count; i++)
         {
@@ -2206,6 +2208,8 @@ public sealed partial class ConsoleShellWindow
         switch (_homeFocusZone)
         {
             case HomeFocusZone.Rail:
+                if (action == GamepadNavigationAction.Up)
+                    return EnterTopHeaderFocus(ConsoleSection.Home);
                 if (action == GamepadNavigationAction.Left) { MoveHomeRail(-1); return true; }
                 if (action == GamepadNavigationAction.Right) { MoveHomeRail(1); return true; }
                 if (action == GamepadNavigationAction.Down)
@@ -2405,7 +2409,7 @@ public sealed partial class ConsoleShellWindow
         for (var i = 0; i < _homeActionButtons.Count; i++)
         {
             var btn = _homeActionButtons[i];
-            var focused = _homeFocusZone == HomeFocusZone.Actions && i == _homeActionIndex;
+            var focused = !_topHeaderFocused && _homeFocusZone == HomeFocusZone.Actions && i == _homeActionIndex;
             var isFav = Equals(btn.Tag, "home-favorite");
             btn.BorderBrush = focused
                 ? focusBrush
@@ -2415,20 +2419,20 @@ public sealed partial class ConsoleShellWindow
 
         if (_homeAchievementCard is not null)
         {
-            var achFocused = _homeFocusZone == HomeFocusZone.Achievements;
+            var achFocused = !_topHeaderFocused && _homeFocusZone == HomeFocusZone.Achievements;
             _homeAchievementCard.BorderBrush = achFocused ? focusBrush : Brushes.Transparent;
         }
 
         for (var i = 0; i < _homeScreenshotBorders.Count; i++)
         {
-            var focused = _homeFocusZone == HomeFocusZone.Screenshots && i == _homeScreenshotIndex;
+            var focused = !_topHeaderFocused && _homeFocusZone == HomeFocusZone.Screenshots && i == _homeScreenshotIndex;
             _homeScreenshotBorders[i].BorderBrush = focused ? focusBrush : Brushes.Transparent;
             if (focused) _homeScreenshotBorders[i].BringIntoView();
         }
 
         for (var i = 0; i < _homeUtilityCardBorders.Count; i++)
         {
-            var focused = _homeFocusZone == HomeFocusZone.UtilityCards && i == _homeUtilityCardIndex;
+            var focused = !_topHeaderFocused && _homeFocusZone == HomeFocusZone.UtilityCards && i == _homeUtilityCardIndex;
             _homeUtilityCardBorders[i].BorderBrush = focused ? focusBrush : Brushes.Transparent;
             if (focused) _homeUtilityCardBorders[i].BringIntoView();
         }
@@ -2532,6 +2536,7 @@ public sealed partial class ConsoleShellWindow
 
     private void OpenConsoleQuickMenu()
     {
+        ClearTopHeaderFocus();
         if (_consoleQuickMenuOverlay is null || _consoleQuickMenuItemsHost is null) return;
         if (_consoleQuickMenuOverlay.IsVisible)
         {

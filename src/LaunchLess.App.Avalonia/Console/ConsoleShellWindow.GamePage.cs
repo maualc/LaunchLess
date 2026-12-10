@@ -341,7 +341,11 @@ public sealed partial class ConsoleShellWindow
             }
             case GamepadNavigationAction.Up:
             {
-                if (_gamePageBandIndex <= 0) return true;
+                if (_gamePageBandIndex <= 0)
+                {
+                    EnterTopHeaderFocus(_gamePageReturnSection == ConsoleSection.GamePage ? ConsoleSection.Home : _gamePageReturnSection);
+                    return true;
+                }
                 _gamePageBandIndex--;
                 _uiSounds.Play(UiSound.Navigate);
                 ApplyGamePageBandFocusVisuals(activeBands, scrollVertical: true);
@@ -402,7 +406,7 @@ public sealed partial class ConsoleShellWindow
             for (var i = 0; i < band.Items.Count; i++)
             {
                 var item = band.Items[i];
-                var focused = isBandActive && i == band.SelectedIndex;
+                var focused = !_topHeaderFocused && isBandActive && i == band.SelectedIndex;
 
                 if (item.Visual is Border border)
                 {

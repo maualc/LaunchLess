@@ -316,6 +316,7 @@ public sealed partial class ConsoleShellWindow
         };
         card.PointerEntered += (_, _) =>
         {
+            ClearTopHeaderFocus();
             _libraryInPagerBar = false;
             _libraryPageTileIndex = localIndex;
             _selectedGame = game;
@@ -323,6 +324,7 @@ public sealed partial class ConsoleShellWindow
         };
         card.PointerPressed += (_, e) =>
         {
+            ClearTopHeaderFocus();
             _libraryInPagerBar = false;
             _libraryPageTileIndex = localIndex;
             _selectedGame = game;
@@ -336,7 +338,7 @@ public sealed partial class ConsoleShellWindow
     {
         for (var i = 0; i < _libraryPageTiles.Count; i++)
         {
-            var focused = !_libraryInPagerBar && i == _libraryPageTileIndex;
+            var focused = !_topHeaderFocused && !_libraryInPagerBar && i == _libraryPageTileIndex;
             var (card, game) = _libraryPageTiles[i];
             card.BorderBrush = focused ? ConsoleFocusWhiteBrush : Brushes.Transparent;
             card.Background = focused ? new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) : Brushes.Transparent;
@@ -344,7 +346,7 @@ public sealed partial class ConsoleShellWindow
         }
         for (var i = 0; i < _libraryPagerButtons.Count; i++)
         {
-            var focused = _libraryInPagerBar && i == _libraryPagerIndex;
+            var focused = !_topHeaderFocused && _libraryInPagerBar && i == _libraryPagerIndex;
             var btn = _libraryPagerButtons[i].Button;
             btn.BorderBrush = focused ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
             btn.BorderThickness = new Thickness(focused ? 2.5 : 1);
@@ -406,6 +408,10 @@ public sealed partial class ConsoleShellWindow
                         _uiSounds.Play(UiSound.Navigate);
                         UpdateLibraryFocusVisuals();
                     }
+                    else
+                    {
+                        EnterTopHeaderFocus(ConsoleSection.Library);
+                    }
                     return true;
                 case GamepadNavigationAction.Play:
                     if (_libraryPagerIndex >= 0 && _libraryPagerIndex < _libraryPagerButtons.Count)
@@ -422,7 +428,11 @@ public sealed partial class ConsoleShellWindow
         }
 
         if (_libraryPageTiles.Count == 0)
+        {
+            if (action == GamepadNavigationAction.Up)
+                return EnterTopHeaderFocus(ConsoleSection.Library);
             return false;
+        }
 
         var cols = Math.Max(1, _libraryPageColumns);
         var row = _libraryPageTileIndex / cols;
@@ -484,6 +494,10 @@ public sealed partial class ConsoleShellWindow
                     _libraryPageTileIndex = Math.Max(0, _libraryPageTileIndex - cols);
                     _uiSounds.Play(UiSound.Navigate);
                     UpdateLibraryFocusVisuals();
+                }
+                else
+                {
+                    EnterTopHeaderFocus(ConsoleSection.Library);
                 }
                 return true;
 
@@ -733,7 +747,7 @@ public sealed partial class ConsoleShellWindow
     {
         for (var i = 0; i < _trophyRarestCards.Count; i++)
         {
-            var sel = _trophyFocusZone == TrophyFocusZone.Rarest && i == _trophyFocusIndex;
+            var sel = !_topHeaderFocused && _trophyFocusZone == TrophyFocusZone.Rarest && i == _trophyFocusIndex;
             var card = _trophyRarestCards[i].Card;
             card.BorderBrush = sel ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
             card.BorderThickness = new Thickness(sel ? 2.5 : 1);
@@ -741,7 +755,7 @@ public sealed partial class ConsoleShellWindow
         }
         for (var i = 0; i < _trophyGameCards.Count; i++)
         {
-            var sel = _trophyFocusZone == TrophyFocusZone.Games && i == _trophyFocusIndex;
+            var sel = !_topHeaderFocused && _trophyFocusZone == TrophyFocusZone.Games && i == _trophyFocusIndex;
             var card = _trophyGameCards[i].Card;
             card.BorderBrush = sel ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
             card.BorderThickness = new Thickness(sel ? 2.5 : 1);
@@ -749,14 +763,14 @@ public sealed partial class ConsoleShellWindow
         }
         for (var i = 0; i < _trophyHeaderButtons.Count; i++)
         {
-            var sel = _trophyFocusZone == TrophyFocusZone.Header && i == _trophyFocusIndex;
+            var sel = !_topHeaderFocused && _trophyFocusZone == TrophyFocusZone.Header && i == _trophyFocusIndex;
             var btn = _trophyHeaderButtons[i].Button;
             btn.BorderBrush = sel ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
             btn.BorderThickness = new Thickness(sel ? 2.5 : 1);
         }
         for (var i = 0; i < _trophyPagerButtons.Count; i++)
         {
-            var sel = _trophyFocusZone == TrophyFocusZone.Pager && i == _trophyFocusIndex;
+            var sel = !_topHeaderFocused && _trophyFocusZone == TrophyFocusZone.Pager && i == _trophyFocusIndex;
             var btn = _trophyPagerButtons[i].Button;
             btn.BorderBrush = sel ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
             btn.BorderThickness = new Thickness(sel ? 2.5 : 1);
@@ -835,7 +849,12 @@ public sealed partial class ConsoleShellWindow
             case TrophyFocusZone.Games:
                 if (_trophyGameCards.Count == 0)
                 {
-                    if (_trophyHeaderButtons.Count > 0) { _trophyFocusZone = TrophyFocusZone.Header; _trophyFocusIndex = 0; UpdateTrophiesFocusVisuals(); }
+                    if (action == GamepadNavigationAction.Up)
+                    {
+                        if (_trophyHeaderButtons.Count > 0) { _trophyFocusZone = TrophyFocusZone.Header; _trophyFocusIndex = 0; _uiSounds.Play(UiSound.Navigate); UpdateTrophiesFocusVisuals(); }
+                        else EnterTopHeaderFocus(ConsoleSection.Trophies);
+                    }
+                    else if (_trophyHeaderButtons.Count > 0) { _trophyFocusZone = TrophyFocusZone.Header; _trophyFocusIndex = 0; UpdateTrophiesFocusVisuals(); }
                     return true;
                 }
                 var gRow = _trophyFocusIndex / gameCols;
@@ -918,6 +937,10 @@ public sealed partial class ConsoleShellWindow
                         _uiSounds.Play(UiSound.Navigate);
                         UpdateTrophiesFocusVisuals();
                     }
+                    else
+                    {
+                        EnterTopHeaderFocus(ConsoleSection.Trophies);
+                    }
                     return true;
                 }
                 if (action == GamepadNavigationAction.Play)
@@ -984,6 +1007,10 @@ public sealed partial class ConsoleShellWindow
                         _uiSounds.Play(UiSound.Navigate);
                         UpdateTrophiesFocusVisuals();
                     }
+                    else
+                    {
+                        EnterTopHeaderFocus(ConsoleSection.Trophies);
+                    }
                     return true;
                 }
                 if (action == GamepadNavigationAction.Play)
@@ -995,6 +1022,11 @@ public sealed partial class ConsoleShellWindow
                 return true;
 
             case TrophyFocusZone.Header:
+                if (action == GamepadNavigationAction.Up)
+                {
+                    EnterTopHeaderFocus(ConsoleSection.Trophies);
+                    return true;
+                }
                 if (action == GamepadNavigationAction.Left && _trophyFocusIndex > 0)
                 {
                     _trophyFocusIndex--;
@@ -1059,6 +1091,210 @@ public sealed partial class ConsoleShellWindow
         return true;
     }
 
+    // ==================== Top Navigation Bar Focus Traversal (Windows Parity) ====================
+    private bool _topHeaderFocused;
+    private int _topHeaderFocusIndex;
+    private Control? _spatialSavedBeforeHeader;
+
+    private List<(Button Button, ConsoleSection? Section)> GetVisibleTopHeaderTargets()
+    {
+        var list = new List<(Button, ConsoleSection?)>();
+        if (!_topHeaderBar.IsVisible) return list;
+
+        foreach (var tab in _topNavTabs)
+        {
+            if (tab.Button.IsVisible && tab.Button.IsEnabled)
+                list.Add((tab.Button, tab.Section));
+        }
+
+        if (_headerUtilitiesPanel.IsVisible)
+        {
+            foreach (var child in _headerUtilitiesPanel.Children)
+            {
+                if (child is Button { IsVisible: true, IsEnabled: true } utilBtn)
+                    list.Add((utilBtn, null));
+            }
+        }
+
+        return list;
+    }
+
+    private void UpdateTopHeaderFocusVisuals()
+    {
+        var targets = GetVisibleTopHeaderTargets();
+        Button? focusedButton = null;
+        if (_topHeaderFocused && targets.Count > 0)
+        {
+            _topHeaderFocusIndex = Math.Clamp(_topHeaderFocusIndex, 0, targets.Count - 1);
+            focusedButton = targets[_topHeaderFocusIndex].Button;
+        }
+
+        foreach (var tab in _topNavTabs)
+        {
+            var isFocused = ReferenceEquals(tab.Button, focusedButton);
+            tab.Button.BorderBrush = isFocused ? ConsoleFocusWhiteBrush : Brushes.Transparent;
+            tab.Button.Background = isFocused ? new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)) : Brushes.Transparent;
+            if (isFocused) tab.Button.BringIntoView();
+        }
+
+        foreach (var child in _headerUtilitiesPanel.Children)
+        {
+            if (child is Button utilBtn)
+            {
+                var isFocused = ReferenceEquals(utilBtn, focusedButton);
+                utilBtn.BorderBrush = isFocused ? ConsoleFocusWhiteBrush : Brushes.Transparent;
+                utilBtn.Background = isFocused ? new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)) : Brushes.Transparent;
+                if (isFocused) utilBtn.BringIntoView();
+            }
+        }
+    }
+
+    private void ClearTopHeaderFocus()
+    {
+        if (!_topHeaderFocused) return;
+        _topHeaderFocused = false;
+        UpdateTopHeaderFocusVisuals();
+    }
+
+    private bool EnterTopHeaderFocus(ConsoleSection? preferredSection = null)
+    {
+        var targets = GetVisibleTopHeaderTargets();
+        if (targets.Count == 0) return false;
+
+        var sec = preferredSection ?? ActiveSection;
+        if (sec == ConsoleSection.GamePage)
+            sec = _gamePageReturnSection == ConsoleSection.GamePage ? ConsoleSection.Home : _gamePageReturnSection;
+
+        var chosen = targets.FindIndex(t => t.Section == sec);
+        if (chosen < 0 && _consoleQuickMenuButton is not null)
+            chosen = targets.FindIndex(t => ReferenceEquals(t.Button, _consoleQuickMenuButton));
+        if (chosen < 0) chosen = 0;
+
+        if (_spatialFocusedControl is not null)
+        {
+            _spatialSavedBeforeHeader = _spatialFocusedControl;
+            ClearSpatialFocus();
+        }
+
+        _topHeaderFocused = true;
+        _topHeaderFocusIndex = chosen;
+        RefreshCurrentSectionFocusVisuals(enteringSection: false);
+        UpdateTopHeaderFocusVisuals();
+        _uiSounds.Play(UiSound.Navigate);
+
+        if (FocusManager?.GetFocusedElement() is Button)
+            Focus();
+
+        return true;
+    }
+
+    private void ExitTopHeaderFocus(bool playSound = true)
+    {
+        if (!_topHeaderFocused) return;
+        _topHeaderFocused = false;
+        UpdateTopHeaderFocusVisuals();
+        RefreshCurrentSectionFocusVisuals(enteringSection: true);
+        if (playSound)
+            _uiSounds.Play(UiSound.Navigate);
+    }
+
+    private void RefreshCurrentSectionFocusVisuals(bool enteringSection)
+    {
+        switch (ActiveSection)
+        {
+            case ConsoleSection.Home when _activeHomeSubPage is null:
+                ApplyHomeSelectionVisuals(instant: false);
+                UpdateHomeSubFocusVisuals();
+                break;
+            case ConsoleSection.Library:
+                UpdateLibraryFocusVisuals();
+                break;
+            case ConsoleSection.Trophies when _achievementsDetailGame is null:
+                UpdateTrophiesFocusVisuals();
+                break;
+            case ConsoleSection.GamePage:
+                var activeBands = _gamePageBands.Where(b => b.Items.Count > 0).ToList();
+                if (activeBands.Count > 0)
+                    ApplyGamePageBandFocusVisuals(activeBands, scrollVertical: false);
+                break;
+            case ConsoleSection.Browser:
+            case ConsoleSection.Stores:
+                break;
+            default:
+                if (enteringSection)
+                    RestoreSpatialFocus();
+                break;
+        }
+    }
+
+    private bool HandleTopHeaderInput(GamepadNavigationAction action)
+    {
+        if (!_topHeaderFocused) return false;
+        var targets = GetVisibleTopHeaderTargets();
+        if (targets.Count == 0)
+        {
+            ClearTopHeaderFocus();
+            return false;
+        }
+
+        _topHeaderFocusIndex = Math.Clamp(_topHeaderFocusIndex, 0, targets.Count - 1);
+        switch (action)
+        {
+            case GamepadNavigationAction.Left:
+                _topHeaderFocusIndex = (_topHeaderFocusIndex - 1 + targets.Count) % targets.Count;
+                _uiSounds.Play(UiSound.Navigate);
+                UpdateTopHeaderFocusVisuals();
+                return true;
+
+            case GamepadNavigationAction.Right:
+                _topHeaderFocusIndex = (_topHeaderFocusIndex + 1) % targets.Count;
+                _uiSounds.Play(UiSound.Navigate);
+                UpdateTopHeaderFocusVisuals();
+                return true;
+
+            case GamepadNavigationAction.Up:
+                return true;
+
+            case GamepadNavigationAction.Down:
+                ExitTopHeaderFocus(playSound: true);
+                return true;
+
+            case GamepadNavigationAction.Back:
+                ExitTopHeaderFocus(playSound: false);
+                _uiSounds.Play(UiSound.Back);
+                return true;
+
+            case GamepadNavigationAction.Play:
+            {
+                var target = targets[_topHeaderFocusIndex];
+                if (target.Section is { } sec)
+                {
+                    if (sec == ActiveSection && _activeHomeSubPage is null && _achievementsDetailGame is null)
+                    {
+                        ExitTopHeaderFocus(playSound: false);
+                        _uiSounds.Play(UiSound.Confirm);
+                    }
+                    else
+                    {
+                        _activeHomeSubPage = null;
+                        _achievementsDetailGame = null;
+                        NavigateToSection((int)sec);
+                    }
+                }
+                else
+                {
+                    ClearTopHeaderFocus();
+                    _uiSounds.Play(UiSound.Confirm);
+                    target.Button.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                }
+                return true;
+            }
+
+            default:
+                return false;
+        }
+    }
+
     // ==================== Generic Spatial Focus Navigation (Offers, Downloads, Media, Connections, Profile, Settings) ====================
     private Control? _spatialFocusedControl;
     private IBrush? _spatialSavedBorderBrush;
@@ -1118,6 +1354,23 @@ public sealed partial class ConsoleShellWindow
         return candidates;
     }
 
+    private void RestoreSpatialFocus()
+    {
+        if (_sectionHost.Content is not Control root) return;
+        var candidates = CollectSpatialCandidates(root);
+        if (candidates.Count == 0) return;
+
+        if (_spatialSavedBeforeHeader is not null && candidates.Contains(_spatialSavedBeforeHeader))
+        {
+            var saved = _spatialSavedBeforeHeader;
+            _spatialSavedBeforeHeader = null;
+            ApplySpatialFocus(saved);
+            return;
+        }
+
+        _spatialSavedBeforeHeader = null;
+        ApplySpatialFocus(candidates[0]);
+    }
 
     private bool HandleGenericSpatialNavigation(GamepadNavigationAction action)
     {
@@ -1125,10 +1378,20 @@ public sealed partial class ConsoleShellWindow
         if (ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores) return false;
 
         var candidates = CollectSpatialCandidates(root);
-        if (candidates.Count == 0) return true;
+        if (candidates.Count == 0)
+        {
+            if (action == GamepadNavigationAction.Up)
+                EnterTopHeaderFocus(ActiveSection);
+            return true;
+        }
 
         if (_spatialFocusedControl is null || !candidates.Contains(_spatialFocusedControl))
         {
+            if (action == GamepadNavigationAction.Up)
+            {
+                EnterTopHeaderFocus(ActiveSection);
+                return true;
+            }
             ApplySpatialFocus(candidates[0]);
             _uiSounds.Play(UiSound.Navigate);
             return true;
@@ -1194,6 +1457,10 @@ public sealed partial class ConsoleShellWindow
         {
             ApplySpatialFocus(best);
             _uiSounds.Play(UiSound.Navigate);
+        }
+        else if (action == GamepadNavigationAction.Up)
+        {
+            EnterTopHeaderFocus(ActiveSection);
         }
         return true;
     }
