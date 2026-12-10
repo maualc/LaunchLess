@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media.Imaging;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -51,7 +53,15 @@ public sealed class VideoCheckApplication : Application
             VideoSurface? currentClip = null;
             timer.Tick += (_, _) =>
             {
-                pending.RemoveWhere(surface => surface.IsEffectivelyVisible && surface.Bounds.Width > 0 && surface.IsPlaying);
+                var playing = pending.Where(surface => surface.IsEffectivelyVisible && surface.Bounds.Width > 0 && surface.IsPlaying).ToArray();
+                if (playing.Any(surface => !HasOpaqueFrame(surface)))
+                {
+                    timer.Stop();
+                    Console.Error.WriteLine("A decoded video frame contains transparent pixels.");
+                    lifetime.Shutdown(1);
+                    return;
+                }
+                pending.ExceptWith(playing);
                 if (surfaces.Length > 0 && pending.Count == 0)
                 {
                     timer.Stop();
@@ -76,5 +86,19 @@ public sealed class VideoCheckApplication : Application
             timer.Start();
         }
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static bool HasOpaqueFrame(VideoSurface surface)
+    {
+        if (surface.Content is not Image { Source: WriteableBitmap bitmap }) return false;
+        using var buffer = bitmap.Lock();
+        var row = new byte[buffer.Size.Width * 4];
+        for (var y = 0; y < buffer.Size.Height; y++)
+        {
+            Marshal.Copy(buffer.Address + y * buffer.RowBytes, row, 0, row.Length);
+            for (var alpha = 3; alpha < row.Length; alpha += 4)
+                if (row[alpha] != byte.MaxValue) return false;
+        }
+        return true;
     }
 }

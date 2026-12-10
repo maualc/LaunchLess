@@ -1,5 +1,6 @@
-using System.Runtime.InteropServices;
 using System.Globalization;
+using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace LaunchLess.App.Avalonia;
 
@@ -187,6 +188,17 @@ internal sealed class LibMpvPlayer : IDisposable
             default
         };
         RequireSuccess(mpv_render_context_render(_renderer, parameters));
+
+        // libmpv leaves the fourth byte of bgr0 undefined. Populate the Avalonia bitmap's alpha channel.
+        const uint opaqueAlpha = 0xff000000;
+        var opaqueBlock = new Vector<uint>(opaqueAlpha);
+        for (var y = 0; y < height; y++)
+        {
+            var row = new Span<uint>((void*)(pixels + y * strideBytes), width);
+            var blocks = MemoryMarshal.Cast<uint, Vector<uint>>(row);
+            foreach (ref var block in blocks) block |= opaqueBlock;
+            foreach (ref var pixel in row[(blocks.Length * Vector<uint>.Count)..]) pixel |= opaqueAlpha;
+        }
         return true;
     }
 
