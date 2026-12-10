@@ -18,30 +18,41 @@ namespace LaunchLess.App.Avalonia.ConsoleMode;
 /// </summary>
 public sealed class VirtualPointerOverlay : Canvas
 {
-    private readonly Ellipse _ring;
-    private readonly Ellipse _dot;
+    private readonly global::Avalonia.Controls.Shapes.Path _arrow;
     private Point _position = new(320, 220);
 
     public VirtualPointerOverlay()
     {
         IsHitTestVisible = false;
         IsVisible = false;
-        _ring = new Ellipse
+        // Exact Windows ControllerWindow browser/stores arrow cursor (white fill, crisp black outline)
+        _arrow = new global::Avalonia.Controls.Shapes.Path
         {
-            Width = 26,
-            Height = 26,
-            Stroke = Brushes.White,
-            StrokeThickness = 2.5,
-            Fill = new SolidColorBrush(Color.FromArgb(60, 129, 169, 255))
+            Width = 22,
+            Height = 27,
+            Stretch = Stretch.Fill,
+            Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z"),
+            Fill = Brushes.White,
+            Stroke = Brushes.Black,
+            StrokeThickness = 2,
+            StrokeJoin = PenLineJoin.Round
         };
-        _dot = new Ellipse { Width = 6, Height = 6, Fill = Brushes.White };
-        Children.Add(_ring);
-        Children.Add(_dot);
+        Children.Add(_arrow);
         UpdateVisual();
     }
 
     public Point PointerPosition => _position;
     public LinuxWebViewControl? LastFocusedWebView { get; private set; }
+
+    public void ShowCentered(Size viewport)
+    {
+        var w = Math.Max(64, viewport.Width);
+        var h = Math.Max(64, viewport.Height);
+        if (!IsVisible || _position.X <= 8 || _position.Y <= 8 || _position.X >= w - 8 || _position.Y >= h - 8)
+            _position = new Point(w / 2.0, h / 2.0);
+        IsVisible = true;
+        UpdateVisual();
+    }
 
     public void MoveBy(double dx, double dy, Size viewport, InputElement? root = null)
     {
@@ -101,6 +112,8 @@ public sealed class VirtualPointerOverlay : Canvas
                     return true;
                 case TextBox textBox when textBox.IsEnabled:
                     textBox.Focus();
+                    if (textBox.Tag is Action openOsk)
+                        openOsk();
                     return true;
             }
             hit = hit.GetVisualParent();
@@ -169,9 +182,7 @@ public sealed class VirtualPointerOverlay : Canvas
 
     private void UpdateVisual()
     {
-        SetLeft(_ring, _position.X - 13);
-        SetTop(_ring, _position.Y - 13);
-        SetLeft(_dot, _position.X - 3);
-        SetTop(_dot, _position.Y - 3);
+        SetLeft(_arrow, _position.X - 2);
+        SetTop(_arrow, _position.Y - 1);
     }
 }

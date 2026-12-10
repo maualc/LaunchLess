@@ -378,6 +378,30 @@ public sealed class ConsoleMultiGamepadPoller : IDisposable
         }
     }
 
+    public (float X, float Y) ReadLeftStick()
+    {
+        if (!_initialized || _pads.Count == 0) return (0f, 0f);
+
+        if (_activePadId is { } activeId && _pads.TryGetValue(activeId, out var active))
+        {
+            var stick = ReadLeftStickFor(active);
+            if (MathF.Abs(stick.X) > 0.01f || MathF.Abs(stick.Y) > 0.01f)
+                return stick;
+        }
+
+        foreach (var pad in _pads.Values)
+        {
+            var stick = ReadLeftStickFor(pad);
+            if (MathF.Abs(stick.X) > 0.01f || MathF.Abs(stick.Y) > 0.01f)
+            {
+                SetActivePad(pad);
+                return stick;
+            }
+        }
+
+        return (0f, 0f);
+    }
+
     public (float X, float Y) ReadRightStick()
     {
         if (!_initialized || _pads.Count == 0) return (0f, 0f);
@@ -403,7 +427,7 @@ public sealed class ConsoleMultiGamepadPoller : IDisposable
         return (0f, 0f);
     }
 
-    public GamepadNavigationAction? Poll(bool baselineOnly = false)
+    public GamepadNavigationAction? Poll(bool baselineOnly = false, bool suppressLeftStickNavigation = false)
     {
         if (!_initialized) return null;
         SDL_PumpEvents();
@@ -443,7 +467,7 @@ public sealed class ConsoleMultiGamepadPoller : IDisposable
         GamepadNavigationAction? result = null;
         foreach (var pad in _pads.Values)
         {
-            var action = PollPad(pad, now, baselineOnly || pad.NeedsBaseline);
+            var action = PollPad(pad, now, baselineOnly || pad.NeedsBaseline, suppressLeftStickNavigation);
             pad.NeedsBaseline = false;
             if (action is not null && result is null)
             {
@@ -497,21 +521,29 @@ public sealed class ConsoleMultiGamepadPoller : IDisposable
         ActiveControllerName = pad.Name;
     }
 
-    private static (float X, float Y) ReadRightStickFor(PadSlot pad)
+    private static float ShapeAxis(short raw, float deadzone = 0.18f)
     {
-        var rx = SDL_GetGamepadAxis(pad.Handle, RightStickHorizontal) / 32767f;
-        var ry = SDL_GetGamepadAxis(pad.Handle, RightStickVertical) / 32767f;
-        if (MathF.Abs(rx) < 0.22f) rx = 0f;
-        if (MathF.Abs(ry) < 0.22f) ry = 0f;
-        return (rx, ry);
+        var value = raw / 32767f;
+        var magnitude = MathF.Abs(value);
+        if (magnitude <= deadzone) return 0f;
+        var scaled = (magnitude - deadzone) / (1f - deadzone);
+        return MathF.CopySign(scaled * scaled, value);
     }
 
-    private static GamepadNavigationAction? PollPad(PadSlot pad, long now, bool baselineOnly)
+    private static (float X, float Y) ReadLeftStickFor(PadSlot pad) =>
+        (ShapeAxis(SDL_GetGamepadAxis(pad.Handle, LeftStickHorizontal)),
+         ShapeAxis(SDL_GetGamepadAxis(pad.Handle, LeftStickVertical)));
+
+    private static (float X, float Y) ReadRightStickFor(PadSlot pad) =>
+        (ShapeAxis(SDL_GetGamepadAxis(pad.Handle, RightStickHorizontal)),
+         ShapeAxis(SDL_GetGamepadAxis(pad.Handle, RightStickVertical)));
+
+    private static GamepadNavigationAction? PollPad(PadSlot pad, long now, bool baselineOnly, bool suppressLeftStickNavigation)
     {
         var h = pad.Handle;
         var current = Buttons.None;
-        var vertical = SDL_GetGamepadAxis(h, LeftStickVertical);
-        var horizontal = SDL_GetGamepadAxis(h, LeftStickHorizontal);
+        var vertical = suppressLeftStickNavigation ? (short)0 : SDL_GetGamepadAxis(h, LeftStickVertical);
+        var horizontal = suppressLeftStickNavigation ? (short)0 : SDL_GetGamepadAxis(h, LeftStickHorizontal);
         var lt = SDL_GetGamepadAxis(h, LeftTriggerAxis);
         var rt = SDL_GetGamepadAxis(h, RightTriggerAxis);
 

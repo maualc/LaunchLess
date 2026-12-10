@@ -220,6 +220,34 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
     public event EventHandler<CefNavigationStateChangedEventArgs>? NavigationStateChanged;
     public event EventHandler<CefPopupRequestedEventArgs>? PopupRequested;
     public event EventHandler<ICefWebSession>? SessionReady;
+    public event EventHandler<bool>? EditableTextFieldFocusChanged;
+
+    private const string EditableFieldMonitorScript = """
+        (() => {
+            if (window.__launchlessOskHooked) return;
+            window.__launchlessOskHooked = true;
+            let last = false;
+            const isEditable = el => {
+                if (!el || el.disabled || el.readOnly) return false;
+                if (el instanceof HTMLTextAreaElement) return true;
+                if (el instanceof HTMLInputElement)
+                    return /^(text|search|email|password|tel|url|number)$/i.test(el.type || 'text');
+                return Boolean(el.isContentEditable && (el.contentEditable === 'true' || el.contentEditable === 'plaintext-only'));
+            };
+            const report = active => {
+                if (active === last) return;
+                last = active;
+                try { console.debug(active ? '__LL_OSK__:1' : '__LL_OSK__:0'); } catch {}
+            };
+            const probe = () => report(isEditable(document.activeElement));
+            document.addEventListener('focusin', () => setTimeout(probe, 0), true);
+            document.addEventListener('click', () => setTimeout(() => {
+                if (isEditable(document.activeElement)) { last = false; report(true); }
+                else report(false);
+            }, 0), true);
+            document.addEventListener('focusout', () => setTimeout(probe, 30), true);
+        })();
+        """;
 
     public void Navigate(string url)
     {
@@ -289,7 +317,30 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
     {
         if (string.IsNullOrEmpty(text) || _session is not { IsDisposed: false } session) return;
         session.SetFocus(true);
-        session.CommitText(text);
+        var hasSurrogate = false;
+        foreach (var ch in text)
+        {
+            if (char.IsSurrogate(ch)) { hasSurrogate = true; break; }
+        }
+        if (hasSurrogate)
+        {
+            session.CommitText(text);
+        }
+        else
+        {
+            foreach (var ch in text)
+                session.SendChar(ch, CefInputModifiers.None);
+        }
+    }
+
+    public void InjectVirtualKey(int windowsVirtualKey)
+    {
+        if (_session is not { IsDisposed: false } session) return;
+        session.SetFocus(true);
+        session.SendKey(CefKeyAction.RawKeyDown, windowsVirtualKey, 0, modifiers: CefInputModifiers.None);
+        if (windowsVirtualKey == 0x0D)
+            session.SendKey(CefKeyAction.Char, '\r', 0, '\r', CefInputModifiers.None);
+        session.SendKey(CefKeyAction.KeyUp, windowsVirtualKey, 0, modifiers: CefInputModifiers.None);
     }
 
     #endregion
@@ -338,6 +389,7 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
             created.FrameUpdated += OnSessionFrameUpdated;
             created.NavigationStateChanged += OnSessionNavigationStateChanged;
             created.PopupRequested += OnSessionPopupRequested;
+            created.ConsoleMessageReceived += OnSessionConsoleMessageReceived;
 
             _session = created;
             await Dispatcher.UIThread.InvokeAsync(() =>
@@ -483,11 +535,29 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
         _isLoading = e.IsLoading;
         _canGoBack = e.CanGoBack;
         _canGoForward = e.CanGoForward;
+        if (!e.IsLoading && _session is { IsDisposed: false } session
+            && Uri.TryCreate(e.CurrentUrl, UriKind.Absolute, out var uri)
+            && uri.Scheme is "http" or "https")
+        {
+            _ = session.ExecuteJavaScriptAsync(EditableFieldMonitorScript, "launchless://osk-monitor", _lifetime.Token);
+        }
         Dispatcher.UIThread.Post(() =>
         {
             if (!_disposed)
                 NavigationStateChanged?.Invoke(this, e);
         });
+    }
+
+    private void OnSessionConsoleMessageReceived(object? sender, CefConsoleMessageEventArgs e)
+    {
+        if (string.Equals(e.Message, "__LL_OSK__:1", StringComparison.Ordinal))
+        {
+            Dispatcher.UIThread.Post(() => { if (!_disposed) EditableTextFieldFocusChanged?.Invoke(this, true); });
+        }
+        else if (string.Equals(e.Message, "__LL_OSK__:0", StringComparison.Ordinal))
+        {
+            Dispatcher.UIThread.Post(() => { if (!_disposed) EditableTextFieldFocusChanged?.Invoke(this, false); });
+        }
     }
 
     private void OnSessionPopupRequested(object? sender, CefPopupRequestedEventArgs e)
@@ -885,6 +955,7 @@ public sealed class LinuxWebViewControl : UserControl, IAsyncDisposable
             session.FrameUpdated -= OnSessionFrameUpdated;
             session.NavigationStateChanged -= OnSessionNavigationStateChanged;
             session.PopupRequested -= OnSessionPopupRequested;
+            session.ConsoleMessageReceived -= OnSessionConsoleMessageReceived;
             try { await session.DisposeAsync().ConfigureAwait(false); }
             catch { }
         }
