@@ -221,6 +221,7 @@ public sealed partial class ConsoleShellWindow : Window
         && !_globalSearch.IsVisible
         && !_virtualKeyboard.IsVisible
         && !(_browserOsk?.IsVisible ?? false)
+        && !(_libraryFiltersOverlay?.IsVisible ?? false)
         && !_quickMusicOverlay.IsVisible
         && !_lightboxOverlay.IsVisible;
     internal void RefreshNotificationHost() => _notificationHost?.RefreshNow();
@@ -744,6 +745,7 @@ public sealed partial class ConsoleShellWindow : Window
         root.Children.Add(_rareTrophyOverlay);
         root.Children.Add(_lightboxOverlay);
         root.Children.Add(BuildConsoleGameOptionsOverlay());
+        root.Children.Add(BuildConsoleLibraryFiltersOverlay());
         root.Children.Add(BuildConsoleQuickMenuOverlay());
         root.Children.Add(_quickMusicOverlay);
         root.Children.Add(_globalSearch);
@@ -976,6 +978,7 @@ public sealed partial class ConsoleShellWindow : Window
             && !_entryBanner.IsVisible
             && !_idleScreen.IsVisible
             && _consoleQuickMenuOverlay is not { IsVisible: true }
+            && _libraryFiltersOverlay is not { IsVisible: true }
             && !_globalSearch.IsVisible
             && !_quickMusicOverlay.IsVisible
             && !_virtualKeyboard.IsVisible
@@ -1408,6 +1411,11 @@ public sealed partial class ConsoleShellWindow : Window
             HandleConsoleQuickMenuGamepad(action);
             return;
         }
+        if (_libraryFiltersOverlay is { IsVisible: true })
+        {
+            HandleLibraryFiltersModalInput(action);
+            return;
+        }
         if (_rareTrophyOverlay.IsVisible)
         {
             if (action is GamepadNavigationAction.Back or GamepadNavigationAction.Play)
@@ -1473,6 +1481,13 @@ public sealed partial class ConsoleShellWindow : Window
         if (ActiveSection == ConsoleSection.Home && _activeHomeSubPage is null
             && action is GamepadNavigationAction.Left or GamepadNavigationAction.Right or GamepadNavigationAction.Up or GamepadNavigationAction.Down or GamepadNavigationAction.Play or GamepadNavigationAction.Back
             && HandleHomeDirectionalInput(action))
+        {
+            return;
+        }
+
+        if (ActiveSection == ConsoleSection.Library
+            && action is GamepadNavigationAction.Left or GamepadNavigationAction.Right or GamepadNavigationAction.Up or GamepadNavigationAction.Down or GamepadNavigationAction.PageUp or GamepadNavigationAction.PageDown or GamepadNavigationAction.Play
+            && HandleLibraryDirectionalInput(action))
         {
             return;
         }
@@ -1583,6 +1598,7 @@ public sealed partial class ConsoleShellWindow : Window
         var previous = ActiveSection;
         _activeSectionIndex = Math.Clamp(index, 0, Sections.Length - 1);
         CloseBrowserOsk();
+        CloseConsoleLibraryFiltersModal(silent: true);
 
         if (previous == ConsoleSection.GamePage && ActiveSection != ConsoleSection.GamePage)
             StopGamePageTrailer();
@@ -1627,6 +1643,7 @@ public sealed partial class ConsoleShellWindow : Window
         else if (ActiveSection == ConsoleSection.Library)
         {
             ApplyLibraryFilter();
+            _libraryInPagerBar = false;
         }
 
         UpdateHeroBackdropForSelectedGame();
@@ -2073,106 +2090,6 @@ public sealed partial class ConsoleShellWindow : Window
         };
         return card;
     }
-
-    private Control BuildLibraryView()
-    {
-        var stores = _games.Select(g => g.PrimaryStoreLabel).Where(s => !string.IsNullOrWhiteSpace(s))
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.CurrentCultureIgnoreCase).ToArray();
-
-        var searchLabel = string.IsNullOrEmpty(_librarySearchQuery) ? $"Search ({_glyphs.Search})" : $"\"{_librarySearchQuery}\"";
-        var searchBtn = ConsoleThemeHelper.MakeConsoleButton(searchLabel, () => _virtualKeyboard.Open(_librarySearchQuery, "Filter Console library"), iconData: ConsoleThemeHelper.IconSearch, minHeight: 42, fontSize: 15);
-
-        var filterRow = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        filterRow.Children.Add(searchBtn);
-        foreach (var (key, label) in new[] { ("all", "All"), ("installed", "Installed"), ("favorites", "Favorites"), ("unplayed", "Unplayed"), ("emulated", "Emulation") })
-        {
-            var capturedKey = key;
-            var active = string.Equals(_libraryQuickFilter, key, StringComparison.OrdinalIgnoreCase) && (!_libraryFavoritesOnly || key == "favorites");
-            filterRow.Children.Add(ConsoleThemeHelper.MakeChipButton(label, active, () =>
-            {
-                _libraryQuickFilter = capturedKey;
-                _libraryFavoritesOnly = capturedKey == "favorites";
-                ApplyLibraryFilter();
-                RenderActiveSection();
-            }, fontSize: 14, minHeight: 42));
-        }
-
-        if (stores.Length > 1)
-        {
-            var storeLabel = string.IsNullOrWhiteSpace(_libraryStoreFilter) ? "Store: All" : $"Store: {_libraryStoreFilter}";
-            filterRow.Children.Add(ConsoleThemeHelper.MakeConsoleButton(storeLabel, () =>
-            {
-                var idx = string.IsNullOrWhiteSpace(_libraryStoreFilter) ? -1 : Array.FindIndex(stores, s => string.Equals(s, _libraryStoreFilter, StringComparison.OrdinalIgnoreCase));
-                _libraryStoreFilter = idx + 1 < stores.Length ? stores[idx + 1] : null;
-                ApplyLibraryFilter();
-                RenderActiveSection();
-            }, iconData: ConsoleThemeHelper.IconFilter, minHeight: 42, fontSize: 14));
-        }
-
-        var sortModes = new (string Id, string Label)[] { ("playtime", "Sort: Playtime"), ("title", "Sort: Title"), ("lastPlayed", "Sort: Recent"), ("store", "Sort: Store") };
-        var currentSortLabel = sortModes.FirstOrDefault(m => m.Id == _librarySortMode).Label ?? "Sort: Playtime";
-        filterRow.Children.Add(ConsoleThemeHelper.MakeConsoleButton(currentSortLabel, () =>
-        {
-            var idx = Array.FindIndex(sortModes, m => m.Id == _librarySortMode);
-            _librarySortMode = sortModes[(idx + 1) % sortModes.Length].Id;
-            ApplyLibraryFilter();
-            RenderActiveSection();
-        }, iconData: ConsoleThemeHelper.IconSort, minHeight: 42, fontSize: 14));
-
-        var hasActiveFilter = !string.IsNullOrEmpty(_librarySearchQuery) || _libraryFavoritesOnly || _libraryQuickFilter != "all" || !string.IsNullOrWhiteSpace(_libraryStoreFilter);
-        if (hasActiveFilter)
-        {
-            filterRow.Children.Add(ConsoleThemeHelper.MakeConsoleButton("Clear", () =>
-            {
-                _librarySearchQuery = "";
-                _libraryFavoritesOnly = false;
-                _libraryQuickFilter = "all";
-                _libraryStoreFilter = null;
-                ApplyLibraryFilter();
-                RenderActiveSection();
-            }, minHeight: 42, fontSize: 14));
-        }
-
-        // Windows-matching sharp modern 2:3 cover grid (JustifiedCoverPanel stretches cleanly edge-to-edge)
-        var grid = new JustifiedCoverPanel
-        {
-            ItemWidth = 186,
-            TargetRowHeight = 322,
-            ItemSpacing = 14
-        };
-        for (var i = 0; i < _filteredGames.Count; i++)
-            grid.Children.Add(BuildGameTile(_filteredGames[i], i == _selectedIndex, i));
-
-        var subtitleParts = new List<string> { $"{_filteredGames.Count} of {_games.Count}" };
-        if (_libraryQuickFilter != "all") subtitleParts.Add(_libraryQuickFilter);
-        if (!string.IsNullOrWhiteSpace(_libraryStoreFilter)) subtitleParts.Add(_libraryStoreFilter);
-
-        return new ScrollViewer
-        {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = new StackPanel
-            {
-                Spacing = 16,
-                Margin = new Thickness(0, 4, 8, 24),
-                Children =
-                {
-                    new DockPanel
-                    {
-                        Children =
-                        {
-                            new TextBlock { Text = Loc.T("UiLibrary", "Library"), FontSize = 36, FontWeight = FontWeight.Normal, Foreground = ConsoleThemeHelper.TextBrush, VerticalAlignment = VerticalAlignment.Bottom },
-                            new TextBlock { Text = $"   ·   {string.Join(" · ", subtitleParts)}", FontSize = 18, Foreground = ConsoleThemeHelper.MutedBrush, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5) }
-                        }
-                    },
-                    filterRow,
-                    _filteredGames.Count == 0
-                        ? ConsoleThemeHelper.MakeSectionSurface(new TextBlock { Text = "No games match the current filter.", FontSize = 18, Foreground = ConsoleThemeHelper.MutedBrush })
-                        : grid
-                }
-            }
-        };
-    }
-
 
     private Border BuildGameTile(Game game, bool isFocused, int index)
     {
@@ -3077,6 +2994,17 @@ public sealed partial class ConsoleShellWindow : Window
                 case Key.Up: HandleConsoleQuickMenuGamepad(GamepadNavigationAction.Up); e.Handled = true; return;
                 case Key.Down: HandleConsoleQuickMenuGamepad(GamepadNavigationAction.Down); e.Handled = true; return;
                 case Key.Enter: HandleConsoleQuickMenuGamepad(GamepadNavigationAction.Play); e.Handled = true; return;
+            }
+            return;
+        }
+        if (_libraryFiltersOverlay is { IsVisible: true })
+        {
+            switch (e.Key)
+            {
+                case Key.Escape: CloseConsoleLibraryFiltersModal(); e.Handled = true; return;
+                case Key.Up: HandleLibraryFiltersModalInput(GamepadNavigationAction.Up); e.Handled = true; return;
+                case Key.Down: HandleLibraryFiltersModalInput(GamepadNavigationAction.Down); e.Handled = true; return;
+                case Key.Enter: HandleLibraryFiltersModalInput(GamepadNavigationAction.Play); e.Handled = true; return;
             }
             return;
         }
