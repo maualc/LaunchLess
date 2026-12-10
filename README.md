@@ -5,13 +5,11 @@
 <h1 align="center">LaunchLess</h1>
 
 <p align="center">
-  <a href="https://github.com/maualc/LaunchLess/releases/latest"><img src="https://img.shields.io/badge/GitHub-Latest%20release-6190BF?style=for-the-badge&amp;labelColor=1D1D1D" height="28" alt="Latest GitHub release"></a>
-  <a href="https://github.com/maualc/LaunchLess/releases"><img src="https://img.shields.io/badge/Total%20downloads-19-6190BF?style=for-the-badge&amp;labelColor=1D1D1D" height="28" alt="Total GitHub release asset downloads: 19"></a>
-  <a href="https://github.com/maualc/LaunchLess/releases/tag/v0.12.2"><img src="https://img.shields.io/badge/v0.12.2%20downloads-0-6190BF?style=for-the-badge&amp;labelColor=1D1D1D" height="28" alt="Downloads for GitHub release v0.12.2: 0"></a>
+  <a href="https://github.com/maualc/LaunchLess/releases/latest"><img src="https://img.shields.io/github/v/release/maualc/LaunchLess?style=for-the-badge&amp;label=Latest%20release&amp;color=6190BF&amp;labelColor=1D1D1D" height="28" alt="Latest GitHub release"></a>
+  <a href="https://github.com/maualc/LaunchLess/releases"><img src="https://img.shields.io/github/downloads/maualc/LaunchLess/total?style=for-the-badge&amp;label=Total%20downloads&amp;color=6190BF&amp;labelColor=1D1D1D" height="28" alt="Total GitHub release downloads"></a>
+  <a href="https://github.com/maualc/LaunchLess/releases/latest"><img src="https://img.shields.io/github/downloads/maualc/LaunchLess/latest/total?style=for-the-badge&amp;label=Latest%20release%20downloads&amp;color=6190BF&amp;labelColor=1D1D1D" height="28" alt="Latest release downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/Code%20license-MIT-6190BF?style=for-the-badge&amp;labelColor=1D1D1D" height="28" alt="Code license: MIT"></a>
 </p>
-
-<p align="center"><sub>GitHub release asset counts as of 2026-11-30.</sub></p>
 
 <p align="center">
   <b>A native, local-first Windows and Linux game library with both Desktop and fullscreen Console modes.</b><br>
