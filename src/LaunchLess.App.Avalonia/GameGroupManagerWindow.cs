@@ -96,16 +96,6 @@ public sealed class GameGroupManagerWindow : Window
         _tabs.Items.Add(BuildCopiesTab(mutedBrush));
         if (_focusGameId is > 0) _tabs.SelectedIndex = 3;
 
-        var header = new StackPanel
-        {
-            Spacing = 4,
-            Children =
-            {
-                new TextBlock { Text = Loc.T("UiGroupsTitle", "Game groups & duplicates"), FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = textBrush },
-                new TextBlock { Text = Loc.T("UiGroupsSubtitle", "Review probable duplicate titles across stores, merge or split copies, and pick your primary copy."), Foreground = mutedBrush, TextWrapping = TextWrapping.Wrap }
-            }
-        };
-
         var closeBtn = new Button { Content = Loc.T("UiClose", "Close"), IsCancel = true, MinWidth = 100 };
         closeBtn.Click += (_, _) => Close();
         var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
@@ -115,14 +105,13 @@ public sealed class GameGroupManagerWindow : Window
 
         var root = new Grid
         {
-            Margin = new Thickness(20),
-            RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+            Margin = new Thickness(18, 12, 18, 16),
+            RowDefinitions = new RowDefinitions("*,Auto"),
             RowSpacing = 12
         };
-        root.Children.Add(header);
-        Grid.SetRow(_tabs, 1);
+        Grid.SetRow(_tabs, 0);
         root.Children.Add(_tabs);
-        Grid.SetRow(footer, 2);
+        Grid.SetRow(footer, 1);
         root.Children.Add(footer);
 
         Content = root;
@@ -132,12 +121,6 @@ public sealed class GameGroupManagerWindow : Window
     private TabItem BuildSuggestionsTab(IBrush muted)
     {
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(4, 10, 4, 4) };
-        panel.Children.Add(new TextBlock
-        {
-            Text = LocalizationService.Translate("Estas coincidencias solo se proponen: LaunchLess nunca las fusiona automáticamente."),
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        });
         panel.Children.Add(_suggestionsList);
         panel.Children.Add(_suggestionDetails);
 
@@ -160,21 +143,9 @@ public sealed class GameGroupManagerWindow : Window
     private TabItem BuildMergeTab(IBrush muted)
     {
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(4, 10, 4, 4) };
-        panel.Children.Add(new TextBlock
-        {
-            Text = LocalizationService.Translate("Elige los dos juegos y cuál conservar. Las copias y sesiones se trasladarán al juego principal."),
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        });
-        panel.Children.Add(Labeled(LocalizationService.Translate("Juego que se añadirá al grupo"), _mergeFirstCombo));
-        panel.Children.Add(Labeled(LocalizationService.Translate("Segundo juego"), _mergeSecondCombo));
-        panel.Children.Add(Labeled(LocalizationService.Translate("Juego principal; se conserva su título y portada"), _mergeCanonicalCombo));
-        panel.Children.Add(new TextBlock
-        {
-            Text = LocalizationService.Translate("La fusión une etiquetas y colecciones, conserva los favoritos si alguno está marcado y mantiene oculto el grupo solo si ambos lo estaban."),
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        });
+        panel.Children.Add(Labeled(Loc.T("UiGroupsFirstGame", "First game"), _mergeFirstCombo));
+        panel.Children.Add(Labeled(Loc.T("UiGroupsSecondGame", "Second game"), _mergeSecondCombo));
+        panel.Children.Add(Labeled(Loc.T("UiGroupsPrimaryGame", "Primary game"), _mergeCanonicalCombo));
         var mergeBtn = new Button { Content = Loc.T("UiGroupsMergeSelected", "Merge selected games"), Classes = { "accent" } };
         mergeBtn.Click += async (_, _) => await MergeManualAsync();
         panel.Children.Add(mergeBtn);
@@ -185,15 +156,9 @@ public sealed class GameGroupManagerWindow : Window
     private TabItem BuildSplitTab(IBrush muted)
     {
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(4, 10, 4, 4) };
-        panel.Children.Add(new TextBlock
-        {
-            Text = LocalizationService.Translate("Selecciona las copias que deben convertirse en un juego independiente. Las sesiones siguen a su copia."),
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        });
-        panel.Children.Add(Labeled(LocalizationService.Translate("Juego agrupado"), _splitGameCombo));
+        panel.Children.Add(Labeled(Loc.T("UiGroupsGroupedGame", "Grouped game"), _splitGameCombo));
         panel.Children.Add(_splitCopiesList);
-        panel.Children.Add(Labeled(LocalizationService.Translate("Título del nuevo juego"), _splitTitleBox));
+        panel.Children.Add(Labeled(Loc.T("UiGroupsNewGameTitle", "New game title"), _splitTitleBox));
         var splitBtn = new Button { Content = Loc.T("UiGroupsSplitSelected", "Split selected copies"), Classes = { "accent" } };
         splitBtn.Click += async (_, _) => await SplitSelectedAsync();
         panel.Children.Add(splitBtn);
@@ -204,13 +169,7 @@ public sealed class GameGroupManagerWindow : Window
     private TabItem BuildCopiesTab(IBrush muted)
     {
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(4, 10, 4, 4) };
-        panel.Children.Add(new TextBlock
-        {
-            Text = LocalizationService.Translate("Elige qué copia se usa por defecto al lanzar el juego o retira copias que ya no quieras ver."),
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        });
-        panel.Children.Add(Labeled(Loc.T("UiLibrary", "Game"), _manageGameCombo));
+        panel.Children.Add(Labeled(Loc.T("UiGame", "Game"), _manageGameCombo));
         panel.Children.Add(_manageCopiesList);
 
         var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };

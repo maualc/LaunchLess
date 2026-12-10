@@ -177,7 +177,7 @@ internal sealed class EmulationManagementWindow : Window
 
         var active = palette ?? AvaloniaAppearanceService.Current;
         _palette = active;
-        Title = "Emulation, BIOS, Config & Save States";
+        Title = Loc.T("UiEmulation", "Emulation");
         Width = 1040;
         Height = 700;
         MinWidth = 760;
@@ -192,15 +192,15 @@ internal sealed class EmulationManagementWindow : Window
 
         var root = new Grid
         {
-            Margin = new Thickness(20),
+            Margin = new Thickness(18, 14, 18, 16),
             RowDefinitions = new RowDefinitions("Auto,*,Auto"),
-            RowSpacing = 12
+            RowSpacing = 10
         };
         var headerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
         headerGrid.Children.Add(new TextBlock
         {
-            Text = "Emulation, BIOS, official installers, config, RetroAchievements & save states",
-            FontSize = 22,
+            Text = Loc.T("UiEmulation", "Emulation"),
+            FontSize = 18,
             FontWeight = FontWeight.SemiBold,
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = AvaloniaAppearanceService.Brush(active, "TextBrush")
@@ -900,14 +900,8 @@ internal sealed class EmulationManagementWindow : Window
 
     private TabItem BuildOfficialInstallerTab(IBrush muted)
     {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        grid.Children.Add(new TextBlock
-        {
-            Text = "Install open-source emulators via official Flathub/Flatpak or open their official HTTPS website. LaunchLess never hosts third-party binaries.",
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        });
-        Grid.SetRow(_installerList, 1);
+        var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        Grid.SetRow(_installerList, 0);
         grid.Children.Add(_installerList);
 
         var bar = new WrapPanel { ItemSpacing = 8 };
@@ -917,7 +911,7 @@ internal sealed class EmulationManagementWindow : Window
         webBtn.Click += (_, _) => OpenSelectedOfficialWebsite();
         bar.Children.Add(installBtn);
         bar.Children.Add(webBtn);
-        Grid.SetRow(bar, 2);
+        Grid.SetRow(bar, 1);
         grid.Children.Add(bar);
         return new TabItem { Header = "Official Installer", Content = grid };
     }
@@ -926,12 +920,6 @@ internal sealed class EmulationManagementWindow : Window
     {
         var scroll = new ScrollViewer();
         var stack = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        stack.Children.Add(new TextBlock
-        {
-            Text = "Reversible emulator configuration & RetroAchievements propagation (always writes an atomic .launchless.bak backup first).",
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        });
         var row1 = new WrapPanel { ItemSpacing = 10, LineSpacing = 6 };
         row1.Children.Add(_cfgProfileCombo);
         row1.Children.Add(_cfgRaUser);
@@ -1160,13 +1148,7 @@ internal sealed class EmulationManagementWindow : Window
 
     private TabItem BuildDatAndMameTab(IBrush muted)
     {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        grid.Children.Add(new TextBlock
-        {
-            Text = "Import local No-Intro/Redump .dat XML files or query your local MAME executable (-listxml) offline.",
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        });
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
         var bar = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         bar.Children.Add(_datSystemCombo);
         var importDat = new Button { Content = "Import .dat XML", Classes = { "accent" } };
@@ -1175,7 +1157,7 @@ internal sealed class EmulationManagementWindow : Window
         importMame.Click += async (_, _) => await ImportMameAsync();
         bar.Children.Add(importDat);
         bar.Children.Add(importMame);
-        Grid.SetRow(bar, 1);
+        Grid.SetRow(bar, 0);
         grid.Children.Add(bar);
 
         var filters = new WrapPanel { ItemSpacing = 12, LineSpacing = 4 };
@@ -1183,17 +1165,17 @@ internal sealed class EmulationManagementWindow : Window
         filters.Children.Add(_datExclClones);
         filters.Children.Add(_datExclNonWorking);
         filters.Children.Add(_datExclMahjong);
-        Grid.SetRow(filters, 2);
+        Grid.SetRow(filters, 1);
         grid.Children.Add(filters);
 
-        Grid.SetRow(_datSourcesList, 3);
+        Grid.SetRow(_datSourcesList, 2);
         grid.Children.Add(_datSourcesList);
         return new TabItem { Header = "DATs & MAME", Content = grid };
     }
 
     private TabItem BuildFolderExclusionsTab(IBrush muted)
     {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
 
         // ROM Folder Watch panel
         var watchHeader = new WrapPanel { ItemSpacing = 10, LineSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
@@ -1210,15 +1192,6 @@ internal sealed class EmulationManagementWindow : Window
         Grid.SetRow(watchBox, 1);
         grid.Children.Add(watchBox);
 
-        var exclHint = new TextBlock
-        {
-            Text = "Exclude BIOS files, prototypes, saves, or custom glob/regex patterns per configured ROM folder.",
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        };
-        Grid.SetRow(exclHint, 2);
-        grid.Children.Add(exclHint);
-
         var row1 = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
         row1.Children.Add(_folderCombo);
         row1.Children.Add(_exclusionInput);
@@ -1229,7 +1202,7 @@ internal sealed class EmulationManagementWindow : Window
         delBtn.Click += async (_, _) => await DeleteSelectedExclusionAsync();
         row1.Children.Add(addBtn);
         row1.Children.Add(delBtn);
-        Grid.SetRow(row1, 3);
+        Grid.SetRow(row1, 2);
         grid.Children.Add(row1);
 
         var presets = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
@@ -1240,10 +1213,10 @@ internal sealed class EmulationManagementWindow : Window
             btn.Click += async (_, _) => await AddPresetExclusionAsync(pattern);
             presets.Children.Add(btn);
         }
-        Grid.SetRow(presets, 4);
+        Grid.SetRow(presets, 3);
         grid.Children.Add(presets);
 
-        Grid.SetRow(_exclusionsList, 5);
+        Grid.SetRow(_exclusionsList, 4);
         grid.Children.Add(_exclusionsList);
         return new TabItem { Header = "ROM Watch & Exclusions", Content = grid };
     }
@@ -1298,7 +1271,7 @@ internal sealed class EmulationManagementWindow : Window
 
     private TabItem BuildRetroReviewTab(IBrush muted)
     {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
         var bar = new WrapPanel { ItemSpacing = 8 };
         bar.Children.Add(_reviewFilterCombo);
         var refresh = new Button { Content = "Refresh retro review" };
@@ -1309,18 +1282,14 @@ internal sealed class EmulationManagementWindow : Window
         bar.Children.Add(viewManual);
         grid.Children.Add(bar);
 
-        var hint = new TextBlock { Text = "Inspect region, variant, disc and missing media before applying retro metadata.", Foreground = muted, FontSize = 12 };
-        Grid.SetRow(hint, 1);
-        grid.Children.Add(hint);
-
-        Grid.SetRow(_reviewList, 2);
+        Grid.SetRow(_reviewList, 1);
         grid.Children.Add(_reviewList);
         return new TabItem { Header = "Retro review", Content = grid };
     }
 
     private TabItem BuildSaveStatesTab(IBrush muted, IBrush surface, IBrush line)
     {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
         var bar = new WrapPanel { ItemSpacing = 8 };
         var refresh = new Button { Content = "Scan save states" };
         refresh.Click += async (_, _) => await RefreshSaveStatesAsync();
@@ -1351,29 +1320,12 @@ internal sealed class EmulationManagementWindow : Window
         contentGrid.Children.Add(previewCard);
         Grid.SetRow(contentGrid, 2);
         grid.Children.Add(contentGrid);
-
-        var hint = new TextBlock
-        {
-            Text = "Direct state resume is enabled only when game, emulator format, core, and RetroAchievements mode are verified compatible.",
-            Foreground = muted,
-            FontSize = 12,
-            TextWrapping = TextWrapping.Wrap
-        };
-        Grid.SetRow(hint, 3);
-        grid.Children.Add(hint);
         return new TabItem { Header = "Save states", Content = grid };
     }
 
     private TabItem BuildSupportMatrixTab(IBrush muted)
     {
-        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
-        grid.Children.Add(new TextBlock
-        {
-            Text = "Emulator support and evidence level by operating system (synthetic vs real hardware).",
-            Foreground = muted,
-            TextWrapping = TextWrapping.Wrap
-        });
-        Grid.SetRow(_matrixList, 1);
+        var grid = new Grid { RowDefinitions = new RowDefinitions("*"), RowSpacing = 8, Margin = new Thickness(0, 8, 0, 0) };
         grid.Children.Add(_matrixList);
         return new TabItem { Header = "Support matrix", Content = grid };
     }
