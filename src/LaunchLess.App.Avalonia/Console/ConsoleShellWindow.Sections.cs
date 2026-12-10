@@ -1171,59 +1171,87 @@ public sealed partial class ConsoleShellWindow
 
     // ==================== 2. STORES (Dedicated Full-Bleed Storefront Browser matching Windows StorefrontBrowserView) ====================
 
+    private TextBox? _storesUrlBox;
+    private TextBox? _browserAddrBox;
+
+    private static Button MakeCleanBrowserIconButton(string iconData, string tooltip, Action onClick, double size = 38, double iconSize = 18)
+    {
+        var btn = new Button
+        {
+            Classes = { "top-icon" },
+            Width = size,
+            Height = size,
+            Padding = new Thickness(0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(3),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Content = ConsoleThemeHelper.MakeNormalizedIcon(iconData, iconSize, ConsoleThemeHelper.TextBrush, 1.8)
+        };
+        ToolTip.SetTip(btn, tooltip);
+        btn.Click += (_, _) => onClick();
+        return btn;
+    }
+
     private Control BuildStoresView()
     {
-        var webView = EnsureEmbeddedWebView(_storesUrl);
+        var webView = EnsureStoresWebView(_storesUrl);
         var urlBox = new TextBox
         {
             Text = _storesUrl,
-            Height = 44,
-            FontSize = 15,
+            Height = 40,
+            FontSize = 14,
             VerticalContentAlignment = VerticalAlignment.Center,
             Background = ConsoleThemeHelper.RaisedBrush,
             BorderBrush = ConsoleThemeHelper.LineBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(0)
+            CornerRadius = new CornerRadius(2)
         };
+        _storesUrlBox = urlBox;
+
         void NavigateUrl(string raw)
         {
             var trimmed = raw.Trim();
             if (string.IsNullOrWhiteSpace(trimmed)) return;
-            var target = trimmed.Contains("://", StringComparison.Ordinal) ? trimmed : $"https://{trimmed}";
+            var target = trimmed.Contains("://", StringComparison.Ordinal)
+                ? trimmed
+                : (trimmed.Contains('.') && !trimmed.Contains(' ') ? $"https://{trimmed}" : $"https://www.google.com/search?q={Uri.EscapeDataString(trimmed)}");
             _storesUrl = target;
             urlBox.Text = target;
             webView?.Navigate(target);
         }
-        urlBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateUrl(urlBox.Text ?? ""); e.Handled = true; } };
+        urlBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { CloseBrowserOsk(); NavigateUrl(urlBox.Text ?? ""); e.Handled = true; } };
+        Action openStoresOsk = () => OpenBrowserOskForAddressBar(urlBox, NavigateUrl);
+        urlBox.Tag = openStoresOsk;
+        urlBox.PointerPressed += (_, _) => openStoresOsk();
+        urlBox.GotFocus += (_, _) => openStoresOsk();
 
         var navBtns = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
-                ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconBack, "Back", () => webView?.GoBack(), size: 44, iconSize: 18),
-                ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconForward, "Forward", () => webView?.GoForward(), size: 44, iconSize: 18),
-                ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconRefresh, "Reload", () => webView?.Reload(), size: 44, iconSize: 18),
-                ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconHome, "Store home", () =>
+                MakeCleanBrowserIconButton(ConsoleThemeHelper.IconBack, "Back", () => webView?.GoBack()),
+                MakeCleanBrowserIconButton(ConsoleThemeHelper.IconForward, "Forward", () => webView?.GoForward()),
+                MakeCleanBrowserIconButton(ConsoleThemeHelper.IconRefresh, "Reload", () => webView?.Reload()),
+                MakeCleanBrowserIconButton(ConsoleThemeHelper.IconHome, "Store home", () =>
                 {
                     var match = ConsoleStorefronts.FirstOrDefault(s => s.Key == _activeStorefrontKey);
                     NavigateUrl(string.IsNullOrEmpty(match.Url) ? "https://store.steampowered.com/" : match.Url);
-                }, size: 44, iconSize: 18),
-                ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconExternal, "Open in external browser", () =>
+                }),
+                MakeCleanBrowserIconButton(ConsoleThemeHelper.IconExternal, "Open in external browser", () =>
                 {
                     if (Uri.TryCreate(_storesUrl, UriKind.Absolute, out var u)) _ = Launcher.LaunchUriAsync(u);
-                }, size: 44, iconSize: 18)
+                })
             }
         };
 
-        var oskBtn = ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconKeyboard, "On-screen keyboard", () =>
-        {
-            _virtualKeyboardCustomSubmit = text => NavigateUrl(text);
-            _virtualKeyboard.Open(urlBox.Text ?? "", "Enter storefront URL", extended: true);
-        }, size: 44, iconSize: 18);
-
-        // Right-aligned brand logo switcher buttons for ALL storefronts (matching Windows StorefrontBrowserView!)
+        // Right-aligned brand logo switcher buttons matching Windows StorefrontBrowserView (Image 6)
         var brandLogos = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         foreach (var (key, label, url) in ConsoleStorefronts)
         {
@@ -1231,16 +1259,17 @@ public sealed partial class ConsoleShellWindow
             var curl = url;
             var active = string.Equals(_activeStorefrontKey, key, StringComparison.OrdinalIgnoreCase);
             var fg = active ? ConsoleThemeHelper.AccentBrush : ConsoleThemeHelper.TextBrush;
-            var icon = StorefrontIconView.Create(key, 24, fg) ?? ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconStores, 22, fg);
+            var icon = StorefrontIconView.Create(key, 24, fg) ?? ConsoleThemeHelper.MakeNormalizedIcon(ConsoleThemeHelper.IconStores, 22, fg);
             var sBtn = new Button
             {
-                Width = 44,
-                Height = 44,
+                Classes = { "top-icon" },
+                Width = 42,
+                Height = 40,
                 Padding = new Thickness(6),
                 Background = active ? ConsoleThemeHelper.SelectedBrush : Brushes.Transparent,
                 BorderBrush = active ? ConsoleThemeHelper.AccentBrush : Brushes.Transparent,
                 BorderThickness = new Thickness(0, 0, 0, active ? 2 : 0),
-                CornerRadius = new CornerRadius(0),
+                CornerRadius = new CornerRadius(2),
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Cursor = new Cursor(StandardCursorType.Hand),
@@ -1258,18 +1287,17 @@ public sealed partial class ConsoleShellWindow
 
         var topBar = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"),
-            ColumnSpacing = 8,
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnSpacing = 10,
             Margin = new Thickness(0, 0, 0, 8),
             Children =
             {
                 navBtns,
-                new Border { [Grid.ColumnProperty] = 1, Child = urlBox },
-                new Border { [Grid.ColumnProperty] = 2, Child = oskBtn },
+                new Border { [Grid.ColumnProperty] = 1, VerticalAlignment = VerticalAlignment.Center, Child = urlBox },
                 new ScrollViewer
                 {
-                    [Grid.ColumnProperty] = 3,
-                    MaxWidth = 540,
+                    [Grid.ColumnProperty] = 2,
+                    MaxWidth = 520,
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                     Content = brandLogos
@@ -1331,7 +1359,7 @@ public sealed partial class ConsoleShellWindow
                     Padding = new Thickness(0),
                     Background = Brushes.Transparent,
                     BorderThickness = new Thickness(0),
-                    Content = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconClose, 12, ConsoleThemeHelper.MutedBrush, 1.8)
+                    Content = ConsoleThemeHelper.MakeNormalizedIcon(ConsoleThemeHelper.IconClose, 12, ConsoleThemeHelper.MutedBrush, 1.8)
                 };
                 closeTab.Click += (_, e) =>
                 {
@@ -1346,13 +1374,13 @@ public sealed partial class ConsoleShellWindow
 
             var tabBtn = new Button
             {
-                MinWidth = 128,
-                Height = 42,
-                Padding = new Thickness(14, 4),
+                MinWidth = 110,
+                Height = 38,
+                Padding = new Thickness(12, 4),
                 CornerRadius = new CornerRadius(0),
-                Background = isCurrent ? ConsoleThemeHelper.SurfaceBrush : Brushes.Transparent,
-                BorderBrush = isCurrent ? ConsoleThemeHelper.AccentBrush : ConsoleThemeHelper.LineBrush,
-                BorderThickness = new Thickness(0, 0, 0, isCurrent ? 2 : 1),
+                Background = Brushes.Transparent,
+                BorderBrush = isCurrent ? ConsoleThemeHelper.AccentBrush : Brushes.Transparent,
+                BorderThickness = new Thickness(0, 0, 0, isCurrent ? 2 : 0),
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Content = inner
             };
@@ -1367,28 +1395,30 @@ public sealed partial class ConsoleShellWindow
 
         if (_browserTabs.Count < 8)
         {
-            tabStrip.Children.Add(ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconPlus, "New tab", () =>
+            tabStrip.Children.Add(MakeCleanBrowserIconButton(ConsoleThemeHelper.IconPlus, "New tab", () =>
             {
                 _browserTabs.Add(new ConsoleBrowserTab { Title = "Google", Url = "https://www.google.com/" });
                 _activeBrowserTabIndex = _browserTabs.Count - 1;
                 webView?.Navigate("https://www.google.com/");
                 RenderActiveSection();
-            }, size: 40, iconSize: 16));
+            }, size: 36, iconSize: 16));
         }
 
-        // Row 1: Navigation Toolbar + Address Bar with Google search fallback
+        // Row 1: Navigation Toolbar + Address Bar (auto-opens compact OSK on click, NO manual OSK button!)
         var addrBox = new TextBox
         {
             Text = activeTab.Url,
-            Height = 42,
-            FontSize = 15,
+            Height = 38,
+            FontSize = 14,
             VerticalContentAlignment = VerticalAlignment.Center,
             PlaceholderText = "Search Google or enter a web address",
             Background = ConsoleThemeHelper.RaisedBrush,
             BorderBrush = ConsoleThemeHelper.LineBrush,
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(0)
+            CornerRadius = new CornerRadius(2)
         };
+        _browserAddrBox = addrBox;
+
         void NavigateAddress(string raw)
         {
             var text = raw.Trim();
@@ -1402,45 +1432,32 @@ public sealed partial class ConsoleShellWindow
             webView?.Navigate(target);
             RenderActiveSection();
         }
-        addrBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateAddress(addrBox.Text ?? ""); e.Handled = true; } };
+        addrBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { CloseBrowserOsk(); NavigateAddress(addrBox.Text ?? ""); e.Handled = true; } };
+        Action openBrowserOsk = () => OpenBrowserOskForAddressBar(addrBox, NavigateAddress);
+        addrBox.Tag = openBrowserOsk;
+        addrBox.PointerPressed += (_, _) => openBrowserOsk();
+        addrBox.GotFocus += (_, _) => openBrowserOsk();
 
         var toolbar = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
             ColumnSpacing = 8,
-            Margin = new Thickness(0, 6, 0, 8),
+            Margin = new Thickness(0, 4, 0, 8),
             Children =
             {
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Spacing = 6,
+                    Spacing = 4,
+                    VerticalAlignment = VerticalAlignment.Center,
                     Children =
                     {
-                        ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconBack, "Back", () => webView?.GoBack(), size: 42, iconSize: 18),
-                        ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconForward, "Forward", () => webView?.GoForward(), size: 42, iconSize: 18),
-                        ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconRefresh, "Reload", () => webView?.Reload(), size: 42, iconSize: 18)
+                        MakeCleanBrowserIconButton(ConsoleThemeHelper.IconBack, "Back", () => webView?.GoBack()),
+                        MakeCleanBrowserIconButton(ConsoleThemeHelper.IconForward, "Forward", () => webView?.GoForward()),
+                        MakeCleanBrowserIconButton(ConsoleThemeHelper.IconRefresh, "Reload", () => webView?.Reload())
                     }
                 },
-                new Border { [Grid.ColumnProperty] = 1, Child = addrBox },
-                new StackPanel
-                {
-                    [Grid.ColumnProperty] = 2,
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 6,
-                    Children =
-                    {
-                        ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconKeyboard, "On-screen keyboard", () =>
-                        {
-                            _virtualKeyboardCustomSubmit = NavigateAddress;
-                            _virtualKeyboard.Open(addrBox.Text ?? "", "Search or enter URL", extended: true);
-                        }, size: 42, iconSize: 18),
-                        ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconExternal, "Open externally", () =>
-                        {
-                            if (Uri.TryCreate(activeTab.Url, UriKind.Absolute, out var u)) _ = Launcher.LaunchUriAsync(u);
-                        }, size: 42, iconSize: 18)
-                    }
-                }
+                new Border { [Grid.ColumnProperty] = 1, VerticalAlignment = VerticalAlignment.Center, Child = addrBox }
             }
         };
 
@@ -1464,12 +1481,66 @@ public sealed partial class ConsoleShellWindow
         return root;
     }
 
+    private LinuxWebViewControl? EnsureStoresWebView(string initialUrl)
+    {
+        if (_coreServices is null) return null;
+        if (_storesWebView is null)
+        {
+            _storesWebView = new LinuxWebViewControl(_coreServices, "console-stores", initialUrl);
+            _storesWebView.NavigationStateChanged += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.CurrentUrl))
+                {
+                    _storesUrl = e.CurrentUrl;
+                    if (_storesUrlBox is { } box && !box.IsFocused)
+                        box.Text = e.CurrentUrl;
+                }
+            };
+            _storesWebView.EditableTextFieldFocusChanged += (_, focused) =>
+            {
+                if (ActiveSection != ConsoleSection.Stores) return;
+                if (focused && _storesWebView is { } view) OpenBrowserOskForWebView(view);
+                else if (!focused && _browserOskAddressBox is null) CloseBrowserOsk();
+            };
+        }
+        else if (_storesWebView.Parent is Decorator dec)
+        {
+            dec.Child = null;
+        }
+        else if (_storesWebView.Parent is Panel panel)
+        {
+            panel.Children.Remove(_storesWebView);
+        }
+        return _storesWebView;
+    }
+
     private LinuxWebViewControl? EnsureEmbeddedWebView(string initialUrl)
     {
         if (_coreServices is null) return null;
         if (_embeddedBrowserView is null)
         {
             _embeddedBrowserView = new LinuxWebViewControl(_coreServices, "console-browser", initialUrl);
+            _embeddedBrowserView.NavigationStateChanged += (_, e) =>
+            {
+                if (_activeBrowserTabIndex >= 0 && _activeBrowserTabIndex < _browserTabs.Count)
+                {
+                    var tab = _browserTabs[_activeBrowserTabIndex];
+                    if (!string.IsNullOrWhiteSpace(e.CurrentUrl))
+                    {
+                        tab.Url = e.CurrentUrl;
+                        if (_browserAddrBox is { } box && !box.IsFocused)
+                            box.Text = e.CurrentUrl;
+                    }
+                    if (!string.IsNullOrWhiteSpace(e.Title))
+                        tab.Title = e.Title;
+                }
+            };
+            _embeddedBrowserView.EditableTextFieldFocusChanged += (_, focused) =>
+            {
+                if (ActiveSection != ConsoleSection.Browser) return;
+                if (focused && _embeddedBrowserView is { } view) OpenBrowserOskForWebView(view);
+                else if (!focused && _browserOskAddressBox is null) CloseBrowserOsk();
+            };
         }
         else if (_embeddedBrowserView.Parent is Decorator dec)
         {

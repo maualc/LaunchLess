@@ -51,8 +51,8 @@ public sealed partial class ConsoleShellWindow : Window
         Captures = 7,
         Profile = 8,
         Settings = 9,
-        Stores = 11,
-        Browser = 12
+        Stores = 10,
+        Browser = 11
     }
 
     private static readonly ConsoleSection[] Sections =
@@ -103,6 +103,7 @@ public sealed partial class ConsoleShellWindow : Window
     private readonly StackPanel _tabBar;
     private readonly ContentControl _sectionHost;
     private readonly StackPanel _glyphFooterHost;
+    private readonly StackPanel _headerUtilitiesPanel;
     private readonly TextBlock _headerStatusPill;
     private readonly TextBlock _headerClockText;
     private readonly ConsoleSearchPanel _virtualKeyboard;
@@ -189,6 +190,7 @@ public sealed partial class ConsoleShellWindow : Window
     private Bitmap? _lightboxBitmap;
     private Action<string>? _virtualKeyboardCustomSubmit;
     private LinuxWebViewControl? _embeddedBrowserView;
+    private LinuxWebViewControl? _storesWebView;
     private LinuxWebViewControl? _steamChatView;
 
     public event Action<Game>? PlayGameRequested;
@@ -218,6 +220,7 @@ public sealed partial class ConsoleShellWindow : Window
         && !_launchScene.IsVisible
         && !_globalSearch.IsVisible
         && !_virtualKeyboard.IsVisible
+        && !(_browserOsk?.IsVisible ?? false)
         && !_quickMusicOverlay.IsVisible
         && !_lightboxOverlay.IsVisible;
     internal void RefreshNotificationHost() => _notificationHost?.RefreshNow();
@@ -263,7 +266,7 @@ public sealed partial class ConsoleShellWindow : Window
         // Layer 1: Dynamic hero crossfade behind Home Carousel & Game Page
         _heroBackdropA = new Image { Stretch = Stretch.UniformToFill, Opacity = 0, IsHitTestVisible = false };
         _heroBackdropB = new Image { Stretch = Stretch.UniformToFill, Opacity = 0, IsHitTestVisible = false };
-        _trailerBackdrop = new VideoSurface { MuteAndLoop = true, IsVisible = false, IsHitTestVisible = false, Opacity = 0.0 };
+        _trailerBackdrop = new VideoSurface { MuteAndLoop = false, FillViewport = true, Background = Brushes.Black, IsVisible = false, IsHitTestVisible = false, Opacity = 0.0 };
 
         // Dual Windows-matching scrim (sits ABOVE both hero image AND trailer video so foreground text/logos stay crisp)
         _heroScrim = new Border
@@ -336,8 +339,9 @@ public sealed partial class ConsoleShellWindow : Window
             {
                 Classes = { "nav" },
                 Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                CornerRadius = new CornerRadius(4),
+                BorderBrush = Brushes.Transparent,
+                BorderThickness = new Thickness(2.5),
+                CornerRadius = new CornerRadius(6),
                 MinWidth = 60,
                 MinHeight = 56,
                 Padding = new Thickness(8, 3),
@@ -367,15 +371,16 @@ public sealed partial class ConsoleShellWindow : Window
         {
             FontSize = 12,
             Foreground = ConsoleThemeHelper.MutedBrush,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            IsVisible = false
         };
         _headerClockText = new TextBlock
         {
-            FontSize = 21,
+            FontSize = 20,
             FontWeight = FontWeight.Normal,
             Foreground = ConsoleThemeHelper.TextBrush,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(10, 0, 0, 0),
+            Margin = new Thickness(8, 0, 0, 0),
             Text = DateTime.Now.ToString("HH:mm")
         };
 
@@ -383,6 +388,15 @@ public sealed partial class ConsoleShellWindow : Window
         var refreshBtn = BuildConsoleTopIconButton(ConsoleThemeHelper.IconRefresh, "Refresh Library & Sync", () => { _ = TriggerSyncAllAsync(); });
         var quickBtn = BuildConsoleTopIconButton(ConsoleThemeHelper.IconMenu, Loc.T("UiQuickMenu", "Quick Menu"), OpenConsoleQuickMenu);
         _consoleQuickMenuButton = quickBtn;
+
+        _headerUtilitiesPanel = new StackPanel
+        {
+            [Grid.ColumnProperty] = 1,
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { searchBtn, refreshBtn, quickBtn, _headerClockText }
+        };
 
         _headerSeparator = new Border
         {
@@ -413,14 +427,7 @@ public sealed partial class ConsoleShellWindow : Window
                                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                                 Content = _tabBar
                             },
-                            new StackPanel
-                            {
-                                [Grid.ColumnProperty] = 1,
-                                Orientation = Orientation.Horizontal,
-                                Spacing = 10,
-                                VerticalAlignment = VerticalAlignment.Center,
-                                Children = { _headerStatusPill, searchBtn, refreshBtn, quickBtn, _headerClockText }
-                            }
+                            _headerUtilitiesPanel
                         }
                     }
                 },
@@ -555,7 +562,7 @@ public sealed partial class ConsoleShellWindow : Window
         // Integrated fullscreen Lightbox matching Windows ScreenshotViewer (floating circular arrows, counter, caption)
         _lightboxImage = new Image { Stretch = Stretch.Uniform, IsVisible = false };
         _lightboxVideo = new VideoSurface { MuteAndLoop = false, IsVisible = false };
-        _lightboxCaption = new TextBlock { FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
+        _lightboxCaption = new TextBlock { FontSize = 15, FontWeight = FontWeight.Normal, Foreground = new SolidColorBrush(Color.FromArgb(215, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         _lightboxCounter = new TextBlock { FontSize = 18, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
         _lightboxPlayPauseBtn = ConsoleThemeHelper.MakeConsoleButton("Play / Pause", () => _lightboxVideo.TogglePause(), iconData: ConsoleThemeHelper.IconPlay, minHeight: 40, fontSize: 14);
         _lightboxPlayPauseBtn.IsVisible = false;
@@ -569,11 +576,41 @@ public sealed partial class ConsoleShellWindow : Window
         _lightboxNextBtn.VerticalAlignment = VerticalAlignment.Center;
         _lightboxNextBtn.Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0));
 
+        var lightboxHints = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 20,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock { Text = $"‹ ›  {Loc.T("ScreenshotViewerChange", "Change screenshot")}", FontSize = 14, Foreground = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 7,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children =
+                    {
+                        new Border
+                        {
+                            BorderBrush = new SolidColorBrush(Color.FromArgb(180, 255, 255, 255)),
+                            BorderThickness = new Thickness(1),
+                            CornerRadius = new CornerRadius(3),
+                            Padding = new Thickness(6, 1),
+                            Child = new TextBlock { Text = "Esc", FontSize = 12, Foreground = Brushes.White }
+                        },
+                        new TextBlock { Text = Loc.T("UiBack", "Back"), FontSize = 14, Foreground = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center }
+                    }
+                }
+            }
+        };
+
         _lightboxOverlay = new Border
         {
             IsVisible = false,
             Background = new SolidColorBrush(Color.FromArgb(228, 0, 0, 0)),
-            Padding = new Thickness(36, 26),
+            Padding = new Thickness(36, 24),
             Child = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,*,Auto"),
@@ -603,12 +640,14 @@ public sealed partial class ConsoleShellWindow : Window
                     new Grid
                     {
                         [Grid.RowProperty] = 2,
-                        ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+                        ColumnDefinitions = new ColumnDefinitions("*,Auto,*"),
                         ColumnSpacing = 16,
+                        Margin = new Thickness(72, 0),
                         Children =
                         {
                             _lightboxCounter,
-                            new Border { [Grid.ColumnProperty] = 1, HorizontalAlignment = HorizontalAlignment.Right, Child = _lightboxCaption }
+                            new Border { [Grid.ColumnProperty] = 1, HorizontalAlignment = HorizontalAlignment.Center, Child = lightboxHints },
+                            new Border { [Grid.ColumnProperty] = 2, HorizontalAlignment = HorizontalAlignment.Right, Child = _lightboxCaption }
                         }
                     }
                 }
@@ -668,10 +707,10 @@ public sealed partial class ConsoleShellWindow : Window
             e.Handled = true;
         };
 
-        // Windows-matching vector gamepad entry animation overlay
+        // Windows-matching vector gamepad entry animation overlay (100% opaque solid black background)
         _entryBanner = new Border
         {
-            Background = new SolidColorBrush(Color.FromArgb(245, 6, 8, 12)),
+            Background = Brushes.Black,
             IsVisible = false,
             IsHitTestVisible = true,
             Child = _entryAnimationControl
@@ -709,6 +748,7 @@ public sealed partial class ConsoleShellWindow : Window
         root.Children.Add(_quickMusicOverlay);
         root.Children.Add(_globalSearch);
         root.Children.Add(_virtualKeyboard);
+        root.Children.Add(BuildBrowserOskOverlay());
         root.Children.Add(_launchScene);
         root.Children.Add(_idleScreen);
         root.Children.Add(_entryBanner);
@@ -732,7 +772,7 @@ public sealed partial class ConsoleShellWindow : Window
         AddHandler(Button.ClickEvent, (_, _) => _uiSounds.Play(UiSound.Confirm), global::Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: false);
 
         UpdateGlyphBar();
-        KeyDown += OnShellKeyDown;
+        AddHandler(KeyDownEvent, OnShellKeyDown, global::Avalonia.Interactivity.RoutingStrategies.Tunnel);
         PointerMoved += (_, _) => NoteUserActivity();
         _idleWatch.Tick += (_, _) => CheckIdle();
         _gamepadTimer.Tick += PollGamepad;
@@ -931,11 +971,38 @@ public sealed partial class ConsoleShellWindow : Window
         if (_gamepad.ActiveGlyphFamily != _glyphs.Family)
             UpdateGlyphFamily(_gamepad.ActiveGlyphFamily);
 
-        var (rx, ry) = _gamepad.ReadRightStick();
-        if (Math.Abs(rx) > 0.01f || Math.Abs(ry) > 0.01f)
-            MoveVirtualPointer(rx * 15, ry * 15);
+        var inWebSection = ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores
+            && !IsConsoleLoading
+            && !_entryBanner.IsVisible
+            && !_idleScreen.IsVisible
+            && _consoleQuickMenuOverlay is not { IsVisible: true }
+            && !_globalSearch.IsVisible
+            && !_quickMusicOverlay.IsVisible
+            && !_virtualKeyboard.IsVisible
+            && !_browserOsk.IsVisible
+            && !_lightboxOverlay.IsVisible;
 
-        var action = _gamepad.Poll(_gamepadBaseline);
+        if (inWebSection)
+        {
+            if (_gamepad.ConnectedControllerCount > 0 && !_virtualPointer.IsVisible)
+                _virtualPointer.ShowCentered(Bounds.Size);
+
+            var (lx, ly) = _gamepad.ReadLeftStick();
+            if (Math.Abs(lx) > 0.005f || Math.Abs(ly) > 0.005f)
+                MoveVirtualPointer(lx * 16, ly * 16);
+
+            var (rx, ry) = _gamepad.ReadRightStick();
+            if (Math.Abs(rx) > 0.005f || Math.Abs(ry) > 0.005f)
+                _virtualPointer.TryScrollUnderPointer(this, (int)(-rx * 48), (int)(-ry * 48));
+        }
+        else
+        {
+            var (rx, ry) = _gamepad.ReadRightStick();
+            if (Math.Abs(rx) > 0.01f || Math.Abs(ry) > 0.01f)
+                MoveVirtualPointer(rx * 15, ry * 15);
+        }
+
+        var action = _gamepad.Poll(_gamepadBaseline, suppressLeftStickNavigation: inWebSection);
         _gamepadBaseline = false;
         if (action is { } input) HandleGamepad(input);
     }
@@ -1355,7 +1422,11 @@ public sealed partial class ConsoleShellWindow : Window
             if (action is GamepadNavigationAction.Back) CloseLightbox();
             else if (action is GamepadNavigationAction.Left) StepLightboxGallery(-1);
             else if (action is GamepadNavigationAction.Right) StepLightboxGallery(1);
-            else if (action is GamepadNavigationAction.Play && _lightboxVideo.IsVisible) _lightboxVideo.TogglePause();
+            else if (action is GamepadNavigationAction.Play)
+            {
+                if (_lightboxVideo.IsVisible) _lightboxVideo.TogglePause();
+                else CloseLightbox();
+            }
             return;
         }
         if (_globalSearch.IsVisible)
@@ -1366,6 +1437,11 @@ public sealed partial class ConsoleShellWindow : Window
         if (_quickMusicOverlay.IsVisible)
         {
             _quickMusicOverlay.HandleGamepad(action);
+            return;
+        }
+        if (_browserOsk.IsVisible)
+        {
+            _browserOsk.HandleGamepad(action);
             return;
         }
         if (_virtualKeyboard.IsVisible)
@@ -1384,12 +1460,8 @@ public sealed partial class ConsoleShellWindow : Window
                 return;
             if (action == GamepadNavigationAction.PageDown && _virtualPointer.TryScrollUnderPointer(this, 0, -240))
                 return;
-            if (action == GamepadNavigationAction.Search && _virtualPointer.FindWebViewUnderPointer(this) is { } webView)
-            {
-                OpenVirtualKeyboardForWebView(webView);
-                return;
-            }
         }
+
 
         if (ActiveSection == ConsoleSection.GamePage
             && action is GamepadNavigationAction.Left or GamepadNavigationAction.Right or GamepadNavigationAction.Up or GamepadNavigationAction.Down or GamepadNavigationAction.PageUp or GamepadNavigationAction.PageDown or GamepadNavigationAction.Play or GamepadNavigationAction.Back
@@ -1405,6 +1477,7 @@ public sealed partial class ConsoleShellWindow : Window
             return;
         }
 
+
         switch (action)
         {
             case GamepadNavigationAction.NextTab:
@@ -1413,34 +1486,16 @@ public sealed partial class ConsoleShellWindow : Window
             case GamepadNavigationAction.PrevTab:
                 StepTopNavTab(-1);
                 break;
-            case GamepadNavigationAction.Left:
-                MoveSelection(-1);
-                break;
-            case GamepadNavigationAction.Right:
-                MoveSelection(1);
-                break;
-            case GamepadNavigationAction.Up:
-                MoveSelection(-4);
-                break;
-            case GamepadNavigationAction.Down:
-                MoveSelection(4);
-                break;
-            case GamepadNavigationAction.PageUp:
-                MoveSelection(-6);
-                break;
-            case GamepadNavigationAction.PageDown:
-                MoveSelection(6);
-                break;
             case GamepadNavigationAction.Play:
                 _uiSounds.Play(UiSound.Confirm);
-                if (ActiveSection is ConsoleSection.Home or ConsoleSection.Library && _selectedGame is not null)
-                    OpenGamePage(_selectedGame);
-                else if (ActiveSection == ConsoleSection.GamePage && _selectedGame is { } game)
+                if (ActiveSection == ConsoleSection.GamePage && _selectedGame is { } game)
                     InvokePlayGame(game);
                 break;
             case GamepadNavigationAction.Back:
                 _uiSounds.Play(UiSound.Back);
-                if (_virtualPointer.IsVisible) { _virtualPointer.Hide(); break; }
+                if (_virtualPointer.IsVisible && ActiveSection is not (ConsoleSection.Browser or ConsoleSection.Stores)) { _virtualPointer.Hide(); break; }
+                if (ActiveSection == ConsoleSection.Browser && _embeddedBrowserView is { CanGoBack: true } bv) { bv.GoBack(); break; }
+                if (ActiveSection == ConsoleSection.Stores && _storesWebView is { CanGoBack: true } sv) { sv.GoBack(); break; }
                 if (_activeHomeSubPage is not null) { _activeHomeSubPage = null; RenderActiveSection(); break; }
                 if (_achievementsDetailGame is not null)
                 {
@@ -1517,10 +1572,18 @@ public sealed partial class ConsoleShellWindow : Window
         NavigateToSection((int)target.Section);
     }
 
+    private void NavigateToSection(ConsoleSection section)
+    {
+        var idx = Array.IndexOf(Sections, section);
+        NavigateToSection(idx >= 0 ? idx : 0);
+    }
+
     private void NavigateToSection(int index)
     {
         var previous = ActiveSection;
         _activeSectionIndex = Math.Clamp(index, 0, Sections.Length - 1);
+        CloseBrowserOsk();
+
         if (previous == ConsoleSection.GamePage && ActiveSection != ConsoleSection.GamePage)
             StopGamePageTrailer();
         if (previous == ConsoleSection.Home && ActiveSection != ConsoleSection.Home)
@@ -1529,6 +1592,15 @@ public sealed partial class ConsoleShellWindow : Window
             _activeHomeSubPage = null;
         if (ActiveSection != ConsoleSection.Trophies)
             _achievementsDetailGame = null;
+        if (ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores)
+        {
+            if (_gamepad is { ConnectedControllerCount: > 0 })
+                _virtualPointer.ShowCentered(Bounds.Size);
+        }
+        else if (previous is ConsoleSection.Browser or ConsoleSection.Stores)
+        {
+            _virtualPointer.Hide();
+        }
 
         _uiSounds.Play(UiSound.Section);
         var accentBrush = ConsoleThemeHelper.AccentBrush;
@@ -1543,13 +1615,19 @@ public sealed partial class ConsoleShellWindow : Window
             label.FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal;
         }
 
+        // Windows hides top-right utilities on Stores (Image 6) and Offers
+        _headerUtilitiesPanel.IsVisible = ActiveSection is not ConsoleSection.Stores and not ConsoleSection.Offers;
+
         // Windows modern separator lines on non-Home screens (hidden on Home and full-bleed Store/Browser)
         var showSeparators = ActiveSection is not ConsoleSection.Home and not ConsoleSection.GamePage and not ConsoleSection.Offers;
         _headerSeparator.IsVisible = showSeparators;
         _footerSeparator.IsVisible = showSeparators;
 
         if (ActiveSection == ConsoleSection.Home) ApplyHomeCategoryFilter();
-        else if (ActiveSection == ConsoleSection.Library) ApplyLibraryFilter();
+        else if (ActiveSection == ConsoleSection.Library)
+        {
+            ApplyLibraryFilter();
+        }
 
         UpdateHeroBackdropForSelectedGame();
         RenderActiveSection();
@@ -2095,6 +2173,7 @@ public sealed partial class ConsoleShellWindow : Window
         };
     }
 
+
     private Border BuildGameTile(Game game, bool isFocused, int index)
     {
         var accent = ConsoleThemeHelper.AccentBrush;
@@ -2288,6 +2367,13 @@ public sealed partial class ConsoleShellWindow : Window
                 }
 
                 _heroScrim.IsVisible = true;
+                if (_homeTrailerPlaying)
+                {
+                    // Keep hero hidden behind active trailer; RestoreHeroBackdropAfterTrailer will reveal it when trailer finishes
+                    _heroBackdropA.Opacity = 0;
+                    _heroBackdropB.Opacity = 0;
+                    return;
+                }
                 if (_accessibility.ReducedMotion)
                 {
                     _heroFadeProgress = 1.0;
@@ -2418,25 +2504,19 @@ public sealed partial class ConsoleShellWindow : Window
     {
         var btn = new Button
         {
-            Classes = { "nav" },
-            Width = 38,
-            Height = 38,
+            Classes = { "top-icon" },
+            Width = 42,
+            Height = 42,
             Padding = new Thickness(0),
             Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
+            BorderBrush = Brushes.Transparent,
+            BorderThickness = new Thickness(2.5),
+            CornerRadius = new CornerRadius(6),
+            VerticalAlignment = VerticalAlignment.Center,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
-            Content = new global::Avalonia.Controls.Shapes.Path
-            {
-                Data = Geometry.Parse(pathData),
-                Width = 18,
-                Height = 18,
-                Stretch = Stretch.Uniform,
-                Stroke = new SolidColorBrush(Color.Parse("#E6E6E6")),
-                StrokeThickness = 1.7,
-                StrokeJoin = PenLineJoin.Round,
-                StrokeLineCap = PenLineCap.Round
-            }
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Content = ConsoleThemeHelper.MakeNormalizedIcon(pathData, 20, new SolidColorBrush(Color.Parse("#EAEAEA")), 1.7)
         };
         ToolTip.SetTip(btn, tooltip);
         btn.Click += (_, _) => onClick();
@@ -2553,21 +2633,8 @@ public sealed partial class ConsoleShellWindow : Window
     private void UpdateHeaderClockAndStatus()
     {
         _headerClockText.Text = DateTime.Now.ToString("HH:mm");
-        var bits = new List<string>();
-        if (_gamepad is { ConnectedControllerCount: > 0 } gp)
-        {
-            var bat = gp.BatteryPercentage();
-            var label = gp.ConnectedControllerCount > 1
-                ? $"{ConsoleGamepadGlyphs.FamilyDisplayName(_glyphs.Family)} ×{gp.ConnectedControllerCount}"
-                : ConsoleGamepadGlyphs.FamilyDisplayName(_glyphs.Family);
-            if (bat is not null) label += $" {bat}%";
-            bits.Add(label);
-        }
-        if (_coreServices?.Friends is { OnlineCount: > 0 } friends)
-            bits.Add($"{friends.OnlineCount} online");
-        if (_activeDownloadSummary is { Length: > 0 } dl)
-            bits.Add(dl);
-        _headerStatusPill.Text = string.Join("  ·  ", bits);
+        _headerStatusPill.Text = "";
+        _headerStatusPill.IsVisible = false;
     }
 
     private void OpenGlobalSearch()
@@ -3020,10 +3087,11 @@ public sealed partial class ConsoleShellWindow : Window
         }
         if (_lightboxOverlay.IsVisible)
         {
-            if (e.Key == Key.Escape) { CloseLightbox(); e.Handled = true; }
+            if (e.Key is Key.Escape or Key.Back) { CloseLightbox(); e.Handled = true; }
             else if (e.Key == Key.Left) { StepLightboxGallery(-1); e.Handled = true; }
             else if (e.Key == Key.Right) { StepLightboxGallery(1); e.Handled = true; }
-            else if (e.Key == Key.Space && _lightboxVideo.IsVisible) { _lightboxVideo.TogglePause(); e.Handled = true; }
+            else if (e.Key == Key.Space) { if (_lightboxVideo.IsVisible) _lightboxVideo.TogglePause(); else CloseLightbox(); e.Handled = true; }
+            else if (e.Key == Key.Enter && !_lightboxVideo.IsVisible) { CloseLightbox(); e.Handled = true; }
             return;
         }
         if (_globalSearch.IsVisible)
@@ -3036,10 +3104,46 @@ public sealed partial class ConsoleShellWindow : Window
             if (_quickMusicOverlay.HandleKeyDown(e)) e.Handled = true;
             return;
         }
-        if (FocusManager?.GetFocusedElement() is TextBox or LinuxWebViewControl)
+        if (_browserOsk.IsVisible)
+        {
+            if (_browserOsk.HandleKeyDown(e)) return;
+            if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+            {
+                var dir = e.Key switch
+                {
+                    Key.Left => GamepadNavigationAction.Left,
+                    Key.Right => GamepadNavigationAction.Right,
+                    Key.Up => GamepadNavigationAction.Up,
+                    _ => GamepadNavigationAction.Down
+                };
+                _browserOsk.HandleGamepad(dir);
+                e.Handled = true;
+                return;
+            }
+            // Allow physical typing into focused address bar or webView while OSK is open
+            if (FocusManager?.GetFocusedElement() is TextBox or LinuxWebViewControl)
+                return;
+            if (e.Key == Key.Enter)
+            {
+                _browserOsk.HandleGamepad(GamepadNavigationAction.Play);
+                e.Handled = true;
+                return;
+            }
+        }
+        if (_virtualKeyboard.IsVisible)
         {
             if (e.Key == Key.Escape)
             {
+                _virtualKeyboard.HandleGamepad(GamepadNavigationAction.Back);
+                e.Handled = true;
+            }
+            return;
+        }
+        if (FocusManager?.GetFocusedElement() is TextBox or LinuxWebViewControl or ComboBox or Slider)
+        {
+            if (e.Key == Key.Escape)
+            {
+                CloseBrowserOsk();
                 Focus();
                 e.Handled = true;
             }
