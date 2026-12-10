@@ -162,7 +162,7 @@ public static class CoreSettingsResetService
             new("library.showStats", "true", SettingsResetCategory.Library),
             new("library.cards.showTitles", "true", SettingsResetCategory.Library),
             new("library.cards.showStores", "true", SettingsResetCategory.Library),
-            new("library.cards.showPlaytime", "false", SettingsResetCategory.Library),
+            new("library.cards.showPlaytime", "true", SettingsResetCategory.Library),
             new("library.cards.showInstalled", "true", SettingsResetCategory.Library),
             new("library.cards.showFavorite", "true", SettingsResetCategory.Library),
             new("library.cards.imageFit", "contain", SettingsResetCategory.Library),

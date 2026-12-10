@@ -105,12 +105,21 @@ public sealed record Game(
 
     public IEnumerable<GameCopy> SourcePlatforms => SourceCopies.DistinctBy(copy => copy.Store, StringComparer.OrdinalIgnoreCase);
 
+    public IEnumerable<string> LibraryStoreIds => SourceCopies.Count == 0
+        ? [Platform]
+        : SourceCopies.Where(copy => !copy.IsRetired)
+            .Select(copy => copy.Store).Distinct(StringComparer.OrdinalIgnoreCase);
+
     public string CopiesLabel => SourceCopies.Count > 1 ? LocalizationService.Format("{0} copias disponibles", SourceCopies.Count) : SourcesLabel;
 
     public static bool IsPluginStore(string? store) =>
         !string.IsNullOrWhiteSpace(store) && store.StartsWith("plugin:", StringComparison.OrdinalIgnoreCase);
 
     public string PlaytimeLabel => PlaytimeSeconds==0 && SourceCopies.Count>0 && SourceCopies.All(c=>(c.Store is "Epic" or "GOG" or "Amazon" or "EA" or "Ubisoft" or "BattleNet" or "Rockstar" or "Xbox" or "Itch" || IsPluginStore(c.Store)) && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
+
+    internal const string NoPlaytimeLabel = "No time";
+
+    public string LibraryPlaytimeLabel => PlaytimeSeconds > 0 ? PlaytimeLabel : NoPlaytimeLabel;
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? LocalizationService.Translate(PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada")

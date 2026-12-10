@@ -61,7 +61,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private bool _showStats = true;
     private bool _showCardTitles = true;
     private bool _showCardStores = true;
-    private bool _showCardPlaytime;
+    private bool _showCardPlaytime = true;
     private bool _showInstalledBadge = true;
     private bool _showFavoriteBadge = true;
     private string _coverImageFit = "contain";
@@ -1011,7 +1011,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _showStats = !string.Equals(Pref("library.showStats"), "false", StringComparison.OrdinalIgnoreCase);
             _showCardTitles = !string.Equals(Pref("library.cards.showTitles"), "false", StringComparison.OrdinalIgnoreCase);
             _showCardStores = !string.Equals(Pref("library.cards.showStores"), "false", StringComparison.OrdinalIgnoreCase);
-            _showCardPlaytime = string.Equals(Pref("library.cards.showPlaytime"), "true", StringComparison.OrdinalIgnoreCase);
+            _showCardPlaytime = !string.Equals(Pref("library.cards.showPlaytime"), "false", StringComparison.OrdinalIgnoreCase);
             _showInstalledBadge = !string.Equals(Pref("library.cards.showInstalled"), "false", StringComparison.OrdinalIgnoreCase);
             _showFavoriteBadge = !string.Equals(Pref("library.cards.showFavorite"), "false", StringComparison.OrdinalIgnoreCase);
             _coverImageFit = Pref("library.cards.imageFit") == "cover" ? "cover" : "contain";
@@ -1284,8 +1284,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SelectedSort = "alphabetical";
             IsLibraryGridView = true;
             ShowRecent = ShowShelf = ShowStats = true;
-            ShowCardTitles = ShowCardStores = ShowInstalledBadge = ShowFavoriteBadge = true;
-            ShowCardPlaytime = false;
+            ShowCardTitles = ShowCardStores = ShowCardPlaytime = ShowInstalledBadge = ShowFavoriteBadge = true;
             CoverImageFit = "contain";
             ShowDetailPlaytime = ShowDetailLastPlayed = ShowDetailAchievements = true;
             HeroDimming = "standard";

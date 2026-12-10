@@ -470,6 +470,15 @@ public partial class MainWindow
             return template;
         }
 
+        if (columnId == "stores")
+        {
+            var icons = new FrameworkElementFactory(typeof(ItemsControl));
+            icons.SetResourceReference(FrameworkElement.StyleProperty, "LibraryStoreIcons");
+            icons.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 6, 0));
+            template.VisualTree = icons;
+            return template;
+        }
+
         var tb = new FrameworkElementFactory(typeof(TextBlock));
         tb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         tb.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 6, 0));
@@ -479,10 +488,9 @@ public partial class MainWindow
         var (bindingPath, bold, muted, accent) = columnId switch
         {
             "title" => (nameof(Game.Title), true, false, false),
-            "stores" => (nameof(Game.PrimaryStoreLabel), false, true, false),
             "installed" => (nameof(Game.InstalledStateLabel), false, false, false),
             "status" => (nameof(Game.CompletionStatusLabel), false, false, false),
-            "playtime" => (nameof(Game.PlaytimeLabel), true, false, false),
+            "playtime" => (nameof(Game.LibraryPlaytimeLabel), true, false, false),
             "lastPlayed" => (nameof(Game.LastPlayedShortLabel), false, true, false),
             "hltb" => (nameof(Game.HltbCompactSummary), false, true, false),
             "tags" => (nameof(Game.Tags), false, true, false),

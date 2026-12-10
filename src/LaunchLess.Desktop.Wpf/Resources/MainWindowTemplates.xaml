@@ -64,6 +64,56 @@
         </Grid>
       </Button>
     </DataTemplate>
+    <converters:StoreLabelConverter x:Key="StoreLabel" />
+    <Style x:Key="LibraryStoreIcons" TargetType="ItemsControl">
+      <Setter Property="ItemsSource" Value="{Binding LibraryStoreIds}" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="ClipToBounds" Value="True" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="ItemsPanel">
+        <Setter.Value><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></Setter.Value>
+      </Setter>
+      <Setter Property="ItemTemplate">
+        <Setter.Value>
+          <DataTemplate>
+            <Grid Margin="0,0,5,0" ToolTip="{Binding Converter={StaticResource StoreLabel}}"
+                  AutomationProperties.Name="{Binding Converter={StaticResource StoreLabel}}">
+              <Path x:Name="StoreLogo" Data="{Binding Converter={StaticResource FriendProviderLogo}}"
+                    Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource MutedBrush}" />
+              <Image x:Name="AmazonLogo" Source="/LaunchLess;component/Assets/Connections/amazon-games.png"
+                     Width="14" Height="14" Stretch="Uniform" Visibility="Collapsed" />
+              <TextBlock x:Name="StoreName" Text="{Binding Converter={StaticResource StoreLabel}}"
+                         FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
+            </Grid>
+            <DataTemplate.Triggers>
+              <DataTrigger Binding="{Binding Data, ElementName=StoreLogo}" Value="{x:Null}">
+                <Setter TargetName="StoreLogo" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="StoreName" Property="Visibility" Value="Visible" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding}" Value="Amazon">
+                <Setter TargetName="StoreLogo" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="StoreName" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="AmazonLogo" Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </DataTemplate.Triggers>
+          </DataTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <DataTemplate x:Key="LibraryCoverMetadata" DataType="{x:Type models:Game}">
+      <StackPanel HorizontalAlignment="Stretch">
+        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12"
+                   Visibility="{Binding DataContext.ShowCardTitles, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <ItemsControl Style="{StaticResource LibraryStoreIcons}" Margin="0,3,0,0"
+                        Visibility="{Binding DataContext.ShowCardStores, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
+          <TextBlock Grid.Column="1" Text="{Binding LibraryPlaytimeLabel}" Foreground="{DynamicResource MutedBrush}"
+                     FontSize="11" Margin="6,3,0,0" VerticalAlignment="Center"
+                     Visibility="{Binding DataContext.ShowCardPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
       <Grid Width="{DynamicResource LibraryCoverWidth}" Margin="0,0,16,20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -91,11 +141,7 @@
         </Grid>
         <Button Grid.Row="1" Style="{StaticResource NavigationButton}" Padding="0" Margin="0,8,0,0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
                 Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
-          <StackPanel HorizontalAlignment="Stretch">
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Visibility="{Binding DataContext.ShowCardTitles, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-            <TextBlock Text="{Binding CopiesLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" Visibility="{Binding DataContext.ShowCardStores, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-            <TextBlock Text="{Binding PlaytimeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" Visibility="{Binding DataContext.ShowCardPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-          </StackPanel>
+          <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LibraryCoverMetadata}" />
         </Button>
       </Grid>
     </DataTemplate>
@@ -139,11 +185,7 @@
         </Grid>
         <Button Grid.Row="1" Style="{StaticResource NavigationButton}" Padding="0" Margin="0,8,0,0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
                 Focusable="False" IsTabStop="False" Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
-          <StackPanel HorizontalAlignment="Stretch">
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Visibility="{Binding DataContext.ShowCardTitles, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-            <TextBlock Text="{Binding CopiesLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" Visibility="{Binding DataContext.ShowCardStores, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-            <TextBlock Text="{Binding PlaytimeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" Visibility="{Binding DataContext.ShowCardPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
-          </StackPanel>
+          <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource LibraryCoverMetadata}" />
         </Button>
       </Grid>
     </DataTemplate>
@@ -166,8 +208,8 @@
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
               <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
             </StackPanel>
-            <TextBlock Grid.Column="2" Text="{Binding SourcesLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0,14,0" />
-            <TextBlock Grid.Column="3" Text="{Binding PlaytimeLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,14,0" />
+            <ItemsControl Grid.Column="2" Style="{StaticResource LibraryStoreIcons}" Margin="8,0,14,0" />
+            <TextBlock Grid.Column="3" Text="{Binding LibraryPlaytimeLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,14,0" />
           </Grid>
         </Button>
         <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="4" IsHitTestVisible="False">
