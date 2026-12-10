@@ -154,7 +154,7 @@ try {
         throw "La publicación de LaunchLess.PluginHost terminó con el código $LASTEXITCODE."
     }
     Copy-Item -LiteralPath (Join-Path $pluginHostStage 'LaunchLess.PluginHost.exe') -Destination (Join-Path $publishDirectory 'LaunchLess.PluginHost.exe') -Force
-    Remove-Item -LiteralPath (Join-Path $publishDirectory 'LaunchLess.pdb') -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $publishDirectory -Filter '*.pdb' -Recurse -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
     if ($Portable) {
         Set-Content -LiteralPath (Join-Path $publishDirectory 'portable.marker') -Value 'LaunchLess Portable' -Encoding ASCII
     }
