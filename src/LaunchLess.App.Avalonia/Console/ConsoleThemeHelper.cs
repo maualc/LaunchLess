@@ -110,6 +110,48 @@ internal static class ConsoleThemeHelper
         };
     }
 
+    /// <summary>
+    /// Creates a 24x24 viewBox-normalized vector icon so glyphs with different aspect ratios
+    /// (e.g., Search, Refresh, Hamburger Menu) sit on the exact same optical center line.
+    /// </summary>
+    public static Viewbox MakeNormalizedIcon(
+        string data,
+        double size = 20,
+        IBrush? stroke = null,
+        double strokeThickness = 1.8,
+        bool filled = false)
+    {
+        var brush = stroke ?? TextBrush;
+        var path = new global::Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse(data),
+            Margin = new Thickness(0),
+            ClipToBounds = false,
+            Stroke = filled ? null : brush,
+            Fill = filled ? brush : null,
+            StrokeThickness = filled ? 0 : strokeThickness,
+            StrokeLineCap = PenLineCap.Round,
+            StrokeJoin = PenLineJoin.Round
+        };
+        var canvas = new Canvas
+        {
+            Width = 24,
+            Height = 24,
+            ClipToBounds = false,
+            Children = { path }
+        };
+        return new Viewbox
+        {
+            Width = size,
+            Height = size,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            ClipToBounds = false,
+            Child = canvas
+        };
+    }
+
     public static Border MakeSectionSurface(Control child, Thickness? padding = null, double cornerRadius = 0) => new()
     {
         Background = SurfaceBrush,

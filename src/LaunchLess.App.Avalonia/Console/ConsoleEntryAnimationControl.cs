@@ -28,7 +28,7 @@ internal sealed class ConsoleEntryAnimationControl : Control, IDisposable
 
     private static readonly IBrush Ink = new SolidColorBrush(Color.FromRgb(240, 243, 248));
     private static readonly IBrush Muted = new SolidColorBrush(Color.FromRgb(151, 160, 175));
-    private static readonly IBrush Cap = new SolidColorBrush(Color.FromArgb(225, 10, 12, 16));
+    private static readonly IBrush Cap = new SolidColorBrush(Color.FromRgb(10, 12, 16));
     private static readonly IPen LinePen = new Pen(Ink, 2.4, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly IPen DetailPen = new Pen(Muted, 1.5, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
 
