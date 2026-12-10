@@ -46,7 +46,9 @@ internal sealed class ConnectionsWindow : Window
     private readonly ResolvedAppearancePalette _palette;
     private readonly object? _coreServicesBox;
 
-    private readonly global::Avalonia.Controls.Primitives.UniformGrid _platformsHost = new() { Columns = 2 };
+    private readonly Grid _platformsHost = new();
+    private readonly List<Control> _platformCards = [];
+    private int _platformColumns = 2;
     private readonly StackPanel _raHost = new() { Spacing = 10 };
     private readonly StackPanel _metadataHost = new() { Spacing = 10 };
     private readonly TextBlock _statusText;
@@ -269,7 +271,14 @@ internal sealed class ConnectionsWindow : Window
         scroll.PropertyChanged += (_, args) =>
         {
             if (args.Property == BoundsProperty)
-                _platformsHost.Columns = scroll.Bounds.Width >= 900 ? 2 : 1;
+            {
+                var cols = scroll.Bounds.Width >= 900 ? 2 : 1;
+                if (cols != _platformColumns)
+                {
+                    _platformColumns = cols;
+                    ArrangePlatformCards();
+                }
+            }
         };
 
         _closeBtn = new Button { Content = Loc.T("UiClose", "Close") };
@@ -359,6 +368,7 @@ internal sealed class ConnectionsWindow : Window
         var tgdbConfigured = retroCreds is not null && await TryReadTheGamesDbAsync(retroCreds) is not null;
 
         _platformsHost.Children.Clear();
+        _platformCards.Clear();
         _raHost.Children.Clear();
         _metadataHost.Children.Clear();
         _gamepadStops.Clear();
@@ -399,10 +409,11 @@ internal sealed class ConnectionsWindow : Window
                 counts: counts,
                 lastAttempt: attempt);
 
-            _platformsHost.Children.Add(BuildPlatformCard(
+            _platformCards.Add(BuildPlatformCard(
                 provider, health, capabilityNote, connected, steamId, steamHasApiKey, steamWebSession, xboxSession, webSession));
         }
 
+        ArrangePlatformCards();
         _renderedPlatformOrder = orderedIds.ToArray();
         _raHost.Children.Add(BuildRetroAchievementsCard(raAccount, raMode));
         _hasRetroAchievementsCard = true;
@@ -410,6 +421,29 @@ internal sealed class ConnectionsWindow : Window
         _metadataHost.Children.Add(BuildIgdbCard(igdbClientId, igdbConfigured));
         _metadataHost.Children.Add(BuildScreenScraperCard(ssCreds));
         _metadataHost.Children.Add(BuildTheGamesDbCard(tgdbConfigured));
+    }
+
+    private void ArrangePlatformCards()
+    {
+        _platformsHost.Children.Clear();
+        _platformsHost.ColumnDefinitions.Clear();
+        _platformsHost.RowDefinitions.Clear();
+
+        var cols = Math.Max(1, _platformColumns);
+        for (var c = 0; c < cols; c++)
+            _platformsHost.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+
+        var rows = (int)Math.Ceiling(_platformCards.Count / (double)cols);
+        for (var r = 0; r < rows; r++)
+            _platformsHost.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+
+        for (var i = 0; i < _platformCards.Count; i++)
+        {
+            var card = _platformCards[i];
+            Grid.SetRow(card, i / cols);
+            Grid.SetColumn(card, i % cols);
+            _platformsHost.Children.Add(card);
+        }
     }
 
     internal async Task<AccountLibraryReport> ConnectItchAsync(string apiKey)

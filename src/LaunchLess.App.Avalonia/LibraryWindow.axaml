@@ -87,8 +87,9 @@
             Padding="18,0,14,0">
       <DockPanel LastChildFill="False">
         <Button DockPanel.Dock="Left" Classes="nav" Height="38" Padding="6,0" Margin="0"
-                VerticalAlignment="Center" Click="DesktopLibraryHomeClicked"
-                ToolTip.Tip="LaunchLess">
+                VerticalAlignment="Center" Click="OpenRepositoryClicked"
+                ToolTip.Tip="Open LaunchLess repository on GitHub"
+                AutomationProperties.Name="Open LaunchLess repository on GitHub">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Image Width="22" Height="22" Source="avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png" Stretch="Uniform" />
             <TextBlock Text="LaunchLess" Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" />

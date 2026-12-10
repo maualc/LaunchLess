@@ -168,6 +168,11 @@ public sealed partial class LibraryWindow
         SetLibraryHomeMode(true);
     }
 
+    private void OpenRepositoryClicked(object? sender, RoutedEventArgs e)
+    {
+        _ = OpenBrowserAsync(ProductIdentity.RepositoryUrl);
+    }
+
     private void CloseDesktopPopovers()
     {
         if (this.FindControl<Grid>("DesktopMoreOverlay") is { } more) more.IsVisible = false;
@@ -1160,6 +1165,8 @@ public sealed partial class LibraryWindow
         var online = allFriends.Where(f => f.Availability is LaunchLess.Desktop.Models.Friends.FriendAvailability.Online
             or LaunchLess.Desktop.Models.Friends.FriendAvailability.Away
             or LaunchLess.Desktop.Models.Friends.FriendAvailability.Busy).ToArray();
+        var offline = allFriends.Where(f => f.Availability is LaunchLess.Desktop.Models.Friends.FriendAvailability.Offline
+            or LaunchLess.Desktop.Models.Friends.FriendAvailability.Unknown).ToArray();
         var activeCount = playing.Length + online.Length;
 
         if (onlineBadge is not null && onlineCountText is not null)
@@ -1176,7 +1183,8 @@ public sealed partial class LibraryWindow
                     : $"{activeCount} online · {allFriends.Length} friends";
         }
 
-        // Populate collapsed avatar rail (48x48 clickable buttons with 36x36 circular avatars)
+        // Populate collapsed avatar rail (48x48 clickable buttons with 36x36 circular avatars).
+        // Matches Windows: playing & online/away first, followed by offline friends so the rail fills naturally.
         collapsedList.Children.Clear();
         var active = AvaloniaAppearanceService.Current;
         var raisedBrush = AvaloniaAppearanceService.Brush(active, "RaisedBrush", "#282828");
@@ -1185,9 +1193,11 @@ public sealed partial class LibraryWindow
         var mutedBrush = AvaloniaAppearanceService.Brush(active, "MutedBrush", "#B3B3B3");
         var accentBrush = AvaloniaAppearanceService.Brush(active, "AccentBrush", "#E6E6E6");
 
-        foreach (var friend in playing.Concat(online).Take(14))
+        foreach (var friend in playing.Concat(online).Concat(offline))
         {
             var captured = friend;
+            var isOffline = friend.Availability is LaunchLess.Desktop.Models.Friends.FriendAvailability.Offline
+                or LaunchLess.Desktop.Models.Friends.FriendAvailability.Unknown;
             var avatar = BuildFriendAvatarControl(friend, size: 36, dotSize: 12, raisedBrush, lineBrush, sidebarBrush, accentBrush);
             var btn = new Button
             {
@@ -1199,6 +1209,7 @@ public sealed partial class LibraryWindow
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Cursor = new Cursor(StandardCursorType.Hand),
+                Opacity = isOffline ? 0.62 : 1.0,
                 Content = avatar
             };
             ToolTip.SetTip(btn, string.IsNullOrWhiteSpace(friend.GameTitle)
@@ -1523,8 +1534,16 @@ public sealed partial class LibraryWindow
         var steamAccount = friend.Accounts.FirstOrDefault(a => string.Equals(a.Provider, "Steam", StringComparison.OrdinalIgnoreCase));
         if (steamAccount is not null)
         {
+            var capturedSteamId = steamAccount.ExternalId;
+            var capturedFriendName = friend.Name;
             var compareBtn = new Button { Content = "Compare Steam library", Padding = new Thickness(12, 6) };
-            compareBtn.Click += (_, _) => { overlay.IsVisible = false; FriendsClicked(null, new RoutedEventArgs()); };
+            compareBtn.Click += async (_, _) =>
+            {
+                overlay.IsVisible = false;
+                if (_session is not { } session || _closed) return;
+                var dialog = new SteamLibraryComparisonWindow(session.Store, _coreServices, capturedSteamId, capturedFriendName);
+                await ShowOwnedDialogAsync(dialog);
+            };
             actionButtons.Children.Add(compareBtn);
         }
         if (actionButtons.Children.Count > 0)

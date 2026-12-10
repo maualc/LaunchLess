@@ -1763,7 +1763,7 @@ public sealed partial class LibraryWindow
     private async void FriendsClicked(object? sender, RoutedEventArgs e)
     {
         if (_session is not { } session || _closed) return;
-        var dialog = new FriendsAndAchievementsWindow(session.Store, _coreServices);
+        var dialog = new SteamLibraryComparisonWindow(session.Store, _coreServices);
         await ShowOwnedDialogAsync(dialog);
     }
 
