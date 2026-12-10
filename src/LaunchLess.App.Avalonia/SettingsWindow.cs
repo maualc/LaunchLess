@@ -115,7 +115,6 @@ public sealed partial class SettingsWindow : Window
     private readonly Button _cancelSpeedTestBtn;
 
     // Audio & Portable
-    private readonly CheckBox _desktopMusicBox;
     private readonly CheckBox _uiSoundsBox;
     private readonly TextBlock _audioBackendText;
     private readonly TextBlock _portableStatusText;
@@ -536,7 +535,6 @@ public sealed partial class SettingsWindow : Window
         var addMusicFolderBtn = LocButton("UiSettingsAddMusicFolder", "Add music folder…");
         addMusicFolderBtn.Click += async (_, _) => await AddMusicFolderFromSettingsAsync();
 
-        _desktopMusicBox = LocCheck("UiSettingsDesktopMusic", "Allow ambient music playback in Desktop mode");
         _uiSoundsBox = LocCheck("UiSettingsUiSounds", "Enable low-latency UI sounds (SDL3 Audio / libmpv)");
         _audioBackendText = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
         _portableStatusText = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -552,7 +550,6 @@ public sealed partial class SettingsWindow : Window
                 Children =
                 {
                     LocHeading("UiSettingsAudioPlaybackHeading", "Audio playback"),
-                    _desktopMusicBox,
                     _uiSoundsBox,
                     _audioBackendText,
                     saveAudioBtn,
@@ -616,7 +613,7 @@ public sealed partial class SettingsWindow : Window
             (_offersTab, "Storefront deal feeds, region currency and Price Watch notifications."),
             (_downloadsTab, "Bandwidth limits, install inventory and built-in internet speed test."),
             (_mediaTab, "Artwork, trailer and music streaming/caching policy and storage folder."),
-            (_audioPortableTab, "UI sound effects, desktop background music and portable mode export."),
+            (_audioPortableTab, "UI sound effects, music folders and portable mode export."),
             (_socialOverlayTab, "Friends presence updates, in-game overlay shortcut, Performance HUD and notifications."),
             (_pluginsStorageTab, "Community plugins runtime and multi-disk game library storage overview."),
             (_displayTab, "Monitor detection, resolution/refresh profiles and HDR switching."),
@@ -968,7 +965,6 @@ public sealed partial class SettingsWindow : Window
         _globalGamescopeBox.IsChecked = string.Equals(await _store.GetPreferenceAsync("linux.wrappers.gamescope"), "true", StringComparison.OrdinalIgnoreCase);
         _globalDgpuBox.IsChecked = string.Equals(await _store.GetPreferenceAsync("linux.wrappers.dgpu"), "true", StringComparison.OrdinalIgnoreCase);
 
-        _desktopMusicBox.IsChecked = string.Equals(await _store.GetPreferenceAsync("audio.desktop.enabled"), "true", StringComparison.OrdinalIgnoreCase);
         _uiSoundsBox.IsChecked = !string.Equals(await _store.GetPreferenceAsync("audio.ui.enabled"), "false", StringComparison.OrdinalIgnoreCase);
         var paVer = LinuxPulseAudioNative.TryGetLibraryVersion();
         _audioBackendText.Text = $"PipeWire/PulseAudio native library: {(paVer is not null ? $"libpulse {paVer}" : "CLI fallback (pactl/wpctl)")}";
@@ -1782,7 +1778,6 @@ public sealed partial class SettingsWindow : Window
 
     private async Task SaveAudioAsync()
     {
-        await _store.SetPreferenceAsync("audio.desktop.enabled", _desktopMusicBox.IsChecked == true ? "true" : "false");
         await _store.SetPreferenceAsync("audio.ui.enabled", _uiSoundsBox.IsChecked == true ? "true" : "false");
         _status.Text = "Audio preferences saved.";
         SettingsChanged?.Invoke();

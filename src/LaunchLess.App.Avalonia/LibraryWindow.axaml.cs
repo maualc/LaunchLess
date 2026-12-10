@@ -640,6 +640,8 @@ public sealed partial class LibraryWindow : Window
         if (!enabled && _consoleSearch.IsVisible) CloseConsoleSearch(null);
         if (enabled && !Classes.Contains("console"))
         {
+            _desktopLocalMusicPlayer?.Stop();
+            CloseDesktopPopovers();
             _desktopBounds = (Width, Height, MinWidth, MinHeight);
             MinWidth = MinHeight = 0;
             Width = Height = double.NaN;

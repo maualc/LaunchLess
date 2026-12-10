@@ -19,7 +19,6 @@ public sealed partial class LibraryWindow
     private readonly ConsoleAmbientMusic _ambientMusic = new();
     private ConsoleMusicSettings? _musicSettings;
     private bool _launchingGame;
-    private bool _desktopMusicEnabled;
     private bool _gameHasActiveAudio;
 
     // Local music player (Windows-parity Music Popover: spinning vinyl, transport, seek, volume, track list & title cleaner)
@@ -54,9 +53,7 @@ public sealed partial class LibraryWindow
         var preferences = await session.Store.GetAllPreferencesAsync(_closing.Token);
         if (!_closed)
         {
-            _desktopMusicEnabled = string.Equals(preferences.GetValueOrDefault("audio.desktop.enabled"), "true", StringComparison.OrdinalIgnoreCase);
             SetConsoleMusic(ConsoleMusicSettings.FromPreferences(preferences));
-            UpdateDesktopMusicBarUi();
             _ = InitializeDesktopLocalMusicAsync(session);
         }
     }
@@ -555,10 +552,7 @@ public sealed partial class LibraryWindow
 
             if (this.FindControl<Button>("MusicToggleButton") is { } topMusicBtn)
             {
-                if (player.IsPlaying)
-                    topMusicBtn[!Button.ForegroundProperty] = this.GetResourceObservable("AccentBrush").ToBinding();
-                else
-                    topMusicBtn[!Button.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+                topMusicBtn.Classes.Set("playing", player.IsPlaying);
             }
 
             // Update vinyl center album art
@@ -664,15 +658,14 @@ public sealed partial class LibraryWindow
     {
         _musicSettings = settings;
         UpdateConsoleMusic();
-        UpdateDesktopMusicBarUi();
     }
 
     private void UpdateConsoleMusic()
     {
         if (_closed) return;
-        var paused = _launchingGame || _gameHasActiveAudio || _videoDialog is not null || _capturesDialog is not null
-            || (_gameSession is not null && !_desktopMusicEnabled);
-        _ambientMusic.Apply(_musicSettings, Classes.Contains("console"), paused, allowInDesktop: _desktopMusicEnabled);
+        var inConsole = Classes.Contains("console") && !IsDesktopApplicationLifetime && _activeConsoleShell is null;
+        var paused = _launchingGame || _gameHasActiveAudio || _videoDialog is not null || _capturesDialog is not null || _gameSession is not null;
+        _ambientMusic.Apply(_musicSettings, inConsole, paused);
     }
 
     internal async Task RefreshGameAudioFocusAsync()

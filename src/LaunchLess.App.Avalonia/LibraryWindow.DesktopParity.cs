@@ -34,7 +34,6 @@ public sealed partial class LibraryWindow
     private GameOverlayWindow? _gameOverlayDialog;
     private bool _closeToTrayEnabled;
     private bool _forceExitRequested;
-    private bool _syncingMusicVolume;
     private DispatcherTimer? _toastTimer;
     private DispatcherTimer? _audioFocusTimer;
     private DispatcherTimer? _inlineNotesDebounceTimer;
@@ -1851,43 +1850,5 @@ public sealed partial class LibraryWindow
         _status.Text = registered
             ? "Minimized to system tray (CEF & working set memory released)."
             : "Minimized (CEF & working set memory released).";
-    }
-
-    private void DesktopMusicToggleClicked(object? sender, RoutedEventArgs e)
-    {
-        var current = _musicSettings ?? ConsoleMusicSettings.FromPreferences(new Dictionary<string, string>());
-        if (!_desktopMusicEnabled)
-        {
-            _desktopMusicEnabled = true;
-            SetConsoleMusic(current with { Enabled = true, Muted = false });
-        }
-        else
-        {
-            SetConsoleMusic(current with { Muted = !current.Muted });
-        }
-        if (_session is { } session)
-            _ = session.Store.SetPreferenceAsync("audio.desktop.enabled", _desktopMusicEnabled ? "true" : "false", _closing.Token);
-    }
-
-    private void DesktopMusicVolumeChanged(object? sender, RangeBaseValueChangedEventArgs e)
-    {
-        if (_syncingMusicVolume) return;
-        var current = _musicSettings ?? ConsoleMusicSettings.FromPreferences(new Dictionary<string, string>());
-        SetConsoleMusic(current with { Volume = Math.Clamp(e.NewValue, 0, 100), Muted = e.NewValue <= 0.5 });
-    }
-
-    private void UpdateDesktopMusicBarUi()
-    {
-        if (this.FindControl<Button>("MusicToggleButton") is { } btn)
-        {
-            var playing = _desktopMusicEnabled && _musicSettings is { Enabled: true, Muted: false };
-            btn.Content = playing ? $"♪ {_musicSettings?.Track.Id ?? "Playing"}" : Loc.T("UiMusic", "♪ Music");
-        }
-        if (this.FindControl<Slider>("DesktopMusicVolumeSlider") is { } slider && _musicSettings is { } m)
-        {
-            _syncingMusicVolume = true;
-            try { slider.Value = m.Volume; }
-            finally { _syncingMusicVolume = false; }
-        }
     }
 }

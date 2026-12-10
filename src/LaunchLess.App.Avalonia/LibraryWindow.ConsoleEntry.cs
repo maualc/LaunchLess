@@ -156,6 +156,8 @@ public sealed partial class LibraryWindow
 
         var wasGamepadRunning = _gamepadTimer.IsEnabled;
         if (wasGamepadRunning) _gamepadTimer.Stop();
+        _desktopLocalMusicPlayer?.Stop();
+        CloseDesktopPopovers();
         _ambientMusic.Apply(_musicSettings, inConsole: false, paused: true);
 
         shell.Closed += (_, _) =>

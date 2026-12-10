@@ -345,7 +345,6 @@ public static class Loc
             ["UiSettingsStopSpeedTest"] = ("Stop test", "Detener prueba"),
             // Settings Audio & Portable
             ["UiSettingsAudioPlaybackHeading"] = ("Audio playback", "Reproducción de audio"),
-            ["UiSettingsDesktopMusic"] = ("Allow ambient music playback in Desktop mode", "Permitir música ambiental en modo Escritorio"),
             ["UiSettingsUiSounds"] = ("Enable low-latency UI sounds (SDL3 Audio / libmpv)", "Activar sonidos de interfaz de baja latencia (SDL3 Audio / libmpv)"),
             ["UiSettingsSaveAudio"] = ("Save audio settings", "Guardar ajustes de audio"),
             ["UiSettingsPortableHeading"] = ("Portable mode & paths", "Modo portátil y rutas"),

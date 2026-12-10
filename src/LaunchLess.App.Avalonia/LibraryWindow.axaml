@@ -27,6 +27,52 @@
     <Style Selector="Window.console Button.consoleSearch">
       <Setter Property="IsVisible" Value="True" />
     </Style>
+    <Style Selector="Window.console Button#MusicToggleButton">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button#MusicToggleButton.playing Path#DesktopMusicNote">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="StackPanel#DesktopMusicEqualizer">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="Button#MusicToggleButton.playing StackPanel#DesktopMusicEqualizer">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Window[IsVisible=True]:not(.reduced-motion):not(Window[WindowState=Minimized]) Button#MusicToggleButton.playing">
+      <Style Selector="^ Rectangle#MusicBarOne">
+        <Style.Animations>
+          <Animation Duration="0:0:0.22" PlaybackDirection="Alternate" IterationCount="Infinite" Easing="SineEaseInOut">
+            <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.35" /></KeyFrame>
+            <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+          </Animation>
+        </Style.Animations>
+      </Style>
+      <Style Selector="^ Rectangle#MusicBarTwo">
+        <Style.Animations>
+          <Animation Duration="0:0:0.315" PlaybackDirection="Alternate" IterationCount="Infinite" Easing="SineEaseInOut">
+            <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.43" /></KeyFrame>
+            <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+          </Animation>
+        </Style.Animations>
+      </Style>
+      <Style Selector="^ Rectangle#MusicBarThree">
+        <Style.Animations>
+          <Animation Duration="0:0:0.41" PlaybackDirection="Alternate" IterationCount="Infinite" Easing="SineEaseInOut">
+            <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.51" /></KeyFrame>
+            <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+          </Animation>
+        </Style.Animations>
+      </Style>
+      <Style Selector="^ Rectangle#MusicBarFour">
+        <Style.Animations>
+          <Animation Duration="0:0:0.505" PlaybackDirection="Alternate" IterationCount="Infinite" Easing="SineEaseInOut">
+            <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleY" Value="0.59" /></KeyFrame>
+            <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+          </Animation>
+        </Style.Animations>
+      </Style>
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto">
@@ -54,10 +100,28 @@
           <Button x:Name="MusicToggleButton" Classes="top-icon" Click="AudioPopupToggleClicked"
                   ToolTip.Tip="{app:Loc UiMusic, Fallback='Music'}"
                   AutomationProperties.Name="{app:Loc UiMusic, Fallback='Music'}">
-            <Path Data="M8,17 V5 L20,2 V14 M8,8 L20,5 M8,17 C8,19 4,21 2,20 C0,18 5,15 8,17 M20,14 C20,16 16,18 14,17 C12,15 17,12 20,14"
-                  Width="19" Height="19" Stretch="Uniform"
-                  Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7"
-                  StrokeJoin="Round" StrokeLineCap="Round" />
+            <Grid Width="20" Height="20" IsHitTestVisible="False">
+              <Path x:Name="DesktopMusicNote" Data="M8,17 V5 L20,2 V14 M8,8 L20,5 M8,17 C8,19 4,21 2,20 C0,18 5,15 8,17 M20,14 C20,16 16,18 14,17 C12,15 17,12 20,14"
+                    Width="20" Height="20" Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.7"
+                    StrokeJoin="Round" StrokeLineCap="Round" />
+              <StackPanel x:Name="DesktopMusicEqualizer" Orientation="Horizontal" Spacing="2"
+                          HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel.Styles>
+                  <Style Selector="Rectangle">
+                    <Setter Property="Width" Value="3" />
+                    <Setter Property="RadiusX" Value="1.5" />
+                    <Setter Property="RadiusY" Value="1.5" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+                  </Style>
+                </StackPanel.Styles>
+                <Rectangle x:Name="MusicBarOne" Height="13" />
+                <Rectangle x:Name="MusicBarTwo" Height="19" />
+                <Rectangle x:Name="MusicBarThree" Height="11" />
+                <Rectangle x:Name="MusicBarFour" Height="16" />
+              </StackPanel>
+            </Grid>
           </Button>
 
           <!-- Active Profile avatar button (shown when a profile has an avatar) -->
