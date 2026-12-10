@@ -1476,7 +1476,7 @@ public sealed partial class ConsoleShellWindow
                 try
                 {
                     var loadedShots = await gallery.LoadScreenshotsAsync(game, primaryCopy, ct).ConfigureAwait(false);
-                    AppendMediaEntries(loadedShots, screenshots);
+                    AppendMediaEntries(loadedShots, screenshots, game);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch { }
@@ -1496,14 +1496,15 @@ public sealed partial class ConsoleShellWindow
                 }
                 else if (asset.Kind is GameMediaKind.PromotionalScreenshot or GameMediaKind.PersonalScreenshot)
                 {
+                    var caption = FormatScreenshotCaption(item, game);
                     if (!string.IsNullOrWhiteSpace(asset.LocalPath) && File.Exists(asset.LocalPath))
                     {
                         if (!screenshots.Any(s => string.Equals(s.Source, asset.LocalPath, StringComparison.OrdinalIgnoreCase)))
-                            screenshots.Add((Path.GetFileNameWithoutExtension(asset.LocalPath), asset.LocalPath, true));
+                            screenshots.Add((caption, asset.LocalPath, true));
                     }
                     else if (asset.SourceUri?.AbsoluteUri is { Length: > 0 } u && !screenshots.Any(s => string.Equals(s.Source, u, StringComparison.OrdinalIgnoreCase)))
                     {
-                        screenshots.Add((game.Title, u, false));
+                        screenshots.Add((caption, u, false));
                     }
                 }
             }
