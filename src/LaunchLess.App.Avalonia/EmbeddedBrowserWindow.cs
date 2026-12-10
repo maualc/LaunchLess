@@ -51,6 +51,8 @@ public sealed class EmbeddedBrowserWindow : Window
         public string Url { get; set; } = "about:blank";
     }
 
+    private const string DefaultBrowserHomeUrl = "https://www.google.com/";
+
     private readonly AvaloniaCoreServices _services;
     private readonly ResolvedAppearancePalette _palette;
     private readonly List<BrowserTab> _tabs = [];
@@ -391,7 +393,7 @@ public sealed class EmbeddedBrowserWindow : Window
                 Content = WindowsParityIcons.CreateStroke(WindowsParityIcons.PlusLarge, 14, textBrush, 1.8)
             };
             ToolTip.SetTip(_newTabButton, "New tab");
-            _newTabButton.Click += (_, _) => OpenNewTab("https://store.steampowered.com/", "browser", "New Tab");
+            _newTabButton.Click += (_, _) => OpenNewTab(DefaultBrowserHomeUrl, "browser", "New Tab");
             _tabStrip.Children.Add(_newTabButton);
 
             var tabScroll = new ScrollViewer
@@ -550,7 +552,7 @@ public sealed class EmbeddedBrowserWindow : Window
     public static EmbeddedBrowserWindow CreateBrowser(AvaloniaCoreServices services, string? url = null) =>
         new(
             services,
-            initialUrl: string.IsNullOrWhiteSpace(url) ? "https://store.steampowered.com/" : url,
+            initialUrl: string.IsNullOrWhiteSpace(url) ? DefaultBrowserHomeUrl : url,
             profileKey: "browser",
             title: "LaunchLess Browser",
             storefrontMode: false,
@@ -768,6 +770,14 @@ public sealed class EmbeddedBrowserWindow : Window
 
         if (_tabs.Count == 0)
         {
+            if (string.IsNullOrWhiteSpace(_captureProvider) && !_steamChatMode)
+            {
+                var fallbackUrl = _storefrontMode ? _homeUrl : DefaultBrowserHomeUrl;
+                var fallbackProfile = _storefrontMode ? tab.ProfileKey : "browser";
+                var fallbackTitle = _storefrontMode ? (Title ?? "Stores") : "New Tab";
+                OpenNewTab(fallbackUrl, fallbackProfile, fallbackTitle);
+                return;
+            }
             Close();
             return;
         }
@@ -938,7 +948,7 @@ public sealed class EmbeddedBrowserWindow : Window
             switch (e.Key)
             {
                 case Key.T:
-                    OpenNewTab("https://store.steampowered.com/", "browser", "New Tab");
+                    OpenNewTab(DefaultBrowserHomeUrl, "browser", "New Tab");
                     e.Handled = true;
                     return;
                 case Key.W when _activeTab is { } current:

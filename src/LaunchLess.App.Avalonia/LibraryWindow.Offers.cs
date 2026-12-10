@@ -20,14 +20,18 @@ public sealed partial class LibraryWindow
                 {
                     var dialog = new OffersWindow(session.Store, core.OffersCatalog, core.OfferCredentials, core.OfferPriceWatch, core)
                     {
-                        EmbeddedHostWindow = this
+                        EmbeddedHostWindow = this,
+                        OpenInIntegratedBrowser = url => _ = OpenBrowserAsync(url)
                     };
                     EmbedSectionWindow("offers", dialog,
                         onActivate: () => dialog.ActivateEmbedded(),
                         onCleanup: () => dialog.DeactivateEmbedded());
                     return;
                 }
-                var modalDialog = new OffersWindow(session.Store, core.OffersCatalog, core.OfferCredentials, core.OfferPriceWatch, core);
+                var modalDialog = new OffersWindow(session.Store, core.OffersCatalog, core.OfferCredentials, core.OfferPriceWatch, core)
+                {
+                    OpenInIntegratedBrowser = url => _ = OpenBrowserAsync(url)
+                };
                 _offersDialog = modalDialog;
                 _gamepadBaseline = true;
                 try { await ShowOwnedDialogAsync(modalDialog); }
@@ -56,7 +60,8 @@ public sealed partial class LibraryWindow
                     : null;
                 var dialog = new OffersWindow(session.Store, catalog, credentials, priceWatch)
                 {
-                    EmbeddedHostWindow = this
+                    EmbeddedHostWindow = this,
+                    OpenInIntegratedBrowser = url => _ = OpenBrowserAsync(url)
                 };
                 EmbedSectionWindow("offers", dialog,
                     onActivate: () => dialog.ActivateEmbedded(),
@@ -76,7 +81,10 @@ public sealed partial class LibraryWindow
             using var modalPriceWatch = credentials is not null
                 ? new CoreOfferPriceWatchService(session.Store, cache, credentials, itadProvider, ownsProvider: false)
                 : null;
-            var fallbackDialog = new OffersWindow(session.Store, modalCatalog, credentials, modalPriceWatch);
+            var fallbackDialog = new OffersWindow(session.Store, modalCatalog, credentials, modalPriceWatch)
+            {
+                OpenInIntegratedBrowser = url => _ = OpenBrowserAsync(url)
+            };
             _offersDialog = fallbackDialog;
             _gamepadBaseline = true;
             try { await ShowOwnedDialogAsync(fallbackDialog); }

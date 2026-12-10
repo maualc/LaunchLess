@@ -78,16 +78,24 @@
           </Grid>
         </Border>
 
-        <!-- Featured Hero Carousel (matches Windows DesktopOffersView.xaml) -->
-        <Border x:Name="FeaturedSection" MaxWidth="1480" HorizontalAlignment="Stretch" IsVisible="False">
+        <!-- Featured Hero Carousel (matches Windows DesktopOffersView.xaml with side peeks) -->
+        <Border x:Name="FeaturedSection" MaxWidth="1360" HorizontalAlignment="Stretch" IsVisible="False">
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock x:Name="FeaturedHeading" Text="Featured &amp; Recommended" FontSize="22" FontWeight="SemiBold" />
               <TextBlock x:Name="FeaturedSubtitle" Grid.Column="1" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
             </Grid>
 
-            <Grid Height="365" ColumnDefinitions="46,*,310,46">
-              <Button x:Name="FeaturedPrevButton" Grid.Column="0" Width="38" Height="76" Margin="0,0,8,0" Padding="0"
+            <Grid Height="410" ColumnDefinitions="78,44,*,310,44,78">
+              <!-- Previous offer side peek -->
+              <Border x:Name="FeaturedPrevPeekCard" Grid.Column="0" Margin="0,14,6,14"
+                      Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1" CornerRadius="6" ClipToBounds="True" Opacity="0.46"
+                      Cursor="Hand" PointerPressed="FeaturedPrevPeekClicked">
+                <Image x:Name="FeaturedPrevPeekImage" Stretch="UniformToFill" />
+              </Border>
+
+              <Button x:Name="FeaturedPrevButton" Grid.Column="1" Width="36" Height="76" Margin="0,0,6,0" Padding="0"
                       CornerRadius="6" HorizontalAlignment="Center" VerticalAlignment="Center"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       Click="FeaturedPrevClicked" AutomationProperties.Name="Previous featured offer">
@@ -97,7 +105,7 @@
               </Button>
 
               <!-- Hero Artwork with smooth crossfade preview layer -->
-              <Border Grid.Column="1" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
+              <Border Grid.Column="2" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
                       BorderThickness="1,1,0,1" CornerRadius="6,0,0,6" ClipToBounds="True"
                       Cursor="Hand" PointerPressed="FeaturedHeroClicked">
                 <Grid>
@@ -116,7 +124,7 @@
               </Border>
 
               <!-- Hero Detail Panel -->
-              <Border Grid.Column="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}"
+              <Border Grid.Column="3" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}"
                       BorderThickness="1" CornerRadius="0,6,6,0" ClipToBounds="True">
                 <Grid>
                   <Border Background="{DynamicResource AccentBrush}" Opacity="0.06" IsHitTestVisible="False" />
@@ -162,7 +170,7 @@
                 </Grid>
               </Border>
 
-              <Button x:Name="FeaturedNextButton" Grid.Column="3" Width="38" Height="76" Margin="8,0,0,0" Padding="0"
+              <Button x:Name="FeaturedNextButton" Grid.Column="4" Width="36" Height="76" Margin="6,0,0,0" Padding="0"
                       CornerRadius="6" HorizontalAlignment="Center" VerticalAlignment="Center"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       Click="FeaturedNextClicked" AutomationProperties.Name="Next featured offer">
@@ -170,6 +178,14 @@
                       HorizontalAlignment="Center" VerticalAlignment="Center"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
               </Button>
+
+              <!-- Next offer side peek -->
+              <Border x:Name="FeaturedNextPeekCard" Grid.Column="5" Margin="6,14,0,14"
+                      Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="1" CornerRadius="6" ClipToBounds="True" Opacity="0.46"
+                      Cursor="Hand" PointerPressed="FeaturedNextPeekClicked">
+                <Image x:Name="FeaturedNextPeekImage" Stretch="UniformToFill" />
+              </Border>
             </Grid>
 
             <StackPanel x:Name="FeaturedDotsPanel" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" />
@@ -229,9 +245,9 @@
                         Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                         BorderThickness="1" CornerRadius="6" ClipToBounds="True" Cursor="Hand"
                         PointerPressed="GridCardPressed">
-                  <StackPanel>
+                  <Grid RowDefinitions="Auto,*">
                     <!-- Artwork Stage -->
-                    <Border Height="124" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
+                    <Border Grid.Row="0" Height="124" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
                       <Grid>
                         <app:StoreBadgeIcon Store="{Binding Store}" IconSize="28" Tint="{DynamicResource MutedBrush}"
                                             HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -239,13 +255,24 @@
                         <Image Source="{Binding CoverBitmap}" Stretch="UniformToFill" />
                         <!-- Top-right interactive Wishlist star button -->
                         <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"
-                                Width="28" Height="28" Padding="0" CornerRadius="999"
+                                Width="28" Height="28" MinWidth="28" MinHeight="28" Padding="0" CornerRadius="999"
                                 Background="#CC0E1117" BorderBrush="#44FFFFFF" BorderThickness="1"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                ToolTip.Tip="Toggle wishlist" Click="RowWishlistClicked" Tag="{Binding}">
-                          <TextBlock Text="{Binding WishlistGlyph}" FontSize="13"
-                                     Foreground="{DynamicResource AccentBrush}"
-                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                Click="RowWishlistClicked" Tag="{Binding}"
+                                AutomationProperties.Name="Toggle wishlist">
+                          <Grid Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Path Data="M12,2 L15.09,8.26 L22,9.27 L17,14.14 L18.18,21.02 L12,17.77 L5.82,21.02 L7,14.14 L2,9.27 L8.91,8.26 Z"
+                                  Width="14" Height="14" Margin="0" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Stroke="#E5E7EB" StrokeThickness="1.7" StrokeJoin="Round" Fill="Transparent"
+                                  IsVisible="{Binding !IsWishlisted}" />
+                            <Path Data="M12,2 L15.09,8.26 L22,9.27 L17,14.14 L18.18,21.02 L12,17.77 L5.82,21.02 L7,14.14 L2,9.27 L8.91,8.26 Z"
+                                  Width="14" Height="14" Margin="0" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.4" StrokeJoin="Round"
+                                  Fill="{DynamicResource AccentBrush}"
+                                  IsVisible="{Binding IsWishlisted}" />
+                          </Grid>
                         </Button>
                         <!-- Bottom-left Store icon badge -->
                         <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6"
@@ -256,31 +283,34 @@
                     </Border>
 
                     <!-- Body -->
-                    <StackPanel Margin="10,9,10,10" Spacing="6">
-                      <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
-                                 TextWrapping="Wrap" MaxLines="2" Height="36" TextTrimming="CharacterEllipsis" />
+                    <Grid Grid.Row="1" RowDefinitions="*,Auto" Margin="10,9,10,10" RowSpacing="8">
+                      <StackPanel Grid.Row="0" Spacing="6">
+                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" MaxLines="2" Height="36" TextTrimming="CharacterEllipsis" />
 
-                      <TextBlock Text="{Binding HistoricalLowText}" FontSize="10" FontWeight="SemiBold"
-                                 Foreground="#67E48A" MaxLines="1" TextTrimming="CharacterEllipsis"
-                                 IsVisible="{Binding HasHistoricalLow}" />
+                        <TextBlock Text="{Binding HistoricalLowText}" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="#67E48A" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{Binding HasHistoricalLow}" />
 
-                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="0,2,0,0">
-                        <Border Background="#A8D891" CornerRadius="4" Padding="6,3" VerticalAlignment="Center"
-                                IsVisible="{Binding HasDiscountBadge}">
-                          <TextBlock Text="{Binding DiscountBadge}" Foreground="#142519" FontWeight="Bold" FontSize="11" />
-                        </Border>
-                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding OriginalPrice}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
-                                     TextDecorations="Strikethrough" HorizontalAlignment="Right" IsVisible="{Binding HasOriginalPrice}" />
-                          <TextBlock Text="{Binding Price}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                        </StackPanel>
-                      </Grid>
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" Margin="0,2,0,0" MinHeight="26">
+                          <Border Background="#A8D891" CornerRadius="4" Padding="6,3" VerticalAlignment="Center"
+                                  IsVisible="{Binding HasDiscountBadge}">
+                            <TextBlock Text="{Binding DiscountBadge}" Foreground="#142519" FontWeight="Bold" FontSize="11" />
+                          </Border>
+                          <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding OriginalPrice}" FontSize="10" Foreground="{DynamicResource MutedBrush}"
+                                       TextDecorations="Strikethrough" HorizontalAlignment="Right" IsVisible="{Binding HasOriginalPrice}" />
+                            <TextBlock Text="{Binding Price}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                          </StackPanel>
+                        </Grid>
+                      </StackPanel>
 
-                      <Button Content="Open" Height="28" Padding="8,2" FontSize="11" Margin="0,2,0,0"
+                      <Button Grid.Row="1" Content="Open" Height="28" Padding="8,2" FontSize="11"
+                              VerticalAlignment="Bottom"
                               HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                               Click="RowOpenClicked" Tag="{Binding}" />
-                    </StackPanel>
-                  </StackPanel>
+                    </Grid>
+                  </Grid>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
