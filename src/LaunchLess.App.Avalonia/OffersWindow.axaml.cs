@@ -163,6 +163,13 @@ internal sealed partial class OffersWindow : Window
     private CancellationTokenSource? _pageArtworkCts;
     private readonly DispatcherTimer _searchDebounceTimer;
     private readonly DispatcherTimer _feedCoalesceTimer;
+    private readonly DispatcherTimer _featuredAutoTimer;
+    private static readonly TimeSpan FeaturedCarouselDuration = TimeSpan.FromSeconds(12);
+    private TimeSpan _featuredElapsed = TimeSpan.Zero;
+    private DateTime _featuredLastTickUtc;
+    private bool _featuredPointerHovering;
+    private Border? _featuredActiveDotFill;
+    private int _catalogGridColumns = 5;
     private readonly ScrollViewer _contentScroller;
     private readonly ListBox _list;
     private readonly ItemsControl _grid;
@@ -243,16 +250,35 @@ internal sealed partial class OffersWindow : Window
         _feedCoalesceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         _feedCoalesceTimer.Tick += (_, _) => FlushPendingFeedUpdate();
 
+        _featuredAutoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _featuredAutoTimer.Tick += (_, _) => OnFeaturedAutoTick();
+
         AvaloniaXamlLoader.Load(this);
         _contentScroller = Find<ScrollViewer>("OffersContentScroller");
         _list = Find<ListBox>("OffersList");
         _grid = Find<ItemsControl>("OffersGrid");
+        _grid.Margin = new Thickness(0, 0, -12, 0);
+        _contentScroller.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == BoundsProperty && !_closed)
+                UpdateCatalogGridColumns();
+        };
+        _grid.LayoutUpdated += (_, _) =>
+        {
+            if (!_closed) ApplyCatalogGridColumns();
+        };
         _filter = Find<ComboBox>("FilterBox");
         _storeFilter = Find<ComboBox>("StoreFilterBox");
         _currencyBox = Find<ComboBox>("CurrencyBox");
         _pageSizeBox = Find<ComboBox>("PageSizeBox");
         _status = Find<TextBlock>("OfferStatus");
         _featuredSection = Find<Border>("FeaturedSection");
+        _featuredSection.PointerEntered += (_, _) => _featuredPointerHovering = true;
+        _featuredSection.PointerExited += (_, _) =>
+        {
+            _featuredPointerHovering = false;
+            _featuredLastTickUtc = DateTime.UtcNow;
+        };
         _featuredStrip = Find<StackPanel>("FeaturedStrip");
         _editorialShelvesHost = Find<StackPanel>("EditorialShelvesHost");
         _targetPriceBox = Find<TextBox>("TargetPriceBox");
@@ -595,6 +621,7 @@ internal sealed partial class OffersWindow : Window
         _closed = true;
         _searchDebounceTimer.Stop();
         _feedCoalesceTimer.Stop();
+        _featuredAutoTimer.Stop();
         if (_catalog is not null)
         {
             _catalog.FeedUpdated -= OnCatalogFeedUpdated;
@@ -825,6 +852,9 @@ internal sealed partial class OffersWindow : Window
         if (saved is not null) wishBtn.Classes.Add("accent"); else wishBtn.Classes.Remove("accent");
 
         var heroImg = Find<Image>("FeaturedHeroImage");
+        var previewImg = Find<Image>("FeaturedHeroPreviewImage");
+        previewImg.Opacity = 0;
+        previewImg.Source = null;
         var heroCandidates = AvaloniaCoreServices.GetOfferHeroImageCandidates(offer);
         _currentFeaturedHeroCandidates = heroCandidates;
         _lockedFeaturedScreenshotUrl = null;
@@ -853,9 +883,10 @@ internal sealed partial class OffersWindow : Window
                 _ = AvaloniaArtworkCache.PreloadBatchAsync(adjacentHeroBatch, allowNetwork: true, _lifetime.Token);
         }
 
-        // Pagination dots
+        // Pagination dots with 12-second active progress bar (matches Windows FeaturedOfferDot)
         var dots = Find<StackPanel>("FeaturedDotsPanel");
         dots.Children.Clear();
+        _featuredActiveDotFill = null;
         var canMove = _featuredOffers.Count > 1;
         Find<Button>("FeaturedPrevButton").IsVisible = canMove;
         Find<Button>("FeaturedNextButton").IsVisible = canMove;
@@ -864,22 +895,150 @@ internal sealed partial class OffersWindow : Window
         {
             var idx = i;
             var isActive = idx == _featuredIndex;
-            var dot = new Border
+            if (isActive)
             {
-                Width = isActive ? 22 : 8,
-                Height = 6,
-                CornerRadius = new CornerRadius(3),
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Opacity = isActive ? 1.0 : 0.35
-            };
-            dot[!Border.BackgroundProperty] = this.GetResourceObservable(isActive ? "AccentBrush" : "TextBrush").ToBinding();
-            dot.PointerPressed += (_, _) =>
+                var fillBar = new Border
+                {
+                    Width = 0,
+                    Height = 5,
+                    CornerRadius = new CornerRadius(2.5),
+                    HorizontalAlignment = HorizontalAlignment.Left
+                };
+                fillBar[!Border.BackgroundProperty] = this.GetResourceObservable("AccentBrush").ToBinding();
+                _featuredActiveDotFill = fillBar;
+
+                var track = new Border
+                {
+                    Width = 44,
+                    Height = 5,
+                    CornerRadius = new CornerRadius(2.5),
+                    ClipToBounds = true,
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Child = fillBar
+                };
+                track[!Border.BackgroundProperty] = this.GetResourceObservable("RaisedBrush").ToBinding();
+                track.PointerPressed += (_, _) =>
+                {
+                    _featuredIndex = idx;
+                    RenderFeaturedHero();
+                };
+                dots.Children.Add(track);
+            }
+            else
             {
-                _featuredIndex = idx;
-                RenderFeaturedHero();
-            };
-            dots.Children.Add(dot);
+                var dot = new Border
+                {
+                    Width = 18,
+                    Height = 5,
+                    CornerRadius = new CornerRadius(2.5),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Opacity = 0.45
+                };
+                dot[!Border.BackgroundProperty] = this.GetResourceObservable("LineBrush").ToBinding();
+                dot.PointerPressed += (_, _) =>
+                {
+                    _featuredIndex = idx;
+                    RenderFeaturedHero();
+                };
+                dots.Children.Add(dot);
+            }
         }
+
+        ResetFeaturedAutoAdvanceTimer();
+    }
+
+    private void ResetFeaturedAutoAdvanceTimer()
+    {
+        _featuredElapsed = TimeSpan.Zero;
+        _featuredLastTickUtc = DateTime.UtcNow;
+        if (_featuredActiveDotFill is not null)
+            _featuredActiveDotFill.Width = 0;
+        if (_featuredOffers.Count > 1 && _featuredSection.IsVisible && !_closed)
+        {
+            if (!_featuredAutoTimer.IsEnabled)
+                _featuredAutoTimer.Start();
+        }
+        else
+        {
+            _featuredAutoTimer.Stop();
+        }
+    }
+
+    private void OnFeaturedAutoTick()
+    {
+        if (_closed || !_featuredSection.IsVisible || _featuredOffers.Count <= 1)
+        {
+            _featuredAutoTimer.Stop();
+            return;
+        }
+        var now = DateTime.UtcNow;
+        if (_featuredPointerHovering || _lockedFeaturedScreenshotUrl is not null || _contentScroller.Offset.Y >= 24)
+        {
+            _featuredLastTickUtc = now;
+            return;
+        }
+        var delta = now - _featuredLastTickUtc;
+        _featuredLastTickUtc = now;
+        if (delta <= TimeSpan.Zero || delta > TimeSpan.FromSeconds(1))
+            delta = TimeSpan.FromMilliseconds(50);
+
+        _featuredElapsed += delta;
+        var progress = Math.Clamp(_featuredElapsed.TotalMilliseconds / FeaturedCarouselDuration.TotalMilliseconds, 0, 1);
+        if (_featuredActiveDotFill is not null)
+            _featuredActiveDotFill.Width = 44.0 * progress;
+
+        if (_featuredElapsed >= FeaturedCarouselDuration)
+        {
+            _featuredIndex = (_featuredIndex + 1) % _featuredOffers.Count;
+            RenderFeaturedHero();
+        }
+    }
+
+    private void UpdateCatalogGridColumns()
+    {
+        var width = _contentScroller.Bounds.Width - 16;
+        if (width < 120) return;
+        var cols = Math.Clamp((int)Math.Floor((width + 12) / 220.0), 2, 7);
+        if (cols != _catalogGridColumns)
+        {
+            _catalogGridColumns = cols;
+            ApplyCatalogGridColumns();
+        }
+    }
+
+    private void ApplyCatalogGridColumns()
+    {
+        if (_grid.ItemsPanelRoot is UniformGrid ug && ug.Columns != _catalogGridColumns)
+            ug.Columns = _catalogGridColumns;
+    }
+
+    private void ShowFeaturedPreviewImage(string imageUrl)
+    {
+        var previewImg = Find<Image>("FeaturedHeroPreviewImage");
+        if (AvaloniaArtworkCache.TryGetCachedBitmap([imageUrl], HeroDecodeWidth, out var cached))
+        {
+            previewImg.Source = cached;
+            previewImg.Opacity = 1;
+        }
+        else
+        {
+            AvaloniaArtworkCache.LoadIntoImage(
+                previewImg,
+                [imageUrl],
+                HeroDecodeWidth,
+                loaded =>
+                {
+                    if (loaded && !_closed)
+                        previewImg.Opacity = 1;
+                },
+                _lifetime.Token);
+        }
+    }
+
+    private void HideFeaturedPreviewImage()
+    {
+        var previewImg = Find<Image>("FeaturedHeroPreviewImage");
+        previewImg.Opacity = 0;
     }
 
     private void ShowFeaturedHeroCandidates(Image heroImg, IReadOnlyList<string> candidates)
@@ -1000,7 +1159,7 @@ internal sealed partial class OffersWindow : Window
             thumbBorder.PointerEntered += (_, _) =>
             {
                 thumbBorder.BorderBrush = accentBrush;
-                ShowFeaturedHeroCandidates(heroImg, [capturedUrl]);
+                ShowFeaturedPreviewImage(capturedUrl);
             };
             thumbBorder.PointerExited += (_, _) =>
             {
@@ -1008,9 +1167,9 @@ internal sealed partial class OffersWindow : Window
                     ? accentBrush
                     : lineBrush;
                 if (_lockedFeaturedScreenshotUrl is { } locked)
-                    ShowFeaturedHeroCandidates(heroImg, [locked]);
+                    ShowFeaturedPreviewImage(locked);
                 else
-                    ShowFeaturedHeroCandidates(heroImg, _currentFeaturedHeroCandidates);
+                    HideFeaturedPreviewImage();
             };
             thumbBorder.PointerPressed += (_, args) =>
             {
@@ -1024,9 +1183,9 @@ internal sealed partial class OffersWindow : Window
                         ? accentBrush
                         : lineBrush;
                 if (_lockedFeaturedScreenshotUrl is { } locked)
-                    ShowFeaturedHeroCandidates(heroImg, [locked]);
+                    ShowFeaturedPreviewImage(locked);
                 else
-                    ShowFeaturedHeroCandidates(heroImg, _currentFeaturedHeroCandidates);
+                    HideFeaturedPreviewImage();
             };
 
             screenshotsGrid.Children.Add(thumbBorder);
@@ -1037,20 +1196,140 @@ internal sealed partial class OffersWindow : Window
     private void AddEditorialShelf(string heading, IReadOnlyList<GameOffer> items)
     {
         if (items.Count == 0) return;
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        foreach (var offer in items)
-            strip.Children.Add(BuildShelfCard(offer));
+        const int pageSize = 5;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(items.Count / (double)pageSize));
+        var currentPage = 0;
 
-        var scroller = new ScrollViewer
+        var pageLabel = new TextBlock
         {
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = strip
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 4, 0),
+            IsVisible = totalPages > 1
+        };
+        pageLabel[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
+
+        Button MakeArrowButton(string pathData, string name)
+        {
+            var path = new global::Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse(pathData),
+                Width = 9,
+                Height = 14,
+                Margin = new Thickness(0),
+                Stretch = Stretch.Uniform,
+                StrokeThickness = 2,
+                StrokeLineCap = PenLineCap.Round,
+                StrokeJoin = PenLineJoin.Round,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            path[!global::Avalonia.Controls.Shapes.Shape.StrokeProperty] = this.GetResourceObservable("TextBrush").ToBinding();
+            return new Button
+            {
+                Width = 34,
+                Height = 32,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(4),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Content = path,
+                IsVisible = totalPages > 1
+            };
+        }
+
+        var prevBtn = MakeArrowButton("M9,2 L3,8 L9,14", $"Previous {heading}");
+        var nextBtn = MakeArrowButton("M3,2 L9,8 L3,14", $"Next {heading}");
+
+        var headerControls = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { pageLabel, prevBtn, nextBtn }
         };
 
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        header.Children.Add(new TextBlock { Text = heading, FontSize = 20, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        Grid.SetColumn(headerControls, 1);
+        header.Children.Add(headerControls);
+
+        var cardsGrid = new UniformGrid
+        {
+            Columns = pageSize,
+            Rows = 1,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, 0, -12, 0),
+            RenderTransform = new TranslateTransform(0, 0)
+        };
+        var slideViewport = new Border
+        {
+            ClipToBounds = true,
+            Child = cardsGrid
+        };
+
+        DispatcherTimer? slideTimer = null;
+
+        void RenderShelfPage(int direction)
+        {
+            cardsGrid.Children.Clear();
+            var start = currentPage * pageSize;
+            var slice = items.Skip(start).Take(pageSize).ToArray();
+            foreach (var offer in slice)
+            {
+                var card = BuildShelfCard(offer);
+                cardsGrid.Children.Add(card);
+            }
+            for (var pad = slice.Length; pad < pageSize; pad++)
+                cardsGrid.Children.Add(new Border { IsHitTestVisible = false });
+
+            pageLabel.Text = $"{currentPage + 1} / {totalPages}";
+            prevBtn.IsEnabled = totalPages > 1;
+            nextBtn.IsEnabled = totalPages > 1;
+
+            if (direction != 0 && cardsGrid.RenderTransform is TranslateTransform tt)
+            {
+                slideTimer?.Stop();
+                var startX = direction > 0 ? 54.0 : -54.0;
+                tt.X = startX;
+                cardsGrid.Opacity = 0.4;
+                var startUtc = DateTime.UtcNow;
+                const double durationMs = 210.0;
+                slideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+                slideTimer.Tick += (_, _) =>
+                {
+                    if (_closed) { slideTimer?.Stop(); return; }
+                    var t = Math.Clamp((DateTime.UtcNow - startUtc).TotalMilliseconds / durationMs, 0.0, 1.0);
+                    var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+                    tt.X = startX * (1.0 - eased);
+                    cardsGrid.Opacity = 0.4 + 0.6 * eased;
+                    if (t >= 1.0)
+                    {
+                        tt.X = 0;
+                        cardsGrid.Opacity = 1.0;
+                        slideTimer?.Stop();
+                    }
+                };
+                slideTimer.Start();
+            }
+        }
+
+        prevBtn.Click += (_, _) =>
+        {
+            currentPage = (currentPage - 1 + totalPages) % totalPages;
+            RenderShelfPage(direction: -1);
+        };
+        nextBtn.Click += (_, _) =>
+        {
+            currentPage = (currentPage + 1) % totalPages;
+            RenderShelfPage(direction: 1);
+        };
+
+        RenderShelfPage(direction: 0);
+
         var section = new StackPanel { Spacing = 10 };
-        section.Children.Add(new TextBlock { Text = heading, FontSize = 20, FontWeight = FontWeight.SemiBold });
-        section.Children.Add(scroller);
+        section.Children.Add(header);
+        section.Children.Add(slideViewport);
         _editorialShelvesHost.Children.Add(section);
     }
 
@@ -1063,7 +1342,8 @@ internal sealed partial class OffersWindow : Window
 
         var card = new Border
         {
-            Width = 212,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Margin = new Thickness(0, 0, 12, 0),
             CornerRadius = new CornerRadius(6),
             BorderThickness = new Thickness(1),
             ClipToBounds = true,
