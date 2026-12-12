@@ -317,12 +317,36 @@
           </ItemsControl>
 
           <!-- List View (and Wishlist view) -->
-          <ListBox x:Name="OffersList" Background="Transparent" BorderThickness="0" IsVisible="False"
+          <ListBox x:Name="OffersList" Background="Transparent" BorderThickness="0" Padding="0" IsVisible="False"
                    SelectionChanged="SelectionChanged" DoubleTapped="OfferDoubleTapped">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0,3" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="CornerRadius" Value="7" />
+              </Style>
+              <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="Transparent" />
+              </Style>
+              <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="Transparent" />
+              </Style>
+              <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="Transparent" />
+              </Style>
+              <Style Selector="ListBoxItem:pointerover Border.offer-list-card">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+              </Style>
+              <Style Selector="ListBoxItem:selected Border.offer-list-card">
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+              </Style>
+            </ListBox.Styles>
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="app:OfferRow">
-                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                        CornerRadius="7" Padding="10" Margin="0,3">
+                <Border Classes="offer-list-card" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                        CornerRadius="7" Padding="10" Margin="0">
                   <Grid ColumnDefinitions="138,*,Auto,Auto" ColumnSpacing="14">
                     <Border Width="138" Height="70" CornerRadius="5" ClipToBounds="True" Background="{DynamicResource RaisedBrush}">
                       <Grid>

@@ -88,9 +88,9 @@ internal sealed class AppearanceWizardWindow : Window
     private ContentControl? _avatarPreviewHost;
     private WrapPanel? _userImagesPanel;
     private WrapPanel? _steamAvatarsPanel;
+    private Button? _steamStaticAccountAvatarTile;
     private WrapPanel? _steamFramesPanel;
     private WrapPanel? _xboxAvatarsPanel;
-    private CheckBox? _followSteamCheck;
 
     private AvaloniaConsoleBackdrop? _previewBackdrop;
     private TextBlock? _previewTitleText;
@@ -624,29 +624,9 @@ internal sealed class AppearanceWizardWindow : Window
         };
         left.Children.Add(_nameBox);
 
-        var keyboardBtn = new Button { Content = "Keyboard" };
-        keyboardBtn.Click += (_, _) =>
-        {
-            _virtualKeyboard.IsVisible = true;
-            _virtualKeyboard.Open(_nameBox.Text ?? "", LocalizationService.TranslateKey("StartupProfileName"), 32);
-        };
-        left.Children.Add(keyboardBtn);
-
         var pickLocalBtn = new Button { Content = LocalizationService.TranslateKey("ProfileEditorChoosePicture") };
         pickLocalBtn.Click += async (_, _) => await PickLocalAvatarAsync();
         left.Children.Add(pickLocalBtn);
-
-        _followSteamCheck = new CheckBox
-        {
-            Content = LocalizationService.TranslateKey("ConsoleFollowSteamAvatarLabel"),
-            IsChecked = _followSteamAvatar
-        };
-        _followSteamCheck.IsCheckedChanged += (_, _) =>
-        {
-            _followSteamAvatar = _followSteamCheck.IsChecked == true;
-            if (_followSteamAvatar) _ = RefreshSteamFollowImmediatelyAsync();
-        };
-        left.Children.Add(_followSteamCheck);
         grid.Children.Add(left);
 
         // Right column: scrollable avatar galleries
@@ -658,7 +638,56 @@ internal sealed class AppearanceWizardWindow : Window
         RebuildUserAvatarGallery(palette);
         rightStack.Children.Add(_userImagesPanel);
 
-        // 2. Built-in avatars (all 18 bundled avatars across all 3 styles, matching Windows Profile Editor)
+        // 2. Steam account / animated avatars
+        rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleSteamAvatarsTitle"), palette));
+        _steamAvatarsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        _steamStaticAccountAvatarTile = null;
+        rightStack.Children.Add(_steamAvatarsPanel);
+
+        // 3. Steam avatar frames (class 14)
+        rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleSteamAvatarFramesTitle"), palette));
+        _steamFramesPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        var noFrameIcon = new global::Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M12,3 A9,9 0 1 0 12,21 A9,9 0 1 0 12,3 M5.64,5.64 L18.36,18.36"),
+            Width = 24,
+            Height = 24,
+            Margin = new Thickness(0),
+            Stretch = Stretch.Uniform,
+            Stroke = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B3B3B3"),
+            StrokeThickness = 2,
+            StrokeLineCap = PenLineCap.Round,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var noFrame = new Button
+        {
+            Width = 66,
+            Height = 66,
+            MinWidth = 66,
+            MinHeight = 66,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(33),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Content = noFrameIcon
+        };
+        ToolTip.SetTip(noFrame, LocalizationService.TranslateKey("ConsoleSteamAvatarFrameNone"));
+        noFrame.Click += (_, _) =>
+        {
+            _selectedAvatarFramePath = null;
+            _avatarFrameChanged = true;
+            RefreshAvatarPreview(CurrentResolvedPalette());
+        };
+        _steamFramesPanel.Children.Add(noFrame);
+        rightStack.Children.Add(_steamFramesPanel);
+
+        // 4. Xbox gamerpics
+        rightStack.Children.Add(SectionLabel("Xbox", palette));
+        _xboxAvatarsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        rightStack.Children.Add(_xboxAvatarsPanel);
+
+        // 5. Built-in avatars (last section)
         rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleBuiltInAvatarsTitle"), palette));
         var builtInPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
         foreach (var style in AvaloniaAvatarHelper.BuiltInAvatarStyles)
@@ -678,36 +707,12 @@ internal sealed class AppearanceWizardWindow : Window
                     _pendingAvatarCrop = null;
                     _selectedUserAvatarHash = null;
                     _followSteamAvatar = false;
-                    if (_followSteamCheck is not null) _followSteamCheck.IsChecked = false;
                     RefreshAvatarPreview(CurrentResolvedPalette());
                 });
                 builtInPanel.Children.Add(btn);
             }
         }
         rightStack.Children.Add(builtInPanel);
-
-        // 3. Steam account / animated avatars
-        rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleSteamAvatarsTitle"), palette));
-        _steamAvatarsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
-        rightStack.Children.Add(_steamAvatarsPanel);
-
-        // 4. Steam avatar frames (class 14)
-        rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleSteamAvatarFramesTitle"), palette));
-        _steamFramesPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
-        var noFrame = new Button { Content = LocalizationService.TranslateKey("ConsoleSteamAvatarFrameNone") };
-        noFrame.Click += (_, _) =>
-        {
-            _selectedAvatarFramePath = null;
-            _avatarFrameChanged = true;
-            RefreshAvatarPreview(CurrentResolvedPalette());
-        };
-        _steamFramesPanel.Children.Add(noFrame);
-        rightStack.Children.Add(_steamFramesPanel);
-
-        // 5. Xbox gamerpics
-        rightStack.Children.Add(SectionLabel("Xbox", palette));
-        _xboxAvatarsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
-        rightStack.Children.Add(_xboxAvatarsPanel);
 
         var rightScroll = new ScrollViewer { Content = rightStack };
         Grid.SetColumn(rightScroll, 1);
@@ -749,9 +754,8 @@ internal sealed class AppearanceWizardWindow : Window
                 _pendingAvatarCrop = null;
                 _selectedUserAvatarHash = entry.Hash;
                 _followSteamAvatar = false;
-                if (_followSteamCheck is not null) _followSteamCheck.IsChecked = false;
                 RefreshAvatarPreview(CurrentResolvedPalette());
-            });
+            }, entry.IsAnimated ? entry.FullPath : null);
             var deleteBtn = new Button
             {
                 Content = "✕",
@@ -857,7 +861,6 @@ internal sealed class AppearanceWizardWindow : Window
             _pendingAnimatedGifPath = null;
         }
         _followSteamAvatar = false;
-        if (_followSteamCheck is not null) _followSteamCheck.IsChecked = false;
         RebuildUserAvatarGallery(CurrentResolvedPalette());
         RefreshAvatarPreview(CurrentResolvedPalette());
     }
@@ -905,13 +908,16 @@ internal sealed class AppearanceWizardWindow : Window
                 {
                     Dispatcher.UIThread.Post(() =>
                     {
-                        _steamAvatarsPanel?.Children.Insert(0, CreateAvatarTile(LocalizationService.TranslateKey("ConsoleSteamAccountAvatar"), bmp, () =>
+                        if (_steamAvatarsPanel is null) return;
+                        var tile = CreateAvatarTile(LocalizationService.TranslateKey("ConsoleSteamAccountAvatar"), bmp, () =>
                         {
                             _pendingStillAvatarBytes = File.ReadAllBytes(cachedAvatar);
                             _pendingAnimatedGifPath = null;
                             _pendingAvatarCrop = null;
                             RefreshAvatarPreview(CurrentResolvedPalette());
-                        }));
+                        });
+                        _steamStaticAccountAvatarTile = tile;
+                        _steamAvatarsPanel.Children.Insert(0, tile);
                     });
                 }
             }
@@ -949,13 +955,22 @@ internal sealed class AppearanceWizardWindow : Window
                     var bmp = AvaloniaAvatarHelper.LoadFileBitmap(path, 96);
                     if (path is not null && bmp is not null)
                     {
-                        Dispatcher.UIThread.Post(() => _steamAvatarsPanel?.Children.Insert(0, CreateAvatarTile(eqAnim.Title, bmp, () =>
+                        Dispatcher.UIThread.Post(() =>
                         {
-                            _pendingAnimatedGifPath = path;
-                            _pendingStillAvatarBytes = null;
-                            _pendingAvatarCrop = null;
-                            RefreshAvatarPreview(CurrentResolvedPalette());
-                        })));
+                            if (_steamAvatarsPanel is null) return;
+                            if (_steamStaticAccountAvatarTile is { } oldStatic)
+                            {
+                                _steamAvatarsPanel.Children.Remove(oldStatic);
+                                _steamStaticAccountAvatarTile = null;
+                            }
+                            _steamAvatarsPanel.Children.Insert(0, CreateAvatarTile(eqAnim.Title, bmp, () =>
+                            {
+                                _pendingAnimatedGifPath = path;
+                                _pendingStillAvatarBytes = null;
+                                _pendingAvatarCrop = null;
+                                RefreshAvatarPreview(CurrentResolvedPalette());
+                            }, animatedGifPath: path));
+                        });
                     }
                 }
                 if (equipped?.AvatarFrame is { } eqFrame && seenFrames.Add($"{eqFrame.AppId}:{eqFrame.DefinitionId}"))
@@ -1092,13 +1107,18 @@ internal sealed class AppearanceWizardWindow : Window
             _pendingAnimatedGifPath);
     }
 
-    private Button CreateAvatarTile(string label, Bitmap? bitmap, Action onClick)
+    private Button CreateAvatarTile(string label, Bitmap? bitmap, Action onClick, string? animatedGifPath = null)
     {
         var ellipse = new Ellipse { Width = 54, Height = 54 };
-        if (bitmap is not null)
-            ellipse.Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
-        else
-            ellipse.Fill = AvaloniaAppearanceService.Brush(CurrentResolvedPalette(), "RaisedBrush");
+        var animatedAttached = !string.IsNullOrWhiteSpace(animatedGifPath)
+            && AvaloniaAnimatedGif.Attach(ellipse, animatedGifPath, maxSize: 96);
+        if (!animatedAttached)
+        {
+            if (bitmap is not null)
+                ellipse.Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+            else
+                ellipse.Fill = AvaloniaAppearanceService.Brush(CurrentResolvedPalette(), "RaisedBrush");
+        }
 
         var btn = new Button
         {

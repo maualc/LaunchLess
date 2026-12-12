@@ -153,7 +153,7 @@ internal sealed class DesktopProfileDashboardWindow : Window
                 AvaloniaArtworkCache.LoadIntoImage(backdropImg, heroCands, 1080, null, _lifetime.Token);
         }
 
-        // 86x86 Avatar with 2px AccentBrush ring
+        // 86x86 Avatar with 2px AccentBrush ring (supports animated Steam GIFs + crop metadata)
         var avatarContent = new TextBlock
         {
             Text = string.IsNullOrWhiteSpace(displayName) ? "P" : displayName[..1].ToUpperInvariant(),
@@ -163,13 +163,30 @@ internal sealed class DesktopProfileDashboardWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         };
         var avatarImg = new Image { Stretch = Stretch.UniformToFill };
+        var avatarGifEllipse = new global::Avalonia.Controls.Shapes.Ellipse
+        {
+            Width = 86,
+            Height = 86,
+            IsVisible = false
+        };
         var avatarPath = localProfile is not null && !string.IsNullOrWhiteSpace(localProfile.AvatarPath)
             ? Path.IsPathRooted(localProfile.AvatarPath)
                 ? localProfile.AvatarPath
                 : Path.Combine(_store.AppDataRoot, localProfile.AvatarPath)
             : null;
         if (!string.IsNullOrWhiteSpace(avatarPath) && File.Exists(avatarPath))
-            AvaloniaArtworkCache.LoadIntoImage(avatarImg, [avatarPath], 172, ok => avatarContent.IsVisible = !ok, _lifetime.Token);
+        {
+            var crop = LaunchLess.Desktop.Presentation.AvatarCropMetadata.LoadSidecar(avatarPath);
+            if (AvaloniaAnimatedGif.Attach(avatarGifEllipse, avatarPath, 172, crop))
+            {
+                avatarGifEllipse.IsVisible = true;
+                avatarContent.IsVisible = false;
+            }
+            else
+            {
+                AvaloniaArtworkCache.LoadIntoImage(avatarImg, [avatarPath], 172, ok => avatarContent.IsVisible = !ok, _lifetime.Token);
+            }
+        }
 
         var avatarInner = new Border
         {
@@ -177,7 +194,7 @@ internal sealed class DesktopProfileDashboardWindow : Window
             Height = 86,
             CornerRadius = new CornerRadius(43),
             ClipToBounds = true,
-            Child = new Grid { Children = { avatarContent, avatarImg } }
+            Child = new Grid { Children = { avatarContent, avatarImg, avatarGifEllipse } }
         };
         avatarInner[!Border.BackgroundProperty] = this.GetResourceObservable("RaisedBrush").ToBinding();
 

@@ -1356,8 +1356,57 @@ public sealed partial class ConsoleShellWindow : Window
 
     public void TriggerIdleScreen(IReadOnlyList<string>? slidePaths = null)
     {
-        var slides = slidePaths ?? DiscoverIdleSlides();
-        _idleScreen.Activate(slides, BuildIdleStatusPillText());
+        _idleScreen.HighContrast = _accessibility.HighContrast;
+        _idleScreen.ReducedMotion = _accessibility.ReducedMotion;
+        if (slidePaths is not null)
+        {
+            _idleScreen.Activate(slidePaths, BuildIdleStatusPillText());
+            return;
+        }
+        var slides = BuildIdleSlides();
+        var gallery = _coreServices?.MediaGallery;
+        Func<ConsoleIdleSlide, CancellationToken, Task<string?>>? findLogo = gallery is null
+            ? null
+            : (slide, ct) => slide.Source is { } g ? gallery.FindTitleLogoAsync(g, ct) : Task.FromResult<string?>(null);
+        _idleScreen.Activate(slides, findLogo, _glyphs.Family);
+    }
+
+    private IReadOnlyList<ConsoleIdleSlide> BuildIdleSlides()
+    {
+        var shuffled = _games.Where(g => !g.IsHidden).ToArray();
+        Random.Shared.Shuffle(shuffled);
+        var slides = new List<ConsoleIdleSlide>();
+        var notPlayedLabel = LocalizationService.TranslateKey("IdleScreenNotPlayed");
+        if (notPlayedLabel == "IdleScreenNotPlayed") notPlayedLabel = "Not played yet";
+
+        foreach (var game in shuffled)
+        {
+            if (slides.Count >= 40) break;
+            var picture = ResolveHeroPath(game) ?? ResolveCoverPath(game);
+            if (string.IsNullOrWhiteSpace(picture) || !File.Exists(picture)) continue;
+
+            var logo = !string.IsNullOrWhiteSpace(game.LogoSource) && File.Exists(game.LogoSource)
+                ? game.LogoSource
+                : null;
+            var stores = game.SourceCopies
+                .Where(c => !c.IsRetired)
+                .Select(c => c.Store)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var label = game.PlaytimeLabel;
+            var playtime = game.PlaytimeSeconds == 0 && game.LastPlayedAtUtc is null && label == Game.FormatDuration(0)
+                ? notPlayedLabel
+                : label;
+            var lastPlayed = game.LastPlayedAtUtc?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+            slides.Add(new ConsoleIdleSlide(picture, logo, game.Title, stores, playtime, lastPlayed, game));
+        }
+
+        if (slides.Count == 0)
+        {
+            foreach (var path in DiscoverIdleSlides())
+                slides.Add(new ConsoleIdleSlide(path, null, "", [], "", null, null));
+        }
+        return slides;
     }
 
     private string? BuildIdleStatusPillText()
@@ -1412,8 +1461,14 @@ public sealed partial class ConsoleShellWindow : Window
         }
         if (_idleScreen.IsVisible)
         {
+            var slideGame = _idleScreen.Current?.Source;
             _idleScreen.Dismiss();
             _uiSounds.Play(UiSound.Ready);
+            if (slideGame is not null)
+            {
+                if (action == GamepadNavigationAction.Play) OpenGamePage(slideGame);
+                else if (action == GamepadNavigationAction.Search) InvokePlayGame(slideGame);
+            }
             return;
         }
         if (_consoleQuickMenuOverlay is { IsVisible: true })
@@ -3053,7 +3108,18 @@ public sealed partial class ConsoleShellWindow : Window
         if (IsConsoleLoading) return;
         NoteUserActivity();
         if (_entryBanner.IsVisible) { DismissEntryAnimation(); e.Handled = true; return; }
-        if (_idleScreen.IsVisible) { _idleScreen.Dismiss(); e.Handled = true; return; }
+        if (_idleScreen.IsVisible)
+        {
+            var slideGame = _idleScreen.Current?.Source;
+            _idleScreen.Dismiss();
+            e.Handled = true;
+            if (slideGame is not null)
+            {
+                if (e.Key == Key.Enter) OpenGamePage(slideGame);
+                else if (e.Key == Key.Space) InvokePlayGame(slideGame);
+            }
+            return;
+        }
         if (_consoleQuickMenuOverlay is { IsVisible: true })
         {
             switch (e.Key)
