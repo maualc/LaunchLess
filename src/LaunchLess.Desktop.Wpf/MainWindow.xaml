@@ -556,14 +556,9 @@
                 <DataTemplate DataType="{x:Type friends:FriendEntry}">
                   <Button Style="{StaticResource NavigationButton}" Width="48" Height="48" Padding="0" Margin="0,1" HorizontalAlignment="Center"
                           HorizontalContentAlignment="Center" Click="DesktopFriendRow_Click" ContextMenuOpening="DesktopFriendRow_ContextMenuOpening" Tag="{Binding}"
+                          MouseEnter="DesktopCollapsedFriend_MouseEnter" MouseLeave="DesktopCollapsedFriend_MouseLeave"
                           AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding ActivityText}">
                     <Button.ContextMenu><ContextMenu /></Button.ContextMenu>
-                    <Button.ToolTip>
-                      <StackPanel MaxWidth="260">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding ActivityText}" TextWrapping="Wrap" Opacity=".8" />
-                      </StackPanel>
-                    </Button.ToolTip>
                     <Viewbox Width="36" Height="36"><ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FriendAvatar}" /></Viewbox>
                   </Button>
                 </DataTemplate>

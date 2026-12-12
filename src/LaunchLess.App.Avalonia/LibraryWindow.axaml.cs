@@ -80,6 +80,8 @@ public sealed partial class LibraryWindow : Window
         InitializeBlock4NotificationHost();
         InitializeWindowsDesktopLayout();
         InitializeDesktopGameDetailsHooks();
+        InitializeGameHoverPreview();
+        InitializeFriendHoverPreview();
         InitializeSortAndGroupControls();
         InitializeInlineEditControls();
         SetConsoleMode(startupRequest.ConsoleMode == true);
@@ -430,6 +432,8 @@ public sealed partial class LibraryWindow : Window
         _friendsRailDebounceTimer?.Stop();
         DisposeCoverLoadTokens();
         DisposeDesktopLocalMusic();
+        DisposeGameHoverPreview();
+        DisposeFriendHoverPreview();
         _detailLoadCts?.Cancel();
         _detailLoadCts?.Dispose();
         _detailLoadCts = null;

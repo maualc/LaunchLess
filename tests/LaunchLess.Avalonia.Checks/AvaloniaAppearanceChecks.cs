@@ -43,6 +43,7 @@ internal static class AvaloniaAppearanceChecks
                 await CheckLinuxConnectionsParityAsync(root.FullName);
                 await CheckWizardQuickThemeAndBrowserUiAsync(root.FullName);
                 CheckSidebarCategoryReorder();
+                CheckGameHoverPreviewPlacement();
                 return true;
             }, CancellationToken.None);
 
@@ -1014,6 +1015,21 @@ internal static class AvaloniaAppearanceChecks
         var missing = SidebarCategoryOrder.Reorder(initial, "collection:99", "all", after: true);
         Check(missing is null,
             "Reordering ignores unknown category keys.");
+    }
+
+    private static void CheckGameHoverPreviewPlacement()
+    {
+        var rightPos = GameHoverPreviewPlacement.ComputePosition(new Rect(300, 220, 170, 250), 314, 1440, 900, 52);
+        Check(Math.Abs(rightPos.X - (300 + 170 + GameHoverPreviewPlacement.Gap)) < 0.01,
+            "Hover preview opens to the right of the cover when room is available.");
+
+        var leftFlip = GameHoverPreviewPlacement.ComputePosition(new Rect(1120, 220, 170, 250), 314, 1440, 900, 52);
+        Check(Math.Abs(leftFlip.X - (1120 - GameHoverPreviewPlacement.Gap - GameHoverPreviewPlacement.CardWidth)) < 0.01,
+            "Hover preview flips to the left of the cover near the right edge.");
+
+        var topClamped = GameHoverPreviewPlacement.ComputePosition(new Rect(300, 20, 170, 120), 314, 1440, 900, 52);
+        Check(topClamped.Y >= 52 + GameHoverPreviewPlacement.Edge - 0.01,
+            "Hover preview clamps below the top header bar.");
     }
 
     private static void Check(bool condition, string message)

@@ -359,6 +359,7 @@ public partial class MainWindow
 
     private void DesktopFriendsToggle_Click(object sender, RoutedEventArgs e)
     {
+        CloseFriendHoverPreview();
         SetDesktopFriendsExpanded(!_desktopFriendsExpanded);
         if (_desktopFriendsExpanded) DesktopFriendsSearchInput.Focus();
         else DesktopFriendsExpandButton.Focus();
@@ -408,6 +409,7 @@ public partial class MainWindow
 
     internal void DesktopFriendRow_Click(object sender, RoutedEventArgs e)
     {
+        CloseFriendHoverPreview();
         if (sender is not FrameworkElement { Tag: FriendEntry friend } row) return;
         if (FriendDetailPopup.IsOpen && ReferenceEquals(_friendDetail, friend)) { FriendDetailPopup.IsOpen = false; return; }
         ShowFriendDetail(friend, row);

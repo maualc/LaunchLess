@@ -135,6 +135,7 @@ public sealed partial class LibraryWindow
 
     private void EmbedSectionWindow(string sectionKey, Window sourceWindow, Action? onActivate = null, Action? onCleanup = null)
     {
+        CloseGameHoverPreview();
         CloseDesktopPopovers();
         ClearEmbeddedSection();
 
@@ -174,6 +175,7 @@ public sealed partial class LibraryWindow
 
     private void OpenGameDetailView(LibraryEntry entry)
     {
+        CloseGameHoverPreview();
         _gamesView.SelectedItem = entry;
         UpdateSelection();
         SetLibraryHomeMode(false);
@@ -389,6 +391,7 @@ public sealed partial class LibraryWindow
 
     private void DesktopFriendsToggleClicked(object? sender, RoutedEventArgs e)
     {
+        CloseFriendHoverPreview();
         _friendsExpanded = !_friendsExpanded;
         if (this.FindControl<Border>("DesktopFriendsPanel") is { } panel)
             panel.Width = _friendsExpanded ? 300 : 60;
@@ -649,8 +652,8 @@ public sealed partial class LibraryWindow
         root.Children.Add(metaPanel);
 
         var captured = entry;
-        root.PointerEntered += (_, _) => ShowHoverPreview(captured);
-        root.PointerExited += (_, _) => HideHoverPreview();
+        root.PointerEntered += (_, _) => OnGameCoverPointerEntered(root, captured);
+        root.PointerExited += (_, _) => OnGameCoverPointerExited(root);
         root.PointerPressed += (_, args) =>
         {
             if (args.GetCurrentPoint(root).Properties.IsLeftButtonPressed)
@@ -1502,10 +1505,13 @@ public sealed partial class LibraryWindow
                 Opacity = isOffline ? 0.62 : 1.0,
                 Content = avatar
             };
-            ToolTip.SetTip(btn, string.IsNullOrWhiteSpace(friend.GameTitle)
-                ? $"{friend.Name} ({friend.Availability})"
-                : $"{friend.Name} — Playing {friend.GameTitle}");
-            btn.Click += (_, _) => OpenFriendDetailPopup(captured);
+            btn.PointerEntered += (_, _) => OnCollapsedFriendPointerEntered(btn, captured);
+            btn.PointerExited += (_, _) => OnCollapsedFriendPointerExited(btn);
+            btn.Click += (_, _) =>
+            {
+                CloseFriendHoverPreview();
+                OpenFriendDetailPopup(captured);
+            };
             collapsedList.Children.Add(btn);
         }
 
@@ -1776,6 +1782,7 @@ public sealed partial class LibraryWindow
 
     private void OpenFriendDetailPopup(LaunchLess.Desktop.Models.Friends.FriendEntry friend)
     {
+        CloseFriendHoverPreview();
         var overlay = this.FindControl<Grid>("FriendDetailPopupOverlay");
         var card = this.FindControl<Border>("FriendDetailPopupCard");
         var host = this.FindControl<StackPanel>("FriendDetailPopupHost");
