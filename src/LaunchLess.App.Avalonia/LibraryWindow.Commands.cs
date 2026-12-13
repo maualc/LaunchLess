@@ -1,3 +1,4 @@
+using LaunchLess.Core.Services.Sync;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using LaunchLess.Desktop.Services;
@@ -107,26 +108,45 @@ public sealed partial class LibraryWindow
 
     private async Task TriggerManualSyncAsync()
     {
-        if (_coreServices is not { } core || _closed)
+        var banner = Control<StackPanel>("ManualSyncProgress");
+        if (_closed || banner.IsVisible) return;
+        var core = _coreServices;
+        var completed = 0;
+        var failures = 0;
+        void RecordResult(CoreSyncCompletedEventArgs result)
         {
-            await RunLibraryOperationAsync(RefreshLibraryAsync);
-            return;
+            Interlocked.Increment(ref completed);
+            if (!result.Succeeded) Interlocked.Increment(ref failures);
         }
+        Control<TextBlock>("ManualSyncLabel").Text = Loc.T("UiSyncRunning", "Syncing…");
+        banner.IsVisible = true;
+        if (core is not null) core.SyncCoordinator.SyncCompleted += RecordResult;
         try
         {
-            _status.Text = Loc.T("UiSyncRunning", "Syncing…");
-            await core.SyncCoordinator.SyncNowAsync(_closing.Token);
+            if (core is not null) await core.SyncCoordinator.SyncNowAsync(_closing.Token);
+            if (_closed) return;
+            await RefreshLibraryAsync();
+            await RefreshSidebarFacetsAsync();
             if (!_closed)
-            {
-                await RefreshLibraryAsync();
-                await RefreshSidebarFacetsAsync();
-                ShowToast(Loc.T("UiSyncIdle", "Sync complete"));
-            }
+                ShowToast(core?.SyncCoordinator.Status.HasPendingManualRequest == true
+                    ? Loc.T("UiSyncQueued", "Sync queued")
+                    : failures > 0 ? $"{Loc.T("UiSyncError", "Sync failed")} ({failures}/{completed})"
+                    : completed > 0 ? Loc.T("UiSyncDone", "Sync complete")
+                    : Loc.T("UiSyncSkipped", "Sync did not run. Check connection and account."));
         }
         catch (OperationCanceledException) when (_closed) { }
         catch (Exception ex)
         {
-            if (!_closed) RecordError("Sync", ex);
+            if (!_closed)
+            {
+                RecordError("Sync", ex);
+                ShowToast(Loc.T("UiSyncError", "Sync failed"));
+            }
+        }
+        finally
+        {
+            if (core is not null) core.SyncCoordinator.SyncCompleted -= RecordResult;
+            banner.IsVisible = false;
         }
     }
 
@@ -138,8 +158,9 @@ public sealed partial class LibraryWindow
             OpenEpicAsync: async () =>
             {
                 if (_downloads is not { } downloads || _closed) return;
-                await ShowOwnedDialogAsync(new EpicConnectionWindow(session.Store, downloads.EpicConnection));
-                if (_coreServices is { } core) await core.NotifyAccountConnectedAsync("Epic", _closing.Token);
+                var dialog = new EpicConnectionWindow(session.Store, downloads.EpicConnection);
+                await ShowOwnedDialogAsync(dialog);
+                if (dialog.Connected && !_closed && _coreServices is { } core) await core.NotifyAccountConnectedAsync("Epic", _closing.Token);
                 if (!_closed) await RefreshLibraryAsync();
             },
             OpenStoreAsync: async store =>

@@ -1098,6 +1098,13 @@
 
     <Grid x:Name="NotificationHostLayer" Grid.RowSpan="3" />
 
+    <StackPanel x:Name="ManualSyncProgress" Grid.Row="1" VerticalAlignment="Top"
+                HorizontalAlignment="Center" IsVisible="False" IsHitTestVisible="False" MinWidth="200"
+                Background="{DynamicResource SurfaceBrush}" Spacing="6">
+      <TextBlock x:Name="ManualSyncLabel" FontSize="13" Margin="14,8,14,0" HorizontalAlignment="Center" />
+      <ProgressBar Height="3" IsIndeterminate="{Binding IsVisible, ElementName=ManualSyncProgress}" />
+    </StackPanel>
+
     <Border x:Name="ToastBanner" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="28"
             Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
             CornerRadius="4" Padding="14,8" IsVisible="False">

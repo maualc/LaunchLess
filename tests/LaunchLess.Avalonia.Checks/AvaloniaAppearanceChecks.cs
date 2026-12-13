@@ -1,3 +1,6 @@
+using Avalonia.LogicalTree;
+using Avalonia.Interactivity;
+using LaunchLess.Platform.Linux.Cef;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -530,7 +533,9 @@ internal static class AvaloniaAppearanceChecks
         var latte = AppearancePaletteCore.Resolve("theme:catppuccin-latte", "theme:catppuccin-latte", [], false);
         AvaloniaAppearanceService.ApplyToApplication(latte);
 
-        var window = new ConnectionsWindow(store, secrets, palette: latte, httpClientOverride: http, itchHomeOverride: itchHome);
+        TaskCompletionSource? holdRefresh = null;
+        var callbacks = new LinuxConnectionsCallbacks(OnLibraryChangedAsync: () => holdRefresh?.Task ?? Task.CompletedTask);
+        var window = new ConnectionsWindow(store, secrets, callbacks, palette: latte, httpClientOverride: http, itchHomeOverride: itchHome);
         try
         {
             window.Show();
@@ -545,6 +550,19 @@ internal static class AvaloniaAppearanceChecks
             var itchSummary = await store.GetAccountLibrarySummaryAsync("Itch");
             Check(itchSummary.IsActive && itchSummary.DisplayName == "LinuxIndieFan" && itchSummary.ImportedGameCount == 1,
                 "Persisted itch.io account summary reflects active Linux connection.");
+
+            Check(window.Icon is not null, "LaunchLess windows have an application icon.");
+            var sync = window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "ConnectOrSyncItch");
+            var progress = window.GetLogicalDescendants().OfType<ProgressBar>().Single();
+            holdRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            sync.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(progress.IsEffectivelyVisible && progress.IsIndeterminate && !sync.IsEnabled,
+                "Clicking Sync shows activity and prevents duplicate requests during the library refresh.");
+            holdRefresh.SetResult();
+            for (var i = 0; i < 100 && progress.IsVisible; i++) await Task.Delay(10);
+            Check(!progress.IsVisible && window.GetLogicalDescendants().OfType<TextBlock>()
+                .Any(t => t.IsEffectivelyVisible && t.Text?.Contains("itch.io synced: 1 games") == true),
+                "Sync finishes with a visible result from the account service.");
 
             // Retire imported copies & disconnect cleanly
             var retired = await window.RetireProviderImportsAsync("Itch");
@@ -698,6 +716,14 @@ internal static class AvaloniaAppearanceChecks
         Check(epicCovers.Any(u => u.Contains("/793460/library_600x900", StringComparison.Ordinal))
             && epicHeroes.Any(u => u.Contains("/793460/library_hero", StringComparison.Ordinal)),
             "Epic games with MediaSteamAppId resolve Steam cover and hero banner candidates even when steamAppId arg is empty.");
+
+        Check(CefStorefrontWebCapture.CreateNavigationFilter("GOG")(new Uri("https://accounts.google.com/signin"))
+            && !CefStorefrontWebCapture.CreateNavigationFilter("GOG")(new Uri("https://accounts.google.com.example.org/signin"))
+            && !CefStorefrontWebCapture.CanCheckSignIn("EA", "https://accounts.google.com/signin")
+            && !CefStorefrontWebCapture.CanCheckSignIn("Steam", "https://store.steampowered.com/login/")
+            && CefStorefrontWebCapture.CanCheckSignIn("Steam", "https://store.steampowered.com/")
+            && CefStorefrontWebCapture.CanCheckSignIn("Ubisoft", "https://connect.ubisoft.com/ready"),
+            "Federated login stays separate from account verification on the official return page.");
 
         int libraryCoverDecodeWidth = AvaloniaArtworkCache.LibraryCoverDecodeWidth;
         Check(libraryCoverDecodeWidth is >= 200 and <= 320,

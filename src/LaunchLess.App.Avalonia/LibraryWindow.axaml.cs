@@ -1523,8 +1523,9 @@ public sealed partial class LibraryWindow : Window
         if (_session is not { } library || _downloads is not { } downloads) return;
         await RunLibraryOperationAsync(async () =>
         {
-            await ShowOwnedDialogAsync(new EpicConnectionWindow(library.Store, downloads.EpicConnection));
-            if (_coreServices is { } core) await core.NotifyAccountConnectedAsync("Epic", _closing.Token);
+            var dialog = new EpicConnectionWindow(library.Store, downloads.EpicConnection);
+            await ShowOwnedDialogAsync(dialog);
+            if (dialog.Connected && !_closed && _coreServices is { } core) await core.NotifyAccountConnectedAsync("Epic", _closing.Token);
             if (!_closed) await RefreshLibraryAsync();
         });
     }
@@ -1724,7 +1725,7 @@ public sealed partial class LibraryWindow : Window
 
     private T Control<T>(string name) where T : Control => this.FindControl<T>(name)!;
 
-    private async void RefreshClicked(object? sender, RoutedEventArgs e) => await RunLibraryOperationAsync(RefreshLibraryAsync);
+    private async void RefreshClicked(object? sender, RoutedEventArgs e) => await TriggerManualSyncAsync();
     private void SearchChanged(object? sender, TextChangedEventArgs e) { if (_gamesView is not null) FilterGames(); }
     private void SelectionChanged(object? sender, SelectionChangedEventArgs e) { if (_gamesView is not null) UpdateSelection(); }
     private void ModeClicked(object? sender, RoutedEventArgs e)

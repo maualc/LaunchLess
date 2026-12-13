@@ -133,6 +133,8 @@ internal sealed partial class StoreConnectionWindow : Window
         }
     }
 
+    internal bool Connected { get; private set; }
+
     private async void ConnectClicked(object? sender, RoutedEventArgs e)
     {
         var box = Find<TextBox>("CallbackBox");
@@ -143,9 +145,15 @@ internal sealed partial class StoreConnectionWindow : Window
             return;
         }
         box.Text = "";
-        await RunAsync(async ct => Describe(_store == "GOG"
+        await RunAsync(async ct =>
+        {
+            var report = _store == "GOG"
             ? await _downloads.ConnectGogAsync(callback, ct)
-            : await _downloads.ConnectAmazonAsync(_amazonAttempt ?? throw new InvalidOperationException("Open Amazon sign-in first."), callback, ct)));
+            : await _downloads.ConnectAmazonAsync(_amazonAttempt ?? throw new InvalidOperationException("Open Amazon sign-in first."), callback, ct);
+            Connected = true;
+            return Describe(report);
+        });
+        if (Connected && !_closeRequested) Close();
     }
 
     private async void SyncClicked(object? sender, RoutedEventArgs e)

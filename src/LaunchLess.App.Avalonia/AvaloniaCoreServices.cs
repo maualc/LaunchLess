@@ -863,6 +863,20 @@ public sealed class AvaloniaCoreServices : IAsyncDisposable
                 })
         };
 
+        foreach (var provider in new[] { "GOG", "Amazon" })
+        {
+            hooks.Add(new CoreSyncStoreHook(
+                Provider: provider,
+                CanSync: () => _downloads is not null && SafeSyncCheck(() =>
+                    store.GetStorefrontAccountAsync(provider).GetAwaiter().GetResult() is not null),
+                SyncLibraryAsync: async ct =>
+                {
+                    var downloads = _downloads ?? throw new InvalidOperationException("Download services are unavailable.");
+                    var report = await downloads.SyncStoreAsync(provider, ct).ConfigureAwait(false);
+                    return report.Total;
+                }));
+        }
+
         // Web-captured storefronts (EA, Ubisoft, Battle.net, Rockstar) refresh via CEF when initialized.
         foreach (var provider in new[] { "EA", "Ubisoft", "BattleNet", "Rockstar" })
         {

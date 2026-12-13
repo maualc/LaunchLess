@@ -1567,6 +1567,12 @@ public sealed partial class LibraryWindow
     private void UpdateSyncStatusBadge(CoreSyncCoordinatorStatus status)
     {
         if (_closed || this.FindControl<TextBlock>("SyncStatusBadge") is not { } badge) return;
+        if (Control<StackPanel>("ManualSyncProgress").IsVisible)
+        {
+            var label = Loc.T("UiSyncRunning", "Syncing…");
+            Control<TextBlock>("ManualSyncLabel").Text = string.IsNullOrWhiteSpace(status.ActiveProvider)
+                ? label : $"{label} {status.ActiveProvider}";
+        }
         if (status.IsRunning)
             badge.Text = string.IsNullOrWhiteSpace(status.ActiveProvider)
                 ? $"↻ {Loc.T("UiSyncRunning", "Syncing…")}"

@@ -2,12 +2,14 @@ using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using LaunchLess.App.Avalonia.Controls;
 using LaunchLess.Desktop.Models;
+using LaunchLess.Desktop.Models.Authentication;
 using LaunchLess.Desktop.Services;
 using LaunchLess.Desktop.Services.Downloads;
 using LaunchLess.Platform.Linux;
@@ -76,6 +78,8 @@ public sealed class EmbeddedBrowserWindow : Window
     private TextBlock? _captureStatusText;
     private BrowserTab? _activeTab;
     private bool _capturing;
+    private int _navigationVersion;
+    private string? _lastCaptureUrl;
     private bool _closed;
 
     public bool CapturedSession { get; private set; }
@@ -196,6 +200,12 @@ public sealed class EmbeddedBrowserWindow : Window
             "Open in system browser",
             () =>
             {
+                if (_oauthCallbackMatcher is not null)
+                {
+                    _ = _services.Platform.OpenPathOrUriAsync(_homeUrl, _lifetime.Token);
+                    SetCaptureStatus("After signing in, paste the full GOG return address in the address bar above and press Enter.");
+                    return;
+                }
                 var url = _activeTab?.WebView.CurrentUrl ?? _addressBar?.Text;
                 if (!string.IsNullOrWhiteSpace(url))
                     _ = _services.Platform.OpenPathOrUriAsync(url, _lifetime.Token);
@@ -219,6 +229,21 @@ public sealed class EmbeddedBrowserWindow : Window
         {
             if (e.Key == Key.Enter && _activeTab is { } tab)
             {
+                if (_oauthCallbackMatcher is not null && Uri.TryCreate(_addressBar.Text, UriKind.Absolute, out var callback)
+                    && _oauthCallbackMatcher(callback))
+                {
+                    e.Handled = true;
+                    _addressBar.Text = "";
+                    _ = CaptureOAuthCallbackAsync(callback);
+                    return;
+                }
+                if (_captureProvider is not null && (!Uri.TryCreate(_addressBar.Text, UriKind.Absolute, out var destination)
+                    || !CefStorefrontWebCapture.CreateNavigationFilter(_captureProvider)(destination)))
+                {
+                    e.Handled = true;
+                    SetCaptureStatus("Enter a valid sign-in address for this account.");
+                    return;
+                }
                 tab.WebView.Navigate(_addressBar.Text ?? "");
                 tab.WebView.Focus();
                 e.Handled = true;
@@ -394,7 +419,7 @@ public sealed class EmbeddedBrowserWindow : Window
             };
             ToolTip.SetTip(_newTabButton, "New tab");
             _newTabButton.Click += (_, _) => OpenNewTab(DefaultBrowserHomeUrl, "browser", "New Tab");
-            _tabStrip.Children.Add(_newTabButton);
+            if (_captureProvider is null) _tabStrip.Children.Add(_newTabButton);
 
             var tabScroll = new ScrollViewer
             {
@@ -462,11 +487,9 @@ public sealed class EmbeddedBrowserWindow : Window
 
             _captureStatusText = new TextBlock
             {
-                Text = isSteam
-                    ? "Sign in to Steam below, then click 'Capture Steam Web Session' to link your library, friends, and achievements."
-                    : isOAuth
-                        ? $"Sign in to {displayName} below. LaunchLess will automatically connect your account when sign-in completes."
-                        : $"Sign in to {displayName} below, then click 'Capture & Import Library' once logged in.",
+                Text = isOAuth
+                    ? $"Sign in to {displayName}. If Google blocks sign-in, use the external browser button above."
+                    : $"Sign in to {displayName}. LaunchLess will close this window after verifying your account. If it stays open, use the button to retry.",
                 Foreground = textBrush,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap
@@ -524,6 +547,7 @@ public sealed class EmbeddedBrowserWindow : Window
         Grid.SetRow(_statusText, 4);
         root.Children.Add(_statusText);
 
+        root.AddHandler(KeyDownEvent, SectionKeyDown, RoutingStrategies.Tunnel);
         Content = steamChatMode
             ? new Border
             {
@@ -546,6 +570,19 @@ public sealed class EmbeddedBrowserWindow : Window
                 ? CefStorefrontWebCapture.CreateNavigationFilter("Steam")
                 : null;
 
+        if (_captureProvider is not null && navFilter is { } allowed)
+        {
+            navFilter = uri =>
+            {
+                if (allowed(uri)) return true;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_closed && !_capturing)
+                        SetCaptureStatus($"This sign-in page is not supported ({uri.Host}). Choose another sign-in method.");
+                });
+                return false;
+            };
+        }
         OpenNewTab(startUrl, profileKey, Title, navFilter);
     }
 
@@ -696,6 +733,7 @@ public sealed class EmbeddedBrowserWindow : Window
 
         webView.NavigationStateChanged += (_, e) =>
         {
+            if (_closed) return;
             tab.Url = e.CurrentUrl;
             if (!string.IsNullOrWhiteSpace(e.Title))
             {
@@ -712,6 +750,13 @@ public sealed class EmbeddedBrowserWindow : Window
             {
                 _ = CaptureOAuthCallbackAsync(callbackUri);
             }
+            else if (_captureProvider is { } provider && _oauthCallbackMatcher is null && ReferenceEquals(tab, _activeTab))
+            {
+                var version = ++_navigationVersion;
+                if (e.IsLoading) _lastCaptureUrl = null;
+                else if (e.CurrentUrl != _lastCaptureUrl && CefStorefrontWebCapture.CanCheckSignIn(provider, e.CurrentUrl))
+                    _ = CheckSignInAfterNavigationAsync(tab, provider, e.CurrentUrl, version);
+            }
         };
 
         webView.PopupRequested += (_, e) =>
@@ -720,11 +765,25 @@ public sealed class EmbeddedBrowserWindow : Window
             // Steam Chat mode matches Windows SteamFriendChatWindow: never spawn browser tabs from popups.
             if (_steamChatMode) return;
             if (e.TargetUrl is { IsAbsoluteUri: true } target && target.Scheme is "http" or "https")
+            {
+                if (navigationFilter is not null && !navigationFilter(target)) return;
+                if (_captureProvider is not null)
+                {
+                    // CEF OSR cancels native popups. Keep the provider's original request context.
+                    if (_oauthCallbackMatcher?.Invoke(target) == true)
+                        _ = CaptureOAuthCallbackAsync(target);
+                    else
+                        tab.WebView.Navigate(target.AbsoluteUri);
+                    return;
+                }
                 OpenNewTab(target.AbsoluteUri, tab.ProfileKey, target.Host, navigationFilter);
+            }
+            else if (_captureProvider is not null)
+                SetCaptureStatus("This sign-in method needs a separate window. Try another sign-in method.");
         };
 
         _tabs.Add(tab);
-        if (_newTabButton is not null)
+        if (_newTabButton is not null && _captureProvider is null)
         {
             var insertIdx = Math.Max(0, _tabStrip.Children.IndexOf(_newTabButton));
             _tabStrip.Children.Insert(insertIdx, chip);
@@ -767,6 +826,7 @@ public sealed class EmbeddedBrowserWindow : Window
         _tabStrip.Children.Remove(tab.TabChip);
         _viewportHost.Children.Remove(tab.WebView);
         await tab.WebView.DisposeAsync();
+        if (_closed) return;
 
         if (_tabs.Count == 0)
         {
@@ -805,6 +865,17 @@ public sealed class EmbeddedBrowserWindow : Window
         _statusText.IsVisible = !string.IsNullOrWhiteSpace(notice);
     }
 
+    private async Task CheckSignInAfterNavigationAsync(BrowserTab tab, string provider, string url, int version)
+    {
+        // Wait for the redirect chain to settle. The provider still has to verify the session.
+        try { await Task.Delay(750, _lifetime.Token); }
+        catch (OperationCanceledException) { return; }
+        if (_closed || _capturing || CapturedSession || version != _navigationVersion
+            || tab != _activeTab || tab.WebView.IsLoading || tab.WebView.CurrentUrl != url) return;
+        _lastCaptureUrl = url;
+        await CaptureStorefrontSessionAsync(provider);
+    }
+
     internal static bool ShouldAutoCloseAfterCapture(string? captureProvider, bool capturedSession, bool closed) =>
         !closed && capturedSession && !string.IsNullOrWhiteSpace(captureProvider);
 
@@ -825,7 +896,7 @@ public sealed class EmbeddedBrowserWindow : Window
 
     private async Task CaptureOAuthCallbackAsync(Uri callbackUri)
     {
-        if (_capturing || _closed || _oauthCallbackCapture is null) return;
+        if (_capturing || _closed || CapturedSession || _oauthCallbackCapture is null) return;
         _capturing = true;
         var shouldClose = false;
         if (_captureButton is not null) _captureButton.IsEnabled = false;
@@ -860,7 +931,7 @@ public sealed class EmbeddedBrowserWindow : Window
 
     private async Task CaptureStorefrontSessionAsync(string provider)
     {
-        if (_capturing || _closed) return;
+        if (_capturing || _closed || CapturedSession) return;
         var session = _activeTab?.WebView.Session;
         if (session is null || session.IsDisposed)
         {
@@ -868,6 +939,12 @@ public sealed class EmbeddedBrowserWindow : Window
             return;
         }
 
+        if (!Uri.TryCreate(session.CurrentUrl, UriKind.Absolute, out var official)
+            || CefStorefrontWebCapture.EvaluateNavigation(provider, official) != StoreNavigationDecision.AllowOfficialPage)
+        {
+            SetCaptureStatus($"Finish signing in and return to {provider} first.");
+            return;
+        }
         _capturing = true;
         var shouldClose = false;
         if (_captureButton is not null) _captureButton.IsEnabled = false;
@@ -929,7 +1006,7 @@ public sealed class EmbeddedBrowserWindow : Window
             _captureStatusText.Text = message;
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private void SectionKeyDown(object? sender, KeyEventArgs e)
     {
         if (_steamChatMode)
         {
@@ -939,7 +1016,6 @@ public sealed class EmbeddedBrowserWindow : Window
                 e.Handled = true;
                 return;
             }
-            base.OnKeyDown(e);
             return;
         }
 
@@ -947,7 +1023,7 @@ public sealed class EmbeddedBrowserWindow : Window
         {
             switch (e.Key)
             {
-                case Key.T:
+                case Key.T when _captureProvider is null:
                     OpenNewTab(DefaultBrowserHomeUrl, "browser", "New Tab");
                     e.Handled = true;
                     return;
@@ -981,8 +1057,9 @@ public sealed class EmbeddedBrowserWindow : Window
         {
             if (_activeTab?.WebView.IsLoading == true)
                 _activeTab.WebView.Stop();
-            else
+            else if (IsVisible)
                 Close();
+            else return;
             e.Handled = true;
             return;
         }
