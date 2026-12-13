@@ -406,6 +406,7 @@ public sealed partial class LibraryWindow : Window
         e.Cancel = true;
         if (_finishingBeforeClose) return;
         _finishingBeforeClose = true;
+        ClearEmbeddedSection();
         if (_gameSession is { } playing) await StopTrackingAsync(playing);
         _gameSession = null;
         if (_platform is { } platform) await platform.GameOverlay.UnregisterGlobalShortcutsAsync();
@@ -420,6 +421,7 @@ public sealed partial class LibraryWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        ClearEmbeddedSection();
         _activeConsoleShell?.Close();
         _activeConsoleShell = null;
         DisposeAppearanceSurface();

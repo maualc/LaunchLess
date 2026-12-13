@@ -111,7 +111,7 @@ public sealed partial class LibraryWindow
 
     private void SetLibraryHomeMode(bool isHome)
     {
-        if (isHome) ClearEmbeddedSection();
+        ClearEmbeddedSection();
         _showingGameDetail = !isHome;
         if (this.FindControl<Grid>("LibraryHomePanel") is { } home)
             home.IsVisible = isHome;
@@ -176,6 +176,16 @@ public sealed partial class LibraryWindow
     private void OpenGameDetailView(LibraryEntry entry)
     {
         CloseGameHoverPreview();
+        if (!_gamesView.Items.Contains(entry))
+        {
+            _activeFilter = null;
+            _quickFilter = _sidebarFilter = "all";
+            Control<TextBox>("SearchBox").Text = "";
+            Control<Button>("FiltersButton").Content = Loc.T("UiFilters", "Filters");
+            SyncHeaderCombosFromState();
+            UpdateQuickFilterPillsUi();
+            FilterGames();
+        }
         _gamesView.SelectedItem = entry;
         UpdateSelection();
         SetLibraryHomeMode(false);

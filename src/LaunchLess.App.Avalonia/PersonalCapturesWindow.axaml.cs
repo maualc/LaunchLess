@@ -198,6 +198,7 @@ internal sealed partial class PersonalCapturesWindow : Window
         _lockedGameId = gameId;
 
         AvaloniaXamlLoader.Load(this);
+        ((Control)Content!).AddHandler(KeyDownEvent, SectionKeyDown, RoutingStrategies.Tunnel);
         _list = Find<ListBox>("CapturesList");
         _scrollViewer = Find<ScrollViewer>("CapturesScrollViewer");
         _gridWrap = Find<WrapPanel>("CapturesGridWrap");
@@ -359,7 +360,7 @@ internal sealed partial class PersonalCapturesWindow : Window
         }
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private void SectionKeyDown(object? sender, KeyEventArgs e)
     {
         if (_lightboxOverlay.IsVisible)
         {
@@ -369,7 +370,6 @@ internal sealed partial class PersonalCapturesWindow : Window
             if (e.Key == Key.Space && _lightboxVideoHost.IsVisible) { e.Handled = true; _lightboxVideo.TogglePause(); return; }
             if (e.Key is Key.OemPlus or Key.Add && _lightboxImageHost.IsVisible) { e.Handled = true; AdjustZoom(0.25); return; }
             if (e.Key is Key.OemMinus or Key.Subtract && _lightboxImageHost.IsVisible) { e.Handled = true; AdjustZoom(-0.25); return; }
-            base.OnKeyDown(e);
             return;
         }
         if (e.Key == Key.Escape && EmbeddedHostWindow is null) { e.Handled = true; Close(); }
@@ -969,6 +969,7 @@ internal sealed partial class PersonalCapturesWindow : Window
 
         ReleaseLightboxMedia();
         _lightboxOverlay.IsVisible = true;
+        Find<Button>("LightboxCloseBtn").Focus();
         Find<TextBlock>("LightboxTitle").Text = row.DisplayTitle;
         Find<TextBlock>("LightboxMeta").Text = $"{index + 1} / {_rows.Length} · {row.Detail}";
         Find<Button>("LightboxPrevBtn").IsVisible = index > 0;

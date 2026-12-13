@@ -259,7 +259,7 @@ public sealed partial class LibraryWindow
                 var match = _entries.FirstOrDefault(e => e.Game?.Id == game.Id);
                 if (match is not null) OpenGameDetailView(match);
             },
-            onSurpriseMe: _ => SurpriseClicked(null, new RoutedEventArgs()));
+            onSurpriseMe: SurpriseFromProfile);
         EmbedSectionWindow("profile", dashboard,
             onActivate: () => dashboard.ActivateEmbedded(),
             onCleanup: () => dashboard.DeactivateEmbedded());

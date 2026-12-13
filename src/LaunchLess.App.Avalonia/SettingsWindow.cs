@@ -1086,7 +1086,7 @@ public sealed partial class SettingsWindow : Window
             return;
         }
         if (!await ConfirmDialog.ShowAsync(
-                this,
+                HostWindow,
                 "Delete local profile",
                 $"Permanently delete local profile '{target.Name}' and its library data? This action cannot be undone.",
                 "Delete profile",
@@ -1287,7 +1287,7 @@ public sealed partial class SettingsWindow : Window
             _status.Text = "CEF browser cache is already empty.";
             return;
         }
-        if (!await ConfirmDialog.ShowAsync(this, "Clear CEF browser cache",
+        if (!await ConfirmDialog.ShowAsync(HostWindow, "Clear CEF browser cache",
                 $"Clear cached embedded browser data at '{cacheDir}'? Saved storefront credentials in the keyring will not be removed.",
                 "Clear cache", "Cancel", isDestructive: true))
             return;
@@ -1303,7 +1303,7 @@ public sealed partial class SettingsWindow : Window
     private async Task RemoveManagedCefRuntimeAsync()
     {
         if (_detectedCef is not { Source: CefInstallSource.UserManaged, Version: { Length: > 0 } ver }) return;
-        if (!await ConfirmDialog.ShowAsync(this, "Remove managed CEF runtime",
+        if (!await ConfirmDialog.ShowAsync(HostWindow, "Remove managed CEF runtime",
                 $"Remove managed CEF runtime version '{ver}' from LaunchLess?",
                 "Remove", "Cancel", isDestructive: true))
             return;
@@ -1356,7 +1356,7 @@ public sealed partial class SettingsWindow : Window
 
     private async Task ClearArtworkAndThumbnailCacheAsync()
     {
-        if (!await ConfirmDialog.ShowAsync(this, "Clear artwork & thumbnail caches",
+        if (!await ConfirmDialog.ShowAsync(HostWindow, "Clear artwork & thumbnail caches",
                 "Delete cached thumbnails and achievement icon caches? Your library database, save snapshots, and custom covers will be preserved.",
                 "Clear caches", "Cancel", isDestructive: true))
             return;
@@ -1542,7 +1542,7 @@ public sealed partial class SettingsWindow : Window
             _status.Text = "Select a managed Proton version to delete.";
             return;
         }
-        if (!await ConfirmDialog.ShowAsync(this, "Delete Proton runtime", $"Remove managed Proton runtime '{selected}' from LaunchLess?", "Delete", "Cancel", isDestructive: true))
+        if (!await ConfirmDialog.ShowAsync(HostWindow, "Delete Proton runtime", $"Remove managed Proton runtime '{selected}' from LaunchLess?", "Delete", "Cancel", isDestructive: true))
             return;
         try
         {
@@ -1706,7 +1706,7 @@ public sealed partial class SettingsWindow : Window
             }
 
             if (!await ConfirmDialog.ShowAsync(
-                    this,
+                    HostWindow,
                     merge ? "Merge library backup" : "Restore library backup",
                     summary,
                     merge ? "Merge backup" : "Restore & replace",
@@ -1757,7 +1757,7 @@ public sealed partial class SettingsWindow : Window
             var engine = new LibraryImportEngine(_store);
             var options = new ImportOptions(CreateRecoveryBackup: true);
             var preview = await engine.AnalyzeAsync(pkg, options);
-            if (!await ConfirmDialog.ShowAsync(this, "Confirm library import", $"Found {preview.Items.Count} entries ({preview.NewCount} new, {preview.MatchedCount} existing). Import now?", "Import", "Cancel"))
+            if (!await ConfirmDialog.ShowAsync(HostWindow, "Confirm library import", $"Found {preview.Items.Count} entries ({preview.NewCount} new, {preview.MatchedCount} existing). Import now?", "Import", "Cancel"))
                 return;
             var result = await engine.CommitAsync(preview, options);
             _status.Text = $"Imported {result.AddedGames} new games, updated {result.UpdatedGames}.";
@@ -1816,7 +1816,7 @@ public sealed partial class SettingsWindow : Window
             var engine = new LibraryImportEngine(_store);
             var options = new ImportOptions(CreateRecoveryBackup: true);
             var preview = await engine.AnalyzeAsync(pkg, options);
-            if (!await ConfirmDialog.ShowAsync(this, "Confirm Playnite import", $"Found {preview.Items.Count} Playnite entries ({preview.NewCount} new, {preview.MatchedCount} existing). Import now?", "Import", "Cancel"))
+            if (!await ConfirmDialog.ShowAsync(HostWindow, "Confirm Playnite import", $"Found {preview.Items.Count} Playnite entries ({preview.NewCount} new, {preview.MatchedCount} existing). Import now?", "Import", "Cancel"))
                 return;
             var result = await engine.CommitAsync(preview, options);
             _status.Text = $"Playnite import complete: {result.AddedGames} added, {result.UpdatedGames} updated.";

@@ -27,7 +27,7 @@ internal sealed class DesktopProfileDashboardWindow : Window
     private readonly Func<Task> _onEditProfileAsync;
     private readonly Func<Task> _onManageProfilesAsync;
     private readonly Action<Game> _onOpenGame;
-    private readonly Action<string> _onSurpriseMe;
+    private readonly Action<SurpriseGameScope> _onSurpriseMe;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly StackPanel _pageStack;
     private bool _closed;
@@ -37,7 +37,7 @@ internal sealed class DesktopProfileDashboardWindow : Window
         Func<Task> onEditProfileAsync,
         Func<Task> onManageProfilesAsync,
         Action<Game> onOpenGame,
-        Action<string> onSurpriseMe)
+        Action<SurpriseGameScope> onSurpriseMe)
     {
         _store = store;
         _onEditProfileAsync = onEditProfileAsync;
@@ -278,7 +278,7 @@ internal sealed class DesktopProfileDashboardWindow : Window
             Margin = new Thickness(0, 8, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        manageBtn.Click += async (_, _) => await _onManageProfilesAsync();
+        manageBtn.Click += async (_, _) => { await _onManageProfilesAsync(); if (!_closed) await LoadDashboardAsync(); };
 
         var rightBtns = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinWidth = 158, Children = { editBtn, manageBtn } };
 
@@ -298,7 +298,7 @@ internal sealed class DesktopProfileDashboardWindow : Window
         surpriseHeading[!TextBlock.ForegroundProperty] = this.GetResourceObservable("MutedBrush").ToBinding();
 
         var surpriseBtns = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (id, label) in new[] { ("installed", "Surprise installed"), ("unplayed", "No local sessions"), ("all", "Full library") })
+        foreach (var (id, label) in new[] { (SurpriseGameScope.Installed, "Surprise installed"), (SurpriseGameScope.NoLocalSession, "No local sessions"), (SurpriseGameScope.Library, "Full library") })
         {
             var mode = id;
             var b = new Button { Content = label, MinHeight = 32, Padding = new Thickness(12, 6), FontSize = 12 };

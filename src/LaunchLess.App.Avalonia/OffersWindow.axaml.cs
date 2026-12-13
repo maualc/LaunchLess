@@ -252,6 +252,7 @@ internal sealed partial class OffersWindow : Window
         _featuredAutoTimer.Tick += (_, _) => OnFeaturedAutoTick();
 
         AvaloniaXamlLoader.Load(this);
+        ((Control)Content!).AddHandler(KeyDownEvent, SectionKeyDown, RoutingStrategies.Tunnel);
         _contentScroller = Find<ScrollViewer>("OffersContentScroller");
         _list = Find<ListBox>("OffersList");
         _grid = Find<ItemsControl>("OffersGrid");
@@ -656,9 +657,9 @@ internal sealed partial class OffersWindow : Window
         }
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private void SectionKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && (EmbeddedHostWindow is null || _filter.SelectedIndex == 4))
         {
             e.Handled = true;
             if (_filter.SelectedIndex == 4 && EmbeddedHostWindow is not null)
