@@ -256,6 +256,18 @@ public sealed partial class ConsoleShellWindow : Window
         Height = 350;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowDecorations = WindowDecorations.None;
+        CanResize = false;
+        CanMinimize = false;
+        CanMaximize = false;
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaTitleBarHeightHint = 0;
+        global::Avalonia.Controls.Chrome.WindowDrawnDecorations.SetTitleBarDecorations(
+            this, global::Avalonia.Controls.Chrome.TitleBarDecorations.None);
+        if (Application.Current?.TryFindResource("ConsoleWindowDecorations", out var consoleDeco) == true
+            && consoleDeco is global::Avalonia.Styling.ControlTheme consoleDecoTheme)
+        {
+            WindowDecorationsTheme = consoleDecoTheme;
+        }
         AvaloniaAppearanceService.ApplyToWindow(this, AvaloniaAppearanceService.Current);
 
         // Layer 0: Theme-reactive AvaloniaConsoleBackdrop + aligned video backdrop

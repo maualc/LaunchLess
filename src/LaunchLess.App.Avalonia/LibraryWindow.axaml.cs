@@ -667,6 +667,17 @@ public sealed partial class LibraryWindow : Window
         Classes.Set("console", enabled);
         ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading, _activeSteamBackgroundVideo);
         UpdateConsoleMusic();
+        WindowDecorations = enabled ? WindowDecorations.None : WindowDecorations.Full;
+        ExtendClientAreaToDecorationsHint = enabled;
+        ExtendClientAreaTitleBarHeightHint = enabled ? 0 : -1;
+        global::Avalonia.Controls.Chrome.WindowDrawnDecorations.SetTitleBarDecorations(
+            this,
+            enabled
+                ? global::Avalonia.Controls.Chrome.TitleBarDecorations.None
+                : global::Avalonia.Controls.Chrome.TitleBarDecorations.Title
+                  | global::Avalonia.Controls.Chrome.TitleBarDecorations.MinimizeButton
+                  | global::Avalonia.Controls.Chrome.TitleBarDecorations.MaximizeButton
+                  | global::Avalonia.Controls.Chrome.TitleBarDecorations.CloseButton);
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
         if (this.FindControl<TextBlock>("DesktopConsoleLabel") is { } consoleLabel)
             consoleLabel.Text = enabled ? Loc.T("UiDesktop", "DESKTOP MODE").ToUpperInvariant() : Loc.T("UiConsoleMode", "CONSOLE MODE").ToUpperInvariant();
