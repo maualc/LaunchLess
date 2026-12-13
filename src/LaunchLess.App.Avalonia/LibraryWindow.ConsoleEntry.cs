@@ -150,6 +150,14 @@ public sealed partial class LibraryWindow
             }
             catch { }
         };
+        shell.ProfileAppearanceChanged += async () =>
+        {
+            try
+            {
+                if (!_closed) await LoadProfileAppearanceAsync(_closing.Token);
+            }
+            catch { }
+        };
 
         var wasGamepadRunning = _gamepadTimer.IsEnabled;
         if (wasGamepadRunning) _gamepadTimer.Stop();

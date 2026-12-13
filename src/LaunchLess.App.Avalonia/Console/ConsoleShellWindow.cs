@@ -203,7 +203,9 @@ public sealed partial class ConsoleShellWindow : Window
     public event Action? OpenConnectionsRequested;
     public event Action? OpenSettingsRequested;
 #pragma warning restore CS0067
+    private AppearanceWizardWindow? _activeProfileWizard;
     public event Action<string>? SwitchProfileRequested;
+    public event Action? ProfileAppearanceChanged;
 
     public ConsoleSection ActiveSection => Sections[_activeSectionIndex];
     public bool IsIdleActive => _idleScreen.IsVisible;
@@ -898,6 +900,100 @@ public sealed partial class ConsoleShellWindow : Window
         catch { }
     }
 
+    internal async Task OpenConsoleProfileEditorAsync(bool quickThemeOnly, bool createNew = false)
+    {
+        if (_closed || _activeProfileWizard is not null) return;
+        try
+        {
+            var ct = _lifetime.Token;
+            var activeProfile = createNew
+                ? null
+                : _profiles.FirstOrDefault(p => string.Equals(p.Id, _activeProfileId, StringComparison.Ordinal))
+                    ?? _profiles.FirstOrDefault();
+
+            string[] keys =
+            [
+                AppearancePaletteCore.SurfaceKey,
+                AppearancePaletteCore.AccentKey,
+                AppearancePaletteCore.UserPalettesKey,
+                ConsoleBackgroundCatalogCore.PreferenceKey,
+                ConsoleBackgroundCatalogCore.ImagePreferenceKey,
+                ConsoleBackgroundCatalogCore.ShadingPreferenceKey,
+                ConsoleBackgroundCatalogCore.SteamVideoPreferenceKey,
+                ConsoleBackgroundCatalogCore.GameArtPreferenceKey,
+                PersonalBackgroundScannerCore.FolderPreferenceKey,
+                SteamAvatarSyncCore.FollowSteamAvatarKey,
+                SteamAvatarSyncCore.AvatarFrameKey,
+                UserAvatarLibraryCore.SourceHashPreferenceKey
+            ];
+            var initialPrefs = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var key in keys)
+            {
+                var value = activeProfile is not null
+                    ? await _store.GetLocalProfilePreferenceAsync(activeProfile.Id, key, ct)
+                    : await _store.GetPreferenceAsync(key, ct);
+                if (value is not null) initialPrefs[key] = value;
+            }
+
+            var wizard = new AppearanceWizardWindow(
+                _store,
+                activeProfile,
+                quickThemeOnly,
+                initialPrefs,
+                steamId => _librarySession?.Steam.FindAccountAvatarCache(steamId),
+                (previewPalette, bgStyle, bgImage, bgShading, bgVideo) =>
+                {
+                    if (_closed) return;
+                    AvaloniaAppearanceService.ApplyToWindow(this, previewPalette);
+                    _ = _consoleBackdrop.ConfigureAsync(previewPalette, bgStyle, bgImage, bgShading, _lifetime.Token);
+                });
+
+            _activeProfileWizard = wizard;
+            _gamepadBaseline = true;
+            AppearanceWizardResult? result;
+            try
+            {
+                result = await wizard.ShowDialog<AppearanceWizardResult?>(this);
+            }
+            finally
+            {
+                _activeProfileWizard = null;
+                _gamepadBaseline = true;
+            }
+
+            if (_closed) return;
+
+            if (result is { Saved: true })
+            {
+                if (createNew && !string.IsNullOrWhiteSpace(result.ProfileId)
+                    && !string.Equals(result.ProfileId, _activeProfileId, StringComparison.Ordinal))
+                {
+                    SwitchProfileRequested?.Invoke(result.ProfileId);
+                }
+                else
+                {
+                    await AvaloniaAppearanceService.LoadAsync(_store, ct);
+                    await LoadShellPreferencesAndMediaAsync();
+                    if (_store.Profiles is { } directory)
+                    {
+                        _profiles = await directory.GetProfilesAsync(ct);
+                        _activeProfileId = await directory.GetActiveProfileIdAsync(ct);
+                    }
+                    InvalidateHomeView();
+                    RenderActiveSection();
+                    ProfileAppearanceChanged?.Invoke();
+                }
+            }
+            else
+            {
+                await AvaloniaAppearanceService.LoadAsync(_store, ct);
+                await ApplyBackdropAsync(ct);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
+
     private async Task ApplyBackdropAsync(CancellationToken ct = default)
     {
         var palette = AvaloniaAppearanceService.Current;
@@ -976,9 +1072,21 @@ public sealed partial class ConsoleShellWindow : Window
 
     private void PollGamepad(object? sender, EventArgs e)
     {
-        if (!IsActive || _gamepad is null) return;
+        if ((!IsActive && _activeProfileWizard is not { IsActive: true }) || _gamepad is null) return;
         if (_gamepad.ActiveGlyphFamily != _glyphs.Family)
             UpdateGlyphFamily(_gamepad.ActiveGlyphFamily);
+
+        if (_activeProfileWizard is { IsActive: true } wizard)
+        {
+            var wizardAction = _gamepad.Poll(_gamepadBaseline, suppressLeftStickNavigation: false);
+            _gamepadBaseline = false;
+            if (wizardAction is { } wizardInput)
+            {
+                _lastInputAt = DateTime.UtcNow;
+                wizard.HandleGamepad(wizardInput);
+            }
+            return;
+        }
 
         var inWebSection = (ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores
                 || _connectionAuthOverlay is { IsVisible: true })

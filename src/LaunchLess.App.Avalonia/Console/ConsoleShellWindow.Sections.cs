@@ -2659,7 +2659,16 @@ public sealed partial class ConsoleShellWindow
         var initials = string.Concat(displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => char.ToUpperInvariant(s[0])));
         if (string.IsNullOrEmpty(initials)) initials = "P";
 
-        // Left Identity Column (210px, right LineBrush divider — matches Windows ControllerWindow.Profile.cs!)
+        // Left Identity Column (220px, right LineBrush divider — matches Windows ControllerWindow.Profile.cs!)
+        var initialsText = new TextBlock
+        {
+            Text = initials,
+            FontSize = 36,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ConsoleThemeHelper.AccentTextBrush,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         var avatarBox = new Border
         {
             Width = 104,
@@ -2668,14 +2677,49 @@ public sealed partial class ConsoleShellWindow
             ClipToBounds = true,
             Background = ConsoleThemeHelper.AccentBrush,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Child = new TextBlock { Text = initials, FontSize = 36, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.AccentTextBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            Child = initialsText
         };
-        if (!string.IsNullOrWhiteSpace(activeProfile?.AvatarPath) && File.Exists(activeProfile.AvatarPath))
+        var resolvedAvatarPath = !string.IsNullOrWhiteSpace(activeProfile?.AvatarPath)
+            ? (Path.IsPathRooted(activeProfile.AvatarPath)
+                ? activeProfile.AvatarPath
+                : Path.Combine(_store.AppDataRoot, activeProfile.AvatarPath))
+            : null;
+        if (!string.IsNullOrWhiteSpace(resolvedAvatarPath) && File.Exists(resolvedAvatarPath))
         {
-            var aImg = new Image { Stretch = Stretch.UniformToFill };
-            AvaloniaArtworkCache.LoadIntoImage(aImg, [activeProfile.AvatarPath], 160, null, _lifetime.Token);
-            avatarBox.Child = aImg;
+            var crop = LaunchLess.Desktop.Presentation.AvatarCropMetadata.LoadSidecar(resolvedAvatarPath);
+            var gifEllipse = new global::Avalonia.Controls.Shapes.Ellipse { Width = 104, Height = 104 };
+            if (AvaloniaAnimatedGif.Attach(gifEllipse, resolvedAvatarPath, 180, crop))
+            {
+                avatarBox.Child = gifEllipse;
+            }
+            else
+            {
+                var aImg = new Image { Stretch = Stretch.UniformToFill };
+                AvaloniaArtworkCache.LoadIntoImage(aImg, [resolvedAvatarPath], 180, null, _lifetime.Token);
+                avatarBox.Child = aImg;
+            }
         }
+
+        var profileActions = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        profileActions.Children.Add(ConsoleThemeHelper.MakeConsoleButton(
+            Loc.T("ConsoleEditProfile", "Edit profile"),
+            () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: false),
+            primary: true,
+            iconData: ConsoleThemeHelper.IconEdit,
+            minHeight: 42,
+            fontSize: 14));
+        profileActions.Children.Add(ConsoleThemeHelper.MakeConsoleButton(
+            Loc.T("ConsoleWizardLookStep", "Look & theme"),
+            () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: true),
+            iconData: ConsoleThemeHelper.IconPalette,
+            minHeight: 42,
+            fontSize: 14));
+        profileActions.Children.Add(ConsoleThemeHelper.MakeConsoleButton(
+            Loc.T("ConsoleCreateProfile", "New profile"),
+            () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: false, createNew: true),
+            iconData: ConsoleThemeHelper.IconProfile,
+            minHeight: 40,
+            fontSize: 13.5));
 
         var profileSwitcher = new StackPanel { Spacing = 8, Margin = new Thickness(0, 12, 0, 0) };
         if (_profiles.Count > 1)
@@ -2694,7 +2738,7 @@ public sealed partial class ConsoleShellWindow
 
         var leftIdentity = new Border
         {
-            Width = 220,
+            Width = 228,
             BorderBrush = ConsoleThemeHelper.LineBrush,
             BorderThickness = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(0, 8, 22, 12),
@@ -2707,6 +2751,7 @@ public sealed partial class ConsoleShellWindow
                     avatarBox,
                     new TextBlock { Text = displayName, FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center },
                     new TextBlock { Text = $"{_games.Count} games in library", FontSize = 14, Foreground = ConsoleThemeHelper.MutedBrush, HorizontalAlignment = HorizontalAlignment.Center },
+                    profileActions,
                     profileSwitcher
                 }
             }
@@ -3118,38 +3163,31 @@ public sealed partial class ConsoleShellWindow
                 break;
 
             case "personalization":
-                var presets = new[] { "Dark", "Light", "Midnight", "Crimson", "Emerald" };
-                var curPreset = AvaloniaAppearanceService.Current.SurfaceKey;
+                var activeSurfaceKey = AvaloniaAppearanceService.Current.SurfaceKey;
+                var activeThemeName = AppearanceThemeCatalog.All
+                    .FirstOrDefault(t => string.Equals(t.Key, activeSurfaceKey, StringComparison.Ordinal))?.Name
+                    ?? activeSurfaceKey;
+                var activeBgName = !string.IsNullOrWhiteSpace(_backgroundLocalImage)
+                    ? Path.GetFileName(_backgroundLocalImage)
+                    : ConsoleBackgroundCatalogCore.IsWallpaperStyle(_backgroundStyle)
+                        ? ConsoleBackgroundCatalogCore.WallpaperName(_backgroundStyle)
+                        : ConsoleBackgroundCatalogCore.IsGeneratedMotif(_backgroundStyle)
+                            ? LocalizationService.TranslateKey(ConsoleBackgroundCatalogCore.MotifResourceKey(_backgroundStyle))
+                            : _backgroundStyle;
+
                 rows.Children.Add(ConsoleThemeHelper.MakeBigPictureSettingRow(
                     ConsoleThemeHelper.IconPalette,
-                    "Color theme",
-                    "Switch the active color palette across Console and Desktop.",
-                    ConsoleThemeHelper.MakeValueChevron(curPreset),
-                    async () =>
-                    {
-                        var idx = Array.FindIndex(presets, p => p.Equals(curPreset, StringComparison.OrdinalIgnoreCase));
-                        var next = presets[(idx + 1) % presets.Length];
-                        await _store.SetPreferenceAsync("appearance.theme", next, _lifetime.Token);
-                        await AvaloniaAppearanceService.LoadAsync(_store, _lifetime.Token);
-                        AvaloniaAppearanceService.ApplyToWindow(this, AvaloniaAppearanceService.Current);
-                        InvalidateHomeView();
-                        RenderActiveSection();
-                    }));
+                    Loc.T("ConsoleWizardLookStep", "Look & theme"),
+                    "Choose color palettes and wallpapers with live previews.",
+                    ConsoleThemeHelper.MakeValueChevron($"{activeThemeName} · {activeBgName}"),
+                    () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: true)));
 
-                var styles = new[] { ConsoleBackgroundCatalogCore.ThemeDefaultStyle, "aurora", "particles", "waves", "stars", "grid", "none" };
                 rows.Children.Add(ConsoleThemeHelper.MakeBigPictureSettingRow(
-                    ConsoleThemeHelper.IconMedia,
-                    "Console background motif",
-                    "Select the animated ambient backdrop behind Console screens.",
-                    ConsoleThemeHelper.MakeValueChevron(_backgroundStyle),
-                    async () =>
-                    {
-                        var idx = Array.FindIndex(styles, s => s.Equals(_backgroundStyle, StringComparison.OrdinalIgnoreCase));
-                        _backgroundStyle = styles[(idx + 1) % styles.Length];
-                        await _store.SetPreferenceAsync("controller.background.style", _backgroundStyle, _lifetime.Token);
-                        _consoleBackdrop.ConfigureSync(AvaloniaAppearanceService.Current, _backgroundStyle, _backgroundLocalImage, _backgroundShading);
-                        RenderActiveSection();
-                    }));
+                    ConsoleThemeHelper.IconEdit,
+                    Loc.T("ConsoleEditProfile", "Edit profile"),
+                    "Edit profile name, avatar, Steam frames, theme palette and background.",
+                    ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconForward, 20, ConsoleThemeHelper.MutedBrush),
+                    () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: false)));
                 break;
 
             case "audio":

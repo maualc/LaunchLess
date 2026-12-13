@@ -2662,7 +2662,7 @@ public sealed partial class ConsoleShellWindow
 
         // Exact Windows ControllerWindow.QuickMenu.cs right-rail items & order
         AddRailIcon(Loc.T("UiProfile", "Profile"), ConsoleThemeHelper.IconProfile, () => NavigateToSection((int)ConsoleSection.Profile), customIcon: profileAvatarIcon);
-        AddRailIcon(Loc.T("ConsoleEditProfile", "Edit profile"), ConsoleThemeHelper.IconEdit, () => NavigateToSection((int)ConsoleSection.Profile));
+        AddRailIcon(Loc.T("ConsoleEditProfile", "Edit profile"), ConsoleThemeHelper.IconEdit, () => { CloseConsoleQuickMenu(silent: true); _ = OpenConsoleProfileEditorAsync(quickThemeOnly: false); });
         AddRailIcon(Loc.T("QuickSwitchProfile", "Switch profile"), ConsoleThemeHelper.IconSwitchProfile, () => ToggleQuickMenuFlyout("switch-profile"), isFlyout: true);
         AddRailIcon(Loc.T("UiConnections", "Connections"), ConsoleThemeHelper.IconConnections, () => NavigateToSection((int)ConsoleSection.Connections));
         AddRailIcon(Loc.T("UiSettings", "Settings"), ConsoleThemeHelper.IconSettings, () => NavigateToSection((int)ConsoleSection.Settings));
