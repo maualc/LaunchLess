@@ -287,6 +287,15 @@ public sealed class SurpriseWheelView : Border
         _playButton.IsEnabled = false;
         _detailsButton.IsEnabled = false;
 
+        // Warm all unique covers in this spin reel from local cache off the UI thread for jitter-free spinning.
+        var reelBatch = _spin.Reel
+            .DistinctBy(g => g.Id)
+            .Select(g => (AvaloniaArtworkCache.GetCoverCandidates(g), AvaloniaArtworkCache.ConsoleCoverDecodeWidth, false))
+            .Where(item => item.Item1.Count > 0)
+            .ToArray();
+        if (reelBatch.Length > 0)
+            _ = AvaloniaArtworkCache.PreloadBatchAsync(reelBatch, allowNetwork: false, priority: ArtworkLoadPriority.Normal);
+
         ResetSlotIndices();
         _clock.Restart();
         Draw(_spin.StartOffset, highlight: 0, spinning: true);
@@ -345,27 +354,45 @@ public sealed class SurpriseWheelView : Border
         var first = Math.Max(0, centerIdx - half);
         var last = Math.Min(_spin.Reel.Count - 1, centerIdx + half);
 
-        var slotCursor = 0;
-        for (var i = first; i <= last && slotCursor < _slots.Count; i++, slotCursor++)
+        var slotCount = _slots.Count;
+        Span<bool> usedSlots = stackalloc bool[slotCount];
+        for (var i = first; i <= last; i++)
         {
-            var slot = _slots[slotCursor];
+            // Modulo slot assignment keeps every still-visible tile on the same visual slot while spinning,
+            // so only the single newly entering tile rebinds its cover image instead of all slots every step.
+            var slotIdx = i % slotCount;
+            if (usedSlots[slotIdx]) continue;
+            usedSlots[slotIdx] = true;
+
+            var slot = _slots[slotIdx];
             var game = _spin.Reel[i];
             if (slot.Index != i || !ReferenceEquals(slot.Game, game))
             {
                 slot.Index = i;
                 slot.Game = game;
                 slot.Title.Text = game.Title;
-                slot.Title.IsVisible = true;
-                slot.Cover.Source = null;
                 var candidates = AvaloniaArtworkCache.GetCoverCandidates(game);
-                if (candidates.Count > 0)
+                if (candidates.Count > 0
+                    && AvaloniaArtworkCache.TryGetCachedBitmap(candidates, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, out var warm)
+                    && warm is not null)
                 {
-                    var capturedSlot = slot;
-                    AvaloniaArtworkCache.LoadIntoImage(slot.Cover, candidates, 280, loaded =>
+                    AvaloniaArtworkCache.CancelImageLoad(slot.Cover);
+                    slot.Cover.Source = warm;
+                    slot.Title.IsVisible = false;
+                }
+                else
+                {
+                    slot.Title.IsVisible = true;
+                    slot.Cover.Source = null;
+                    if (candidates.Count > 0)
                     {
-                        if (ReferenceEquals(capturedSlot.Game, game))
-                            capturedSlot.Title.IsVisible = !loaded;
-                    });
+                        var capturedSlot = slot;
+                        AvaloniaArtworkCache.LoadIntoImage(slot.Cover, candidates, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, loaded =>
+                        {
+                            if (ReferenceEquals(capturedSlot.Game, game))
+                                capturedSlot.Title.IsVisible = !loaded;
+                        }, priority: ArtworkLoadPriority.High);
+                    }
                 }
             }
 
@@ -387,8 +414,11 @@ public sealed class SurpriseWheelView : Border
             slot.Root.BorderThickness = isCenter && highlight > 0.2 ? new Thickness(2.5) : new Thickness(0);
         }
 
-        for (; slotCursor < _slots.Count; slotCursor++)
-            _slots[slotCursor].Root.IsVisible = false;
+        for (var s = 0; s < slotCount; s++)
+        {
+            if (!usedSlots[s])
+                _slots[s].Root.IsVisible = false;
+        }
 
         var clampedCenter = Math.Clamp(centerIdx, 0, _spin.Reel.Count - 1);
         var centerGame = _spin.Reel[clampedCenter];

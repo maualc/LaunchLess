@@ -209,8 +209,52 @@ internal static class AvaloniaAppearanceService
         resources["TabItemHeaderForegroundSelectedPointerOver"] = textBrush;
     }
 
-    public static SolidColorBrush Brush(ResolvedAppearancePalette palette, string key, string fallbackHex = "#14161A") =>
-        new(ParseColor(palette.Brushes.GetValueOrDefault(key, fallbackHex), fallbackHex));
+    private static readonly object BrushCacheGate = new();
+    private static readonly Dictionary<uint, SolidColorBrush> ColorBrushCache = new();
+    private static ResolvedAppearancePalette? _cachedPaletteRef;
+    private static Dictionary<string, SolidColorBrush> _currentPaletteBrushes = new(StringComparer.Ordinal);
+
+    public static SolidColorBrush Brush(ResolvedAppearancePalette palette, string key, string fallbackHex = "#14161A")
+    {
+        lock (BrushCacheGate)
+        {
+            if (ReferenceEquals(palette, _cachedPaletteRef)
+                && _currentPaletteBrushes.TryGetValue(key, out var hit))
+            {
+                return hit;
+            }
+        }
+
+        var color = ParseColor(palette.Brushes.GetValueOrDefault(key, fallbackHex), fallbackHex);
+        var brush = GetCachedBrush(color);
+
+        lock (BrushCacheGate)
+        {
+            if (!ReferenceEquals(_cachedPaletteRef, Current))
+            {
+                _cachedPaletteRef = Current;
+                _currentPaletteBrushes = new Dictionary<string, SolidColorBrush>(StringComparer.Ordinal);
+            }
+            if (ReferenceEquals(palette, _cachedPaletteRef))
+                _currentPaletteBrushes[key] = brush;
+        }
+        return brush;
+    }
+
+    public static SolidColorBrush GetCachedBrush(Color color)
+    {
+        var argb = color.ToUInt32();
+        lock (BrushCacheGate)
+        {
+            if (ColorBrushCache.TryGetValue(argb, out var existing))
+                return existing;
+            if (ColorBrushCache.Count >= 512)
+                ColorBrushCache.Clear();
+            var created = new SolidColorBrush(color);
+            ColorBrushCache[argb] = created;
+            return created;
+        }
+    }
 
     public static Color ParseColor(string? hex, string fallbackHex = "#14161A")
     {

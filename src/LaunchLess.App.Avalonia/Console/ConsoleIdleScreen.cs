@@ -55,13 +55,14 @@ public sealed class ConsoleIdleScreen : Border
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Random _random = new();
 
+    private const int IdleSlideDecodeWidth = 1600;
+
     private IReadOnlyList<ConsoleIdleSlide> _slides = [];
     private Func<ConsoleIdleSlide, CancellationToken, Task<string?>>? _findLogo;
     private CancellationTokenSource? _sessionCts;
-    private Bitmap? _bitmapA;
-    private Bitmap? _bitmapB;
     private int _slideIndex;
     private int _shownIndex = -1;
+    private int _slideLoadGeneration;
     private bool _showingA = true;
     private double _elapsedOnSlide;
     private double _fadeProgress = 1.0;
@@ -248,10 +249,8 @@ public sealed class ConsoleIdleScreen : Border
         _captionsLayer.Children.Clear();
         _slideLayerA.Source = null;
         _slideLayerB.Source = null;
-        _bitmapA?.Dispose();
-        _bitmapA = null;
-        _bitmapB?.Dispose();
-        _bitmapB = null;
+        _slideLayerA.IsVisible = false;
+        _slideLayerB.IsVisible = false;
         DismissRequested?.Invoke();
     }
 
@@ -316,13 +315,17 @@ public sealed class ConsoleIdleScreen : Border
             _fadeProgress = ReducedMotion ? 1.0 : Math.Min(1.0, _fadeProgress + dt / CrossfadeSeconds);
             if (_showingA)
             {
+                _slideLayerA.IsVisible = true;
                 _slideLayerA.Opacity = _fadeProgress;
                 _slideLayerB.Opacity = 1.0 - _fadeProgress;
+                if (_fadeProgress >= 1.0) _slideLayerB.IsVisible = false;
             }
             else
             {
+                _slideLayerB.IsVisible = true;
                 _slideLayerB.Opacity = _fadeProgress;
                 _slideLayerA.Opacity = 1.0 - _fadeProgress;
+                if (_fadeProgress >= 1.0) _slideLayerA.IsVisible = false;
             }
         }
 
@@ -349,7 +352,9 @@ public sealed class ConsoleIdleScreen : Border
 
     private void LoadInitialSlide()
     {
+        _slideLayerA.IsVisible = true;
         _slideLayerA.Opacity = 1.0;
+        _slideLayerB.IsVisible = false;
         _slideLayerB.Opacity = 0.0;
         _scaleA.ScaleX = _scaleA.ScaleY = 1.0;
         _scaleB.ScaleX = _scaleB.ScaleY = 1.0;
@@ -368,34 +373,61 @@ public sealed class ConsoleIdleScreen : Border
         if (index < 0 || index >= _slides.Count) return;
         var slide = _slides[index];
         _shownIndex = index;
+        var gen = ++_slideLoadGeneration;
+        var ct = _sessionCts?.Token ?? CancellationToken.None;
 
         var origin = new RelativePoint(0.35 + _random.NextDouble() * 0.3, 0.35 + _random.NextDouble() * 0.3, RelativeUnit.Relative);
-        Bitmap? loaded = null;
-        try
+        void ApplyBitmap(Bitmap? loaded)
         {
-            using var fs = File.OpenRead(slide.Picture);
-            loaded = Bitmap.DecodeToWidth(fs, 1920, BitmapInterpolationMode.MediumQuality);
+            if (targetA)
+            {
+                _slideLayerA.RenderTransformOrigin = origin;
+                _scaleA.ScaleX = _scaleA.ScaleY = 1.0;
+                _slideLayerA.Source = loaded;
+                _slideLayerA.IsVisible = loaded is not null;
+            }
+            else
+            {
+                _slideLayerB.RenderTransformOrigin = origin;
+                _scaleB.ScaleX = _scaleB.ScaleY = 1.0;
+                _slideLayerB.Source = loaded;
+                _slideLayerB.IsVisible = loaded is not null;
+            }
         }
-        catch { }
 
-        if (targetA)
+        if (AvaloniaArtworkCache.TryGetCachedBitmap([slide.Picture], IdleSlideDecodeWidth, out var cached) && cached is not null)
         {
-            _bitmapA?.Dispose();
-            _bitmapA = loaded;
-            _slideLayerA.RenderTransformOrigin = origin;
-            _scaleA.ScaleX = _scaleA.ScaleY = 1.0;
-            _slideLayerA.Source = loaded;
+            ApplyBitmap(cached);
         }
         else
         {
-            _bitmapB?.Dispose();
-            _bitmapB = loaded;
-            _slideLayerB.RenderTransformOrigin = origin;
-            _scaleB.ScaleX = _scaleB.ScaleY = 1.0;
-            _slideLayerB.Source = loaded;
+            _ = Task.Run(async () =>
+            {
+                var decoded = await AvaloniaArtworkCache.LoadBitmapAsync([slide.Picture], IdleSlideDecodeWidth, ct, ArtworkLoadPriority.High).ConfigureAwait(false);
+                if (ct.IsCancellationRequested) return;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!IsVisible || ct.IsCancellationRequested || gen != _slideLoadGeneration) return;
+                    ApplyBitmap(decoded);
+                });
+            }, ct);
         }
 
         ShowCaption(slide);
+
+        // Prefetch the next slide off the UI thread so the next crossfade never stalls.
+        if (_slides.Count > 1 && !ct.IsCancellationRequested)
+        {
+            var nextSlide = _slides[(index + 1) % _slides.Count];
+            var prefetch = new List<(IReadOnlyList<string>, int, bool)>(2)
+            {
+                ([nextSlide.Picture], IdleSlideDecodeWidth, false)
+            };
+            var nextLogoCands = AvaloniaArtworkCache.GetLogoCandidates(nextSlide.Source, cachedLogoPath: nextSlide.Logo);
+            if (nextLogoCands.Count > 0)
+                prefetch.Add((nextLogoCands, AvaloniaArtworkCache.ConsoleLogoDecodeWidth, true));
+            _ = AvaloniaArtworkCache.PreloadBatchAsync(prefetch, allowNetwork: false, ct, ArtworkLoadPriority.Low);
+        }
     }
 
     private void ShowCaption(ConsoleIdleSlide slide)
@@ -444,7 +476,7 @@ public sealed class ConsoleIdleScreen : Border
         var logoCandidates = AvaloniaArtworkCache.GetLogoCandidates(slide.Source, cachedLogoPath: slide.Logo);
         if (logoCandidates.Count > 0)
         {
-            AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, logoCandidates, 800, ok =>
+            AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, logoCandidates, AvaloniaArtworkCache.ConsoleLogoDecodeWidth, ok =>
             {
                 if (ok && !ct.IsCancellationRequested && ReferenceEquals(Current, slide))
                 {
@@ -514,7 +546,7 @@ public sealed class ConsoleIdleScreen : Border
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (ct.IsCancellationRequested || !ReferenceEquals(Current, slide)) return;
-                    AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, [resolved], 800, ok =>
+                    AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, [resolved], AvaloniaArtworkCache.ConsoleLogoDecodeWidth, ok =>
                     {
                         if (ok && !ct.IsCancellationRequested && ReferenceEquals(Current, slide))
                         {

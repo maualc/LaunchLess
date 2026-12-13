@@ -59,6 +59,12 @@ internal static class Program
             x11Options.RenderingMode = [X11RenderingMode.Software];
             application.With(new WaylandPlatformOptions { GlProfiles = [], UseDmabufSwapchain = false });
         }
+        else
+        {
+            // Give Skia's GPU texture cache enough headroom for fullscreen Console Mode heroes,
+            // cached backdrops, and cover atlases without evicting and re-uploading textures every frame.
+            application.With(new SkiaOptions { MaxGpuResourceSizeBytes = 256L * 1024 * 1024 });
+        }
         application.With(x11Options);
         if (useWayland)
             application.UseWayland();

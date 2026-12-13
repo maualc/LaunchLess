@@ -169,6 +169,7 @@ public sealed class VideoSurface : UserControl
         }
 
         if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
+        if (!IsEffectivelyVisible || (_rendered && Opacity <= 0.001)) return;
         if (!_rendered && !player.HasVideo) return;
 
         var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
@@ -207,7 +208,8 @@ public sealed class VideoSurface : UserControl
                 if (!player.RenderSoftware(fb.Address, targetW, targetH, fb.RowBytes))
                     return;
             }
-            _image.Source = _bitmap;
+            if (!ReferenceEquals(_image.Source, _bitmap))
+                _image.Source = _bitmap;
             _image.InvalidateVisual();
             var wasRendered = _rendered;
             _rendered = true;

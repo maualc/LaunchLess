@@ -20,6 +20,9 @@ namespace LaunchLess.App.Avalonia.ConsoleMode;
 public sealed partial class ConsoleShellWindow
 {
     private static readonly IBrush ConsoleFocusWhiteBrush = new SolidColorBrush(Color.Parse("#F5F5F5"));
+    private static readonly IBrush ConsoleFocusTintBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255));
+    private static readonly IBrush ConsoleRowFocusTintBrush = new SolidColorBrush(Color.FromArgb(38, 255, 255, 255));
+    private static readonly IBrush ConsoleHeaderFocusTintBrush = new SolidColorBrush(Color.FromArgb(28, 255, 255, 255));
 
     // ==================== Platinum Trophy Asset (Windows parity: platinum-trophy.png) ====================
     private Bitmap? _platinumTrophyBitmap;
@@ -216,6 +219,7 @@ public sealed partial class ConsoleShellWindow
         };
 
         UpdateLibraryFocusVisuals();
+        ScheduleLibraryAdjacentPagePrefetch(pageSize, pageCount);
 
         var root = new Grid
         {
@@ -248,7 +252,7 @@ public sealed partial class ConsoleShellWindow
         var coverImg = new Image { Stretch = Stretch.UniformToFill };
         var coverCandidates = AvaloniaArtworkCache.GetCoverCandidates(game);
         if (coverCandidates.Count > 0)
-            AvaloniaArtworkCache.LoadIntoImage(coverImg, coverCandidates, 320, ok => { if (ok) coverFallback.IsVisible = false; }, _lifetime.Token);
+            AvaloniaArtworkCache.LoadIntoImage(coverImg, coverCandidates, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, ok => { if (ok) coverFallback.IsVisible = false; }, _lifetime.Token);
 
         var coverGrid = new Grid
         {
@@ -341,7 +345,7 @@ public sealed partial class ConsoleShellWindow
             var focused = !_topHeaderFocused && !_libraryInPagerBar && i == _libraryPageTileIndex;
             var (card, game) = _libraryPageTiles[i];
             card.BorderBrush = focused ? ConsoleFocusWhiteBrush : Brushes.Transparent;
-            card.Background = focused ? new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) : Brushes.Transparent;
+            card.Background = focused ? ConsoleFocusTintBrush : Brushes.Transparent;
             if (focused) _selectedGame = game;
         }
         for (var i = 0; i < _libraryPagerButtons.Count; i++)
@@ -351,6 +355,18 @@ public sealed partial class ConsoleShellWindow
             btn.BorderBrush = focused ? ConsoleFocusWhiteBrush : ConsoleThemeHelper.LineBrush;
             btn.BorderThickness = new Thickness(focused ? 2.5 : 1);
         }
+    }
+
+    private void ScheduleLibraryAdjacentPagePrefetch(int pageSize, int pageCount)
+    {
+        if (_closed || pageCount <= 1 || _filteredGames.Count == 0) return;
+        var upcoming = new List<Game>(pageSize * 2);
+        if (_libraryPageIndex + 1 < pageCount)
+            upcoming.AddRange(_filteredGames.Skip((_libraryPageIndex + 1) * pageSize).Take(pageSize));
+        if (_libraryPageIndex > 0)
+            upcoming.AddRange(_filteredGames.Skip((_libraryPageIndex - 1) * pageSize).Take(pageSize));
+        if (upcoming.Count > 0)
+            _libraryPrefetcher.ScheduleCovers(upcoming, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, allowNetwork: true, delayMs: 140);
     }
 
     private void ChangeLibraryPage(int delta, bool keepRow, int targetRow = 0, int targetCol = 0)
@@ -783,8 +799,8 @@ public sealed partial class ConsoleShellWindow
         {
             var sel = i == _perGameAchRowIndex;
             var row = _perGameAchRows[i].Row;
-            row.Background = sel ? new SolidColorBrush(Color.FromArgb(38, 255, 255, 255)) : Brushes.Transparent;
-            row.BorderBrush = sel ? ConsoleFocusWhiteBrush : new SolidColorBrush(Color.FromArgb(38, 255, 255, 255));
+            row.Background = sel ? ConsoleRowFocusTintBrush : Brushes.Transparent;
+            row.BorderBrush = sel ? ConsoleFocusWhiteBrush : ConsoleRowFocusTintBrush;
             row.BorderThickness = sel ? new Thickness(2) : new Thickness(0, 0, 0, 1);
             if (sel) row.BringIntoView();
         }
@@ -1133,7 +1149,7 @@ public sealed partial class ConsoleShellWindow
         {
             var isFocused = ReferenceEquals(tab.Button, focusedButton);
             tab.Button.BorderBrush = isFocused ? ConsoleFocusWhiteBrush : Brushes.Transparent;
-            tab.Button.Background = isFocused ? new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)) : Brushes.Transparent;
+            tab.Button.Background = isFocused ? ConsoleHeaderFocusTintBrush : Brushes.Transparent;
             if (isFocused) tab.Button.BringIntoView();
         }
 
@@ -1143,7 +1159,7 @@ public sealed partial class ConsoleShellWindow
             {
                 var isFocused = ReferenceEquals(utilBtn, focusedButton);
                 utilBtn.BorderBrush = isFocused ? ConsoleFocusWhiteBrush : Brushes.Transparent;
-                utilBtn.Background = isFocused ? new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)) : Brushes.Transparent;
+                utilBtn.Background = isFocused ? ConsoleHeaderFocusTintBrush : Brushes.Transparent;
                 if (isFocused) utilBtn.BringIntoView();
             }
         }

@@ -594,7 +594,7 @@ public sealed partial class ConsoleShellWindow
         var logoCandidates = AvaloniaArtworkCache.GetLogoCandidates(game, cachedLogoPath: cachedLogo);
         if (logoCandidates.Count > 0)
         {
-            AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, logoCandidates, 680, loaded =>
+            AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, logoCandidates, AvaloniaArtworkCache.ConsoleLogoDecodeWidth, loaded =>
             {
                 if (loaded) { logoImg.IsVisible = true; titleFallback.IsVisible = false; }
             }, ct);
@@ -610,7 +610,7 @@ public sealed partial class ConsoleShellWindow
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (ct.IsCancellationRequested || _closed) return;
-                        AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, [found], 680, loaded =>
+                        AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, [found], AvaloniaArtworkCache.ConsoleLogoDecodeWidth, loaded =>
                         {
                             if (loaded) { logoImg.IsVisible = true; titleFallback.IsVisible = false; }
                         }, ct);
@@ -1094,8 +1094,6 @@ public sealed partial class ConsoleShellWindow
                 var captured = offer;
                 var oImg = new Image { Stretch = Stretch.UniformToFill };
                 var imgUrl = captured.HeroImageUrl ?? captured.ImageUrl ?? captured.CoverImageUrl;
-                if (!string.IsNullOrWhiteSpace(imgUrl))
-                    AvaloniaArtworkCache.LoadIntoImage(oImg, [imgUrl], 380, null, ct);
 
                 var oCard = new Border
                 {
@@ -1161,6 +1159,15 @@ public sealed partial class ConsoleShellWindow
                     }
                 };
                 Action openOffer = () => OpenOfferDetailInConsole(captured);
+                if (!string.IsNullOrWhiteSpace(imgUrl))
+                {
+                    ConsoleViewportMediaLoader.AttachLazyImage(
+                        oImg,
+                        oCard,
+                        [imgUrl],
+                        decodeWidth: AvaloniaArtworkCache.ConsoleThumbnailDecodeWidth,
+                        lifetimeToken: ct);
+                }
                 oCard.PointerPressed += (_, _) => openOffer();
                 offersStrip.Children.Add(oCard);
                 offersBand.Items.Add(new ConsoleGameBandItem(oCard, openOffer, isCarouselCard: true));
@@ -1401,8 +1408,6 @@ public sealed partial class ConsoleShellWindow
             var cands = new List<string>();
             if (!string.IsNullOrWhiteSpace(captured.ImageUrl)) cands.Add(captured.ImageUrl);
             cands.AddRange(heroFallback);
-            if (cands.Count > 0)
-                AvaloniaArtworkCache.LoadIntoImage(nImg, cands, 380, null, ct);
 
             var nCard = new Border
             {
@@ -1448,6 +1453,15 @@ public sealed partial class ConsoleShellWindow
             {
                 if (!string.IsNullOrWhiteSpace(captured.ArticleUrl)) OpenUrlInEmbeddedBrowser(captured.ArticleUrl);
             };
+            if (cands.Count > 0)
+            {
+                ConsoleViewportMediaLoader.AttachLazyImage(
+                    nImg,
+                    nCard,
+                    cands,
+                    decodeWidth: AvaloniaArtworkCache.ConsoleThumbnailDecodeWidth,
+                    lifetimeToken: ct);
+            }
             nCard.PointerPressed += (_, _) => openArt();
             newsStrip.Children.Add(nCard);
             newsBand.Items.Add(new ConsoleGameBandItem(nCard, openArt, isCarouselCard: true));
@@ -1596,12 +1610,12 @@ public sealed partial class ConsoleShellWindow
                     var capturedSrc = src;
                     var capturedLabel = label;
                     var cardGrid = new Grid();
+                    Image? poster = null;
                     if (!string.IsNullOrWhiteSpace(thumb))
                     {
-                        var poster = new Image { Stretch = Stretch.UniformToFill };
-                        AvaloniaArtworkCache.LoadIntoImage(poster, [thumb], 480, null, ct);
+                        poster = new Image { Stretch = Stretch.UniformToFill };
                         cardGrid.Children.Add(poster);
-                        cardGrid.Children.Add(new Border { Background = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)) });
+                        cardGrid.Children.Add(new Border { Background = AvaloniaAppearanceService.GetCachedBrush(Color.FromArgb(110, 0, 0, 0)) });
                     }
                     cardGrid.Children.Add(new StackPanel
                     {
@@ -1647,6 +1661,15 @@ public sealed partial class ConsoleShellWindow
                         Child = cardGrid
                     };
                     Action openVideo = () => ShowVideoLightbox($"{game.Title} — {capturedLabel}", capturedSrc);
+                    if (poster is not null && !string.IsNullOrWhiteSpace(thumb))
+                    {
+                        ConsoleViewportMediaLoader.AttachLazyImage(
+                            poster,
+                            tCard,
+                            [thumb],
+                            decodeWidth: 420,
+                            lifetimeToken: ct);
+                    }
                     tCard.PointerPressed += (_, _) => openVideo();
                     mediaStrip.Children.Add(tCard);
                     screenshotsBand.Items.Add(new ConsoleGameBandItem(tCard, openVideo, isCarouselCard: true));
@@ -1658,7 +1681,6 @@ public sealed partial class ConsoleShellWindow
                     var idx = i;
                     var s = shotList[i];
                     var img = new Image { Stretch = Stretch.UniformToFill };
-                    AvaloniaArtworkCache.LoadIntoImage(img, [s.Source], 540, null, ct);
                     var sCard = new Border
                     {
                         Width = 336,
@@ -1671,6 +1693,12 @@ public sealed partial class ConsoleShellWindow
                         Cursor = new Cursor(StandardCursorType.Hand),
                         Child = img
                     };
+                    ConsoleViewportMediaLoader.AttachLazyImage(
+                        img,
+                        sCard,
+                        [s.Source],
+                        decodeWidth: 420,
+                        lifetimeToken: ct);
                     Action openShot = () => OpenScreenshotGalleryLightbox(shotList, idx);
                     sCard.PointerPressed += (_, _) => openShot();
                     mediaStrip.Children.Add(sCard);

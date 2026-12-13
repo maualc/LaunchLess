@@ -46,6 +46,7 @@ internal static class AvaloniaAppearanceChecks
                 await CheckLinuxConnectionsParityAsync(root.FullName);
                 await CheckWizardQuickThemeAndBrowserUiAsync(root.FullName);
                 await CheckConsoleReopenPreservesCachedArtworkAsync(root.FullName);
+                await CheckConsolePerformanceAndVirtualizationAsync(root.FullName);
                 CheckSidebarCategoryReorder();
                 CheckGameHoverPreviewPlacement();
                 return true;
@@ -1112,6 +1113,110 @@ internal static class AvaloniaAppearanceChecks
             await Task.Delay(50);
             Check(shell.IsClosed, $"Console attempt {attempt} closes cleanly when returning to Desktop.");
         }
+#pragma warning restore CA1416
+    }
+
+    private static async Task CheckConsolePerformanceAndVirtualizationAsync(string root)
+    {
+        var dir = Path.Combine(root, "console-perf");
+        Directory.CreateDirectory(dir);
+
+        // 1. AvaloniaConsoleBackdrop caches procedural motifs into a GPU/Skia surface and releases it on detach.
+        var backdrop = new AvaloniaConsoleBackdrop { Width = 640, Height = 360 };
+        backdrop.ConfigureSync(AvaloniaAppearanceService.Current, ConsoleBackgroundCatalogCore.MotifDots, null, "normal");
+        var backdropWin = new Window { Width = 640, Height = 360, Content = backdrop };
+        backdropWin.Show();
+        using (var frame = backdropWin.CaptureRenderedFrame())
+            Check(frame is not null, "Procedural MotifDots backdrop renders cleanly in Skia headless.");
+        Check(backdrop.HasCachedProceduralSurface, "AvaloniaConsoleBackdrop caches procedural motif into a reusable surface.");
+        backdropWin.Close();
+        Check(!backdrop.HasCachedProceduralSurface, "AvaloniaConsoleBackdrop releases cached procedural surface on visual detach.");
+
+        // 2. ConsoleViewportMediaLoader overscan & far-offscreen classification.
+        var probeControl = new Border { Width = 200, Height = 200 };
+        Check(LaunchLess.App.Avalonia.ConsoleMode.ConsoleViewportMediaLoader.IsWithinViewport(
+                probeControl, new Rect(0, 0, 800, 600), 360, out var farOnScreen) && !farOnScreen,
+            "ConsoleViewportMediaLoader marks visible controls as within viewport.");
+        Check(LaunchLess.App.Avalonia.ConsoleMode.ConsoleViewportMediaLoader.IsWithinViewport(
+                probeControl, new Rect(450, 0, 800, 600), 360, out var farOverscan) && !farOverscan,
+            "ConsoleViewportMediaLoader pre-triggers controls inside the overscan band.");
+        Check(!LaunchLess.App.Avalonia.ConsoleMode.ConsoleViewportMediaLoader.IsWithinViewport(
+                probeControl, new Rect(700, 0, 800, 600), 360, out var farNear) && !farNear,
+            "ConsoleViewportMediaLoader holds medium-distance offscreen controls without prematurely thrashing.");
+        Check(!LaunchLess.App.Avalonia.ConsoleMode.ConsoleViewportMediaLoader.IsWithinViewport(
+                probeControl, new Rect(3000, 0, 800, 600), 360, out var farDistant) && farDistant,
+            "ConsoleViewportMediaLoader flags far-offscreen controls for texture release.");
+
+        // 3. AvaloniaArtworkCache zero-I/O fast hit & off-thread pre-blurred variant.
+        var sampleImgPath = Path.Combine(dir, "sample-cover.png");
+        WriteSolidPng(sampleImgPath, 400, 600, 64, 128, 220);
+        var loadedBmp = await AvaloniaArtworkCache.LoadBitmapAsync([sampleImgPath], AvaloniaArtworkCache.ConsoleCoverDecodeWidth);
+        Check(loadedBmp is not null && loadedBmp.PixelSize.Width == AvaloniaArtworkCache.ConsoleCoverDecodeWidth,
+            "AvaloniaArtworkCache decodes cover to unified ConsoleCoverDecodeWidth.");
+        Check(AvaloniaArtworkCache.TryGetCachedBitmap([sampleImgPath], AvaloniaArtworkCache.ConsoleCoverDecodeWidth, out var fastHit)
+              && ReferenceEquals(fastHit, loadedBmp),
+            "AvaloniaArtworkCache serves warm bitmaps via zero-I/O TryGetCachedBitmap fast hit.");
+
+        var blurTarget = new Image();
+        var blurDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        AvaloniaArtworkCache.LoadBlurredIntoImage(blurTarget, [sampleImgPath], 96, blurSigma: 8f, ok => blurDone.TrySetResult(ok));
+        var blurLoaded = await blurDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(blurLoaded && blurTarget.Source is not null,
+            "AvaloniaArtworkCache decodes off-thread blurred image variants without live BlurEffect.");
+
+        // 4. ConsoleShellWindow virtualized Home rail bounds visual nodes even on large libraries (120 games).
+        var store = new LibraryStore(Path.Combine(dir, "large-library.db"));
+        await store.InitializeAsync();
+        var exeExt = OperatingSystem.IsWindows() ? ".exe" : "";
+        var exe = Path.Combine(dir, "game" + exeExt);
+        File.WriteAllText(exe, "#!/bin/sh\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        for (var i = 1; i <= 120; i++)
+            await store.SaveGameAsync(new GameDraft($"Large Library Game {i:D3}", "PC", exe, "", dir, sampleImgPath, "Action", ""));
+
+        await store.SetPreferenceAsync("controller.reducedMotion", "true");
+        await store.SetPreferenceAsync("audio.ambient.enabled", "false");
+        await store.SetPreferenceAsync(NewsFeedCatalog.PreferenceKey, "");
+
+        var paths = XdgPlatformPaths.Resolve();
+#pragma warning disable CA1416
+        var shell = new LaunchLess.App.Avalonia.ConsoleMode.ConsoleShellWindow(store, paths);
+        shell.Show();
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+            while (shell.IsConsoleLoading && !timeout.IsCancellationRequested)
+                await Task.Delay(25, timeout.Token);
+
+        Check(shell.HomeRailEntryCount == 124,
+            $"Virtualized Home rail tracks all 4 utility tiles + 120 games (actual: {shell.HomeRailEntryCount}).");
+        Check(shell.HomeRailMaterializedVisualCount > 0 && shell.HomeRailMaterializedVisualCount <= 36,
+            $"Virtualized Home rail caps materialized visual tiles to <= 36 (actual: {shell.HomeRailMaterializedVisualCount}).");
+
+        for (var step = 0; step < 40; step++)
+            shell.HandleGamepad(GamepadNavigationAction.Right);
+        await Task.Delay(120);
+
+        Check(shell.HomeRailMaterializedVisualCount <= 36,
+            $"Virtualized Home rail recycles slots while scrolling 40 titles ahead (actual: {shell.HomeRailMaterializedVisualCount}).");
+        using (var homeFrame = shell.CaptureRenderedFrame())
+            Check(homeFrame is not null, "Virtualized Home rail renders cleanly after scrolling deep into a 120-game library.");
+
+        // Verify navigation across Library (paginated + prefetch), Trophies, Offers, and Captures (async scan).
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Library
+        await Task.Delay(60);
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Trophies
+        await Task.Delay(60);
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Offers
+        await Task.Delay(60);
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Stores
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Downloads
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Captures
+        await Task.Delay(120);
+        using (var capturesFrame = shell.CaptureRenderedFrame())
+            Check(capturesFrame is not null, "Captures section renders cleanly with async off-thread folder scan.");
+
+        shell.Close();
 #pragma warning restore CA1416
     }
 

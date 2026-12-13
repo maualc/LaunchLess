@@ -66,7 +66,6 @@ public sealed class ConsoleQuickMusicOverlay : Border
     private Game? _contextGame;
     private IReadOnlyList<CoreMusicTrack> _gameSoundtrackTracks = [];
     private GamepadGlyphFamily _glyphFamily = GamepadGlyphFamily.Xbox;
-    private Bitmap? _coverBitmap;
     private string? _loadedCoverPath;
     private bool _updatingUi;
 
@@ -701,26 +700,21 @@ public sealed class ConsoleQuickMusicOverlay : Border
     {
         if (string.Equals(_loadedCoverPath, path, StringComparison.Ordinal)) return;
         _loadedCoverPath = path;
+        AvaloniaArtworkCache.CancelImageLoad(_coverImage);
         _coverImage.Source = null;
-        _coverBitmap?.Dispose();
-        _coverBitmap = null;
-
-        if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-        {
-            try
-            {
-                using var stream = File.OpenRead(path);
-                _coverBitmap = Bitmap.DecodeToWidth(stream, 180);
-                _coverImage.Source = _coverBitmap;
-                _coverImage.IsVisible = true;
-                _coverFallback.IsVisible = false;
-                return;
-            }
-            catch { }
-        }
-
         _coverImage.IsVisible = false;
         _coverFallback.IsVisible = true;
+
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            var expectedPath = path;
+            AvaloniaArtworkCache.LoadIntoImage(_coverImage, [path], 180, loaded =>
+            {
+                if (!string.Equals(_loadedCoverPath, expectedPath, StringComparison.Ordinal)) return;
+                _coverImage.IsVisible = loaded;
+                _coverFallback.IsVisible = !loaded;
+            }, priority: ArtworkLoadPriority.High);
+        }
     }
 
     private void RebuildHints()

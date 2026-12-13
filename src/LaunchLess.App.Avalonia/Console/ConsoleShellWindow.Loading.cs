@@ -171,14 +171,22 @@ public sealed partial class ConsoleShellWindow
 
     private Task PreloadConsoleArtworkAsync(CancellationToken ct)
     {
-        var artwork = _homeCarouselGames.Take(12).Concat(_games.OrderByDescending(game => game.PlaytimeSeconds))
+        var artwork = _homeCarouselGames.Take(16).Concat(_games.OrderByDescending(game => game.PlaytimeSeconds))
             .DistinctBy(game => game.Id).Take(32)
-            .Select(game => (AvaloniaArtworkCache.GetCoverCandidates(game), 320, false)).ToList();
+            .Select(game => (AvaloniaArtworkCache.GetCoverCandidates(game), AvaloniaArtworkCache.ConsoleCoverDecodeWidth, false)).ToList();
         if (_selectedGame is { } first)
         {
-            artwork.Add((HomePreviewArtwork(first), 1440, false));
-            artwork.Add((AvaloniaArtworkCache.GetLogoCandidates(first), 720, true));
+            artwork.Insert(0, (HomePreviewArtwork(first), AvaloniaArtworkCache.ConsoleHeroDecodeWidth, false));
+            var cachedLogo = _coreServices?.MediaGallery.GetCachedTitleLogoPath(first);
+            artwork.Insert(1, (AvaloniaArtworkCache.GetLogoCandidates(first, cachedLogoPath: cachedLogo), AvaloniaArtworkCache.ConsoleLogoDecodeWidth, true));
         }
-        return AvaloniaArtworkCache.PreloadBatchAsync(artwork, allowNetwork: false, ct);
+        // Also warm the next 2 carousel neighbors' hero & logo from local cache for instant initial left/right navigation.
+        foreach (var neighbor in _homeCarouselGames.Where(g => _selectedGame is null || g.Id != _selectedGame.Id).Take(2))
+        {
+            artwork.Add((HomePreviewArtwork(neighbor), AvaloniaArtworkCache.ConsoleHeroDecodeWidth, false));
+            var cachedLogo = _coreServices?.MediaGallery.GetCachedTitleLogoPath(neighbor);
+            artwork.Add((AvaloniaArtworkCache.GetLogoCandidates(neighbor, cachedLogoPath: cachedLogo), AvaloniaArtworkCache.ConsoleLogoDecodeWidth, true));
+        }
+        return AvaloniaArtworkCache.PreloadBatchAsync(artwork, allowNetwork: false, ct, ArtworkLoadPriority.High);
     }
 }

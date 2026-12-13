@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HtmlAgilityPack;
+using LaunchLess.App.Avalonia.ConsoleMode;
 using LaunchLess.Desktop.Services;
 
 namespace LaunchLess.App.Avalonia;
@@ -303,23 +304,47 @@ internal static class SteamHtmlDescriptionRenderer
             Background = surfaceBrush,
             CornerRadius = new CornerRadius(5),
             ClipToBounds = true,
-            Margin = new Thickness(0, 6, 0, 10),
+            Margin = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Center,
-            IsVisible = false,
             Child = image
         };
 
         if (Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri)
             && uri.AbsolutePath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
         {
-            _ = LoadAnimatedGifOrStaticAsync(image, frame, imageUrl, ct);
+            var gifStarted = false;
+            void StartGifIfNeeded()
+            {
+                if (gifStarted || ct.IsCancellationRequested) return;
+                gifStarted = true;
+                _ = LoadAnimatedGifOrStaticAsync(image, frame, imageUrl, ct);
+            }
+
+            frame.EffectiveViewportChanged += (_, e) =>
+            {
+                if (!gifStarted && ConsoleViewportMediaLoader.IsWithinViewport(frame, e.EffectiveViewport, overscanPx: 420, out bool _))
+                    StartGifIfNeeded();
+            };
+            frame.AttachedToVisualTree += (_, _) =>
+            {
+                if (!gifStarted && !frame.GetVisualAncestors().Any(v => v is ScrollViewer))
+                    StartGifIfNeeded();
+            };
         }
         else
         {
-            AvaloniaArtworkCache.LoadIntoImage(image, [imageUrl], 780, loaded =>
-            {
-                frame.IsVisible = loaded;
-            }, ct);
+            ConsoleViewportMediaLoader.AttachLazyImage(
+                image,
+                frame,
+                [imageUrl],
+                decodeWidth: 780,
+                onLoaded: loaded =>
+                {
+                    frame.Margin = loaded ? new Thickness(0, 6, 0, 10) : new Thickness(0);
+                },
+                lifetimeToken: ct,
+                overscanPx: 420,
+                releaseWhenFarOffscreen: true);
         }
 
         return frame;
@@ -356,7 +381,16 @@ internal static class SteamHtmlDescriptionRenderer
         };
 
         if (!string.IsNullOrWhiteSpace(posterUrl))
-            AvaloniaArtworkCache.LoadIntoImage(fallbackImage, [posterUrl], 780, null, ct);
+        {
+            ConsoleViewportMediaLoader.AttachLazyImage(
+                fallbackImage,
+                frame,
+                [posterUrl],
+                decodeWidth: 780,
+                lifetimeToken: ct,
+                overscanPx: 420,
+                releaseWhenFarOffscreen: true);
+        }
 
         var nextSource = 1;
         var inViewport = false;
@@ -482,34 +516,51 @@ internal static class SteamHtmlDescriptionRenderer
                     if (ct.IsCancellationRequested) { anim.Dispose(); return; }
                     target.IsVisible = true;
                     frame.IsVisible = true;
+                    frame.Margin = new Thickness(0, 6, 0, 10);
                     target.Source = anim.Frames[0].Bitmap;
                     var frameIndex = 0;
+                    var inViewport = true;
+                    var disposed = false;
                     var timer = new DispatcherTimer { Interval = anim.Frames[0].Delay < TimeSpan.FromMilliseconds(40) ? TimeSpan.FromMilliseconds(40) : anim.Frames[0].Delay };
                     void ReleaseAnimation()
                     {
                         timer.Stop();
-                        if (target.Source is null) return;
+                        if (disposed) return;
+                        disposed = true;
                         target.Source = null;
                         anim.Dispose();
                     }
                     timer.Tick += (_, _) =>
                     {
-                        if (ct.IsCancellationRequested)
+                        if (ct.IsCancellationRequested || disposed)
                         {
                             ReleaseAnimation();
                             return;
                         }
-                        if (!target.IsEffectivelyVisible) return;
+                        if (!inViewport || !target.IsEffectivelyVisible)
+                        {
+                            timer.Stop();
+                            return;
+                        }
                         frameIndex = (frameIndex + 1) % anim.Frames.Count;
                         target.Source = anim.Frames[frameIndex].Bitmap;
                         var delay = anim.Frames[frameIndex].Delay;
                         timer.Interval = delay < TimeSpan.FromMilliseconds(40) ? TimeSpan.FromMilliseconds(40) : delay;
                     };
+                    frame.EffectiveViewportChanged += (_, e) =>
+                    {
+                        if (disposed || ct.IsCancellationRequested) return;
+                        var visible = new Rect(frame.Bounds.Size).Intersects(e.EffectiveViewport);
+                        if (visible == inViewport) return;
+                        inViewport = visible;
+                        if (inViewport && target.IsAttachedToVisualTree()) timer.Start();
+                        else timer.Stop();
+                    };
                     target.DetachedFromVisualTree += (_, _) => ReleaseAnimation();
                     if (target.IsAttachedToVisualTree()) timer.Start();
                     else target.AttachedToVisualTree += (_, _) =>
                     {
-                        if (!ct.IsCancellationRequested && target.Source is not null) timer.Start();
+                        if (!ct.IsCancellationRequested && !disposed && inViewport && target.Source is not null) timer.Start();
                     };
                 });
                 return;
@@ -523,6 +574,7 @@ internal static class SteamHtmlDescriptionRenderer
                     {
                         target.IsVisible = true;
                         frame.IsVisible = true;
+                        frame.Margin = new Thickness(0, 6, 0, 10);
                     }
                 }, ct);
             });

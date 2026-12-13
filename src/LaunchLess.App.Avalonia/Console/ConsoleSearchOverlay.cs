@@ -7,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using LaunchLess.Desktop.Infrastructure;
 using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Models.Friends;
@@ -54,12 +55,19 @@ public sealed class ConsoleSearchOverlay : Border
     private readonly TextBlock _countText;
     private readonly StackPanel _hintsHost;
     private readonly List<string> _recentQueries = [];
+    private readonly DispatcherTimer _searchDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(55) };
+    private (Game Game, string FoldedTitle, string FoldedPlatform, string FoldedStore)[] _indexedGames = [];
+    private (FriendEntry Friend, string FoldedName, string FoldedGame)[] _indexedFriends = [];
+    private (GameOffer Offer, string FoldedTitle, string FoldedStore)[] _indexedOffers = [];
+    private (string Id, string Title, string Subtitle, string FoldedTitle, string FoldedSubtitle)[] _indexedActions = [];
     private IReadOnlyList<Game> _games = [];
     private IReadOnlyList<FriendEntry> _friends = [];
     private IReadOnlyList<ConsoleTrophyEntry> _trophies = [];
     private IReadOnlyList<OfferTrackedProduct> _trackedOffers = [];
     private IReadOnlyList<GameOffer> _cachedOffers = [];
     private IReadOnlyList<(string Id, string Title, string Subtitle)> _quickActions = [];
+    private CancellationTokenSource? _searchRenderCts;
+    private bool _suppressQueryDebounce;
     private List<ConsoleSearchResultItem> _visibleResults = [];
     private List<Border> _resultCards = [];
     private int _selectedResultIndex;
@@ -85,7 +93,17 @@ public sealed class ConsoleSearchOverlay : Border
             VerticalContentAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        _queryBox.TextChanged += (_, _) => RebuildResults();
+        _searchDebounceTimer.Tick += (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            if (IsVisible) RebuildResults();
+        };
+        _queryBox.TextChanged += (_, _) =>
+        {
+            if (_suppressQueryDebounce) return;
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Start();
+        };
         _queryBox.KeyDown += OnQueryKeyDown;
 
         var clearQueryBtn = ConsoleThemeHelper.MakeIconOnlyButton(ConsoleThemeHelper.IconClose, "Clear search", () => { _queryBox.Text = ""; _queryBox.Focus(); }, size: 38, iconSize: 14, circular: true);
@@ -289,8 +307,38 @@ public sealed class ConsoleSearchOverlay : Border
         _trackedOffers = trackedOffers;
         _cachedOffers = cachedOffers;
         _quickActions = quickActions;
+
+        // Pre-fold search keys once on Open so typing never repeats FormD Unicode normalization across thousands of items.
+        _indexedGames = new (Game, string, string, string)[games.Count];
+        for (var i = 0; i < games.Count; i++)
+        {
+            var g = games[i];
+            _indexedGames[i] = (g, FoldSearch(g.Title), FoldSearch(g.Platform), FoldSearch(g.PrimaryStoreLabel));
+        }
+        _indexedFriends = new (FriendEntry, string, string)[friends.Count];
+        for (var i = 0; i < friends.Count; i++)
+        {
+            var f = friends[i];
+            _indexedFriends[i] = (f, FoldSearch(f.Name), FoldSearch(f.GameTitle));
+        }
+        _indexedOffers = new (GameOffer, string, string)[cachedOffers.Count];
+        for (var i = 0; i < cachedOffers.Count; i++)
+        {
+            var o = cachedOffers[i];
+            _indexedOffers[i] = (o, FoldSearch(o.Title), FoldSearch(o.Store));
+        }
+        _indexedActions = new (string, string, string, string, string)[quickActions.Count];
+        for (var i = 0; i < quickActions.Count; i++)
+        {
+            var a = quickActions[i];
+            _indexedActions[i] = (a.Id, a.Title, a.Subtitle, FoldSearch(a.Title), FoldSearch(a.Subtitle));
+        }
+
         _selectedResultIndex = 0;
+        _searchDebounceTimer.Stop();
+        _suppressQueryDebounce = true;
         _queryBox.Text = "";
+        _suppressQueryDebounce = false;
         RebuildRecents();
         RebuildResults();
         IsVisible = true;
@@ -300,8 +348,17 @@ public sealed class ConsoleSearchOverlay : Border
     public void Close()
     {
         if (!IsVisible) return;
+        _searchDebounceTimer.Stop();
+        CancelSearchRenderLoads();
         IsVisible = false;
         Closed?.Invoke();
+    }
+
+    private void CancelSearchRenderLoads()
+    {
+        try { _searchRenderCts?.Cancel(); } catch { }
+        try { _searchRenderCts?.Dispose(); } catch { }
+        _searchRenderCts = null;
     }
 
     public bool HandleKeyDown(KeyEventArgs e)
@@ -419,6 +476,10 @@ public sealed class ConsoleSearchOverlay : Border
 
     private void RebuildResults()
     {
+        CancelSearchRenderLoads();
+        _searchRenderCts = new CancellationTokenSource();
+        var renderToken = _searchRenderCts.Token;
+
         var rawQuery = _queryBox.Text?.Trim() ?? "";
         var folded = FoldSearch(rawQuery);
         var hasQuery = folded.Length > 0;
@@ -430,7 +491,11 @@ public sealed class ConsoleSearchOverlay : Border
 
         // 1. Games Band (cover-art grid, up to 10)
         var gameHits = (hasQuery
-            ? _games.Where(g => Matches(g.Title, folded) || Matches(g.Platform, folded) || Matches(g.PrimaryStoreLabel, folded))
+            ? _indexedGames
+                .Where(g => g.FoldedTitle.Contains(folded, StringComparison.Ordinal)
+                    || g.FoldedPlatform.Contains(folded, StringComparison.Ordinal)
+                    || g.FoldedStore.Contains(folded, StringComparison.Ordinal))
+                .Select(g => g.Game)
             : _games.OrderByDescending(g => g.LastPlayedAtUtc ?? DateTimeOffset.MinValue).ThenByDescending(g => g.PlaytimeSeconds))
             .Take(10)
             .ToArray();
@@ -453,7 +518,7 @@ public sealed class ConsoleSearchOverlay : Border
 
                 var coverImg = new Image { Stretch = Stretch.UniformToFill };
                 var cands = AvaloniaArtworkCache.GetCoverCandidates(captured);
-                if (cands.Count > 0) AvaloniaArtworkCache.LoadIntoImage(coverImg, cands, 220, null, default);
+                if (cands.Count > 0) AvaloniaArtworkCache.LoadIntoImage(coverImg, cands, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, null, renderToken);
 
                 var card = new Border
                 {
@@ -511,7 +576,9 @@ public sealed class ConsoleSearchOverlay : Border
 
         // 2. Offers Band (16:9 deal tiles, up to 6)
         var offerHits = (hasQuery
-            ? _cachedOffers.Where(o => Matches(o.Title, folded) || Matches(o.Store, folded))
+            ? _indexedOffers
+                .Where(o => o.FoldedTitle.Contains(folded, StringComparison.Ordinal) || o.FoldedStore.Contains(folded, StringComparison.Ordinal))
+                .Select(o => o.Offer)
             : _cachedOffers.Where(o => o.IsDiscount).OrderByDescending(o => o.DiscountPercent ?? 0))
             .Take(6)
             .ToArray();
@@ -528,7 +595,7 @@ public sealed class ConsoleSearchOverlay : Border
                 var img = new Image { Stretch = Stretch.UniformToFill };
                 var imgUrl = captured.HeroImageUrl ?? captured.ImageUrl ?? captured.CoverImageUrl;
                 if (!string.IsNullOrWhiteSpace(imgUrl))
-                    AvaloniaArtworkCache.LoadIntoImage(img, [imgUrl], 320, null, default);
+                    AvaloniaArtworkCache.LoadIntoImage(img, [imgUrl], AvaloniaArtworkCache.ConsoleThumbnailDecodeWidth, null, renderToken);
 
                 var card = new Border
                 {
@@ -604,7 +671,9 @@ public sealed class ConsoleSearchOverlay : Border
 
         // 3. Friends Band (when query matches or online friends exist)
         var friendHits = (hasQuery
-            ? _friends.Where(f => Matches(f.Name, folded) || Matches(f.GameTitle, folded))
+            ? _indexedFriends
+                .Where(f => f.FoldedName.Contains(folded, StringComparison.Ordinal) || f.FoldedGame.Contains(folded, StringComparison.Ordinal))
+                .Select(f => f.Friend)
             : _friends.Where(f => f.Availability is FriendAvailability.Playing or FriendAvailability.Online))
             .Take(4)
             .ToArray();
@@ -653,7 +722,9 @@ public sealed class ConsoleSearchOverlay : Border
 
         // 4. Settings & Quick Actions Band
         var actionHits = (hasQuery
-            ? _quickActions.Where(a => Matches(a.Title, folded) || Matches(a.Subtitle, folded))
+            ? _indexedActions
+                .Where(a => a.FoldedTitle.Contains(folded, StringComparison.Ordinal) || a.FoldedSubtitle.Contains(folded, StringComparison.Ordinal))
+                .Select(a => (a.Id, a.Title, a.Subtitle))
             : _quickActions)
             .Take(6)
             .ToArray();

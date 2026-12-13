@@ -4,16 +4,20 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using LaunchLess.Desktop.Services;
+using SkiaSharp;
 
 namespace LaunchLess.App.Avalonia;
 
 /// <summary>
 /// Cross-platform Avalonia backdrop renderer supporting theme-reactive generated motifs (6 styles),
 /// classic ambient palettes, bundled wallpapers, and personal backgrounds ("Tus fondos") with bounded LRU caching
-/// (capped at 1920 px without upscaling) and adaptive contrast scrim.
+/// (capped at 1920 px without upscaling), cached procedural surface rasterization, and adaptive contrast scrim.
 /// </summary>
 internal sealed class AvaloniaConsoleBackdrop : Control
 {
+    private const int MaxCachedSurfaceWidth = 1920;
+    private const int MaxCachedSurfaceHeight = 1080;
+
     private static readonly object CacheLock = new();
     private static readonly LinkedList<(string Key, Bitmap Image)> FullLru = new();
     private static readonly Dictionary<string, LinkedListNode<(string Key, Bitmap Image)>> FullIndex = new(StringComparer.OrdinalIgnoreCase);
@@ -28,10 +32,51 @@ internal sealed class AvaloniaConsoleBackdrop : Control
     private AdaptiveContrastMeasurement _contrast = AdaptiveContrastCore.DefaultMeasurement(false);
     private int _loadGeneration;
 
+    // Cached resolved palette colors, scrim brush, and rasterized procedural backdrop surface
+    // so 60fps animations above the backdrop only blit a single GPU texture instead of re-drawing
+    // hundreds of vector primitives and gradients every frame.
+    private ResolvedAppearancePalette? _cachedColorPalette;
+    private Color _cachedCanvas;
+    private Color _cachedSurface;
+    private Color _cachedRaised;
+    private Color _cachedLine;
+    private Color _cachedAccent;
+    private IBrush? _cachedScrimBrush;
+    private RenderTargetBitmap? _cachedProceduralSurface;
+    private string? _cachedProceduralKey;
+
     public string StyleId => _styleId;
     public string? CustomImagePath => _customImagePath;
     public string Shading => _shading;
     public AdaptiveContrastMeasurement LastContrastMeasurement => _contrast;
+    internal bool HasCachedProceduralSurface => _cachedProceduralSurface is not null;
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        ReleaseProceduralSurface();
+    }
+
+    private void ReleaseProceduralSurface()
+    {
+        _cachedProceduralSurface?.Dispose();
+        _cachedProceduralSurface = null;
+        _cachedProceduralKey = null;
+    }
+
+    private void EnsurePaletteColorsCached()
+    {
+        if (ReferenceEquals(_cachedColorPalette, _palette) && _cachedScrimBrush is not null)
+            return;
+
+        _cachedColorPalette = _palette;
+        _cachedCanvas = AvaloniaAppearanceService.ParseColor(_palette.Brushes["CanvasBrush"], "#101010");
+        _cachedSurface = AvaloniaAppearanceService.ParseColor(_palette.Brushes["SurfaceBrush"], "#1D1D1D");
+        _cachedRaised = AvaloniaAppearanceService.ParseColor(_palette.Brushes["RaisedBrush"], "#282828");
+        _cachedLine = AvaloniaAppearanceService.ParseColor(_palette.Brushes["LineBrush"], "#454545");
+        _cachedAccent = AvaloniaAppearanceService.ParseColor(_palette.Brushes["AccentBrush"], "#78B7FF");
+        _cachedScrimBrush = AvaloniaAdaptiveContrast.CreateScrimBrush(_palette.IsLight, _cachedCanvas);
+    }
 
     public static void ClearCaches()
     {
@@ -82,6 +127,8 @@ internal sealed class AvaloniaConsoleBackdrop : Control
         if (generation != Volatile.Read(ref _loadGeneration) || ct.IsCancellationRequested) return;
         _loadedBitmap = nextBitmap;
         _contrast = nextContrast;
+        if (_loadedBitmap is not null)
+            ReleaseProceduralSurface();
         InvalidateVisual();
     }
 
@@ -99,6 +146,8 @@ internal sealed class AvaloniaConsoleBackdrop : Control
                 ? LoadWallpaperCached(resolvedStyle, 1280)
                 : null;
         _contrast = AdaptiveContrastCore.DefaultMeasurement(palette.IsLight);
+        if (_loadedBitmap is not null)
+            ReleaseProceduralSurface();
         InvalidateVisual();
     }
 
@@ -199,17 +248,38 @@ internal sealed class AvaloniaConsoleBackdrop : Control
         try
         {
             using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var probe = new Bitmap(stream);
-            Bitmap decoded;
-            if (maxWidth > 0 && probe.PixelSize.Width > maxWidth)
+            int sourceWidth = 0;
+            using (var managed = new SKManagedStream(stream, disposeManagedStream: false))
+            using (var codec = SKCodec.Create(managed))
             {
-                stream.Position = 0;
+                if (codec is not null)
+                    sourceWidth = codec.Info.Width;
+            }
+            stream.Position = 0;
+
+            Bitmap decoded;
+            if (maxWidth > 0 && sourceWidth > maxWidth)
+            {
                 decoded = Bitmap.DecodeToWidth(stream, maxWidth);
+            }
+            else if (sourceWidth > 0)
+            {
+                decoded = new Bitmap(stream);
             }
             else
             {
-                stream.Position = 0;
-                decoded = new Bitmap(stream);
+                // Fallback if SKCodec could not inspect the header: decode once and downscale only if oversized.
+                var full = new Bitmap(stream);
+                if (maxWidth > 0 && full.PixelSize.Width > maxWidth)
+                {
+                    full.Dispose();
+                    stream.Position = 0;
+                    decoded = Bitmap.DecodeToWidth(stream, maxWidth);
+                }
+                else
+                {
+                    decoded = full;
+                }
             }
             return PutCache(key, decoded, lru, index, limit);
         }
@@ -254,33 +324,73 @@ internal sealed class AvaloniaConsoleBackdrop : Control
         var bounds = new Rect(Bounds.Size);
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
 
+        EnsurePaletteColorsCached();
         var resolvedStyle = ConsoleBackgroundCatalogCore.ResolveStyle(_styleId, _palette.Backdrop);
-        var canvas = AvaloniaAppearanceService.ParseColor(_palette.Brushes["CanvasBrush"], "#101010");
-        var surface = AvaloniaAppearanceService.ParseColor(_palette.Brushes["SurfaceBrush"], "#1D1D1D");
-        var raised = AvaloniaAppearanceService.ParseColor(_palette.Brushes["RaisedBrush"], "#282828");
-        var line = AvaloniaAppearanceService.ParseColor(_palette.Brushes["LineBrush"], "#454545");
-        var accent = AvaloniaAppearanceService.ParseColor(_palette.Brushes["AccentBrush"], "#78B7FF");
         var isLight = _palette.IsLight;
 
         if (_loadedBitmap is { } bitmap)
         {
             DrawCover(context, bitmap, bounds);
             var scrimOpacity = AdaptiveContrastCore.ApplyShading(_contrast.RecommendedScrimOpacity, _shading);
-            if (scrimOpacity > 0.005)
+            if (scrimOpacity > 0.005 && _cachedScrimBrush is not null)
             {
                 using (context.PushOpacity(scrimOpacity))
-                    context.FillRectangle(AvaloniaAdaptiveContrast.CreateScrimBrush(isLight, canvas), bounds);
+                    context.FillRectangle(_cachedScrimBrush, bounds);
             }
             return;
         }
 
-        if (ConsoleBackgroundCatalogCore.IsGeneratedMotif(resolvedStyle))
+        if (TryGetOrBuildProceduralSurface(bounds, resolvedStyle, isLight, out var cachedSurface))
         {
-            DrawGeneratedMotif(context, bounds, resolvedStyle, canvas, surface, raised, line, accent, isLight);
+            context.DrawImage(cachedSurface, new Rect(cachedSurface.Size), bounds);
             return;
         }
 
-        DrawAmbientFallback(context, bounds, resolvedStyle, canvas, surface, accent);
+        RenderProceduralDirect(context, bounds, resolvedStyle, isLight);
+    }
+
+    private bool TryGetOrBuildProceduralSurface(Rect bounds, string resolvedStyle, bool isLight, out RenderTargetBitmap surface)
+    {
+        var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
+        var pixelW = Math.Clamp((int)Math.Ceiling(bounds.Width * scale), 1, MaxCachedSurfaceWidth);
+        var pixelH = Math.Clamp((int)Math.Ceiling(bounds.Height * scale), 1, MaxCachedSurfaceHeight);
+        var key = $"{pixelW}x{pixelH}|{resolvedStyle}|{isLight}|{_cachedCanvas.ToUInt32():X8}|{_cachedSurface.ToUInt32():X8}|{_cachedRaised.ToUInt32():X8}|{_cachedLine.ToUInt32():X8}|{_cachedAccent.ToUInt32():X8}";
+
+        if (_cachedProceduralSurface is not null && string.Equals(_cachedProceduralKey, key, StringComparison.Ordinal))
+        {
+            surface = _cachedProceduralSurface;
+            return true;
+        }
+
+        try
+        {
+            var rtb = new RenderTargetBitmap(new PixelSize(pixelW, pixelH), new Vector(96, 96));
+            using (var dc = rtb.CreateDrawingContext())
+            {
+                RenderProceduralDirect(dc, new Rect(0, 0, pixelW, pixelH), resolvedStyle, isLight);
+            }
+            ReleaseProceduralSurface();
+            _cachedProceduralSurface = rtb;
+            _cachedProceduralKey = key;
+            surface = rtb;
+            return true;
+        }
+        catch
+        {
+            surface = null!;
+            return false;
+        }
+    }
+
+    private void RenderProceduralDirect(DrawingContext context, Rect bounds, string resolvedStyle, bool isLight)
+    {
+        if (ConsoleBackgroundCatalogCore.IsGeneratedMotif(resolvedStyle))
+        {
+            DrawGeneratedMotif(context, bounds, resolvedStyle, _cachedCanvas, _cachedSurface, _cachedRaised, _cachedLine, _cachedAccent, isLight);
+            return;
+        }
+
+        DrawAmbientFallback(context, bounds, resolvedStyle, _cachedCanvas, _cachedSurface, _cachedAccent);
     }
 
     private static void DrawCover(DrawingContext context, Bitmap bitmap, Rect target)

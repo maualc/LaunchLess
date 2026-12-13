@@ -17,8 +17,6 @@ public sealed class GameLaunchScene : Border
     private readonly TextBlock _titleText;
     private readonly TextBlock _stageText;
     private readonly TextBlock _badgeText;
-    private Bitmap? _coverBitmap;
-    private Bitmap? _heroBitmap;
 
     public GameLaunchScene()
     {
@@ -108,39 +106,42 @@ public sealed class GameLaunchScene : Border
         _stageText.Text = stageDescription;
         _badgeText.Text = string.IsNullOrWhiteSpace(badge) ? "LAUNCHING" : badge.ToUpperInvariant();
 
+        AvaloniaArtworkCache.CancelImageLoad(_coverImage);
         _coverImage.Source = null;
-        _coverBitmap?.Dispose();
-        _coverBitmap = null;
-        if (!string.IsNullOrWhiteSpace(coverPath) && File.Exists(coverPath))
+        _coverFrame.IsVisible = false;
+        if (!string.IsNullOrWhiteSpace(coverPath))
         {
-            try
-            {
-                using var stream = File.OpenRead(coverPath);
-                _coverBitmap = Bitmap.DecodeToWidth(stream, 360);
-                _coverImage.Source = _coverBitmap;
-            }
-            catch { }
+            AvaloniaArtworkCache.LoadIntoImage(
+                _coverImage,
+                [coverPath],
+                AvaloniaArtworkCache.ConsoleCoverDecodeWidth,
+                loaded => _coverFrame.IsVisible = loaded,
+                priority: ArtworkLoadPriority.High);
         }
-        _coverFrame.IsVisible = _coverBitmap is not null;
 
+        AvaloniaArtworkCache.CancelImageLoad(_heroBackdrop);
         _heroBackdrop.Source = null;
-        _heroBitmap?.Dispose();
-        _heroBitmap = null;
-        var backdropSource = !string.IsNullOrWhiteSpace(heroPath) && File.Exists(heroPath) ? heroPath : coverPath;
-        if (!string.IsNullOrWhiteSpace(backdropSource) && File.Exists(backdropSource))
+        var backdropCandidates = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(heroPath)) backdropCandidates.Add(heroPath);
+        if (!string.IsNullOrWhiteSpace(coverPath) && !string.Equals(coverPath, heroPath, StringComparison.Ordinal))
+            backdropCandidates.Add(coverPath);
+        if (backdropCandidates.Count > 0)
         {
-            try
-            {
-                using var stream = File.OpenRead(backdropSource);
-                _heroBitmap = Bitmap.DecodeToWidth(stream, 1280);
-                _heroBackdrop.Source = _heroBitmap;
-            }
-            catch { }
+            AvaloniaArtworkCache.LoadIntoImage(
+                _heroBackdrop,
+                backdropCandidates,
+                AvaloniaArtworkCache.ConsoleHeroDecodeWidth,
+                priority: ArtworkLoadPriority.High);
         }
 
         IsVisible = true;
     }
 
     public void UpdateStage(string stageDescription) => _stageText.Text = stageDescription;
-    public void Hide() => IsVisible = false;
+    public void Hide()
+    {
+        AvaloniaArtworkCache.CancelImageLoad(_coverImage);
+        AvaloniaArtworkCache.CancelImageLoad(_heroBackdrop);
+        IsVisible = false;
+    }
 }

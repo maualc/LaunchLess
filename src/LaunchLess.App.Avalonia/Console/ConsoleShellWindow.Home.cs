@@ -23,16 +23,25 @@ public sealed partial class ConsoleShellWindow
     private enum HomeUtilityKind { Activity, Surprise, News, Friends }
     private enum HomeFocusZone { Rail, Actions, Achievements, Screenshots, UtilityCards }
 
-    private sealed class HomeRailItem
+    private sealed class HomeRailEntry
+    {
+        public HomeUtilityKind? UtilityKind { get; init; }
+        public Game? Game { get; set; }
+    }
+
+    private sealed class HomeRailSlot
     {
         public required Border Card { get; init; }
         public required Border Dimmer { get; init; }
         public required ScaleTransform Scale { get; init; }
         public required TranslateTransform Shift { get; init; }
         public HomeUtilityKind? UtilityKind { get; init; }
+        public int BoundIndex { get; set; } = -1;
         public Game? Game { get; set; }
         public Image? CoverImage { get; init; }
         public Control? CoverFallback { get; init; }
+        public TextBlock? FallbackInitials { get; init; }
+        public TextBlock? FallbackTitle { get; init; }
         public bool CoverLoadQueued { get; set; }
         public double CurrentScale { get; set; } = 1.0;
         public double TargetScale { get; set; } = 1.0;
@@ -48,15 +57,27 @@ public sealed partial class ConsoleShellWindow
     private const double HomeRailSelectedScale = 1.24;
     private const double HomeRailDimOpacity = 0.22;
     private const double HomeRailGlideOmega = 18.0;
+    private const int HomeRailOverscanLeft = 5;
+    private const int HomeRailOverscanRight = 8;
+    private const int HomeRailMaxGameSlots = 32;
     // Windows parity: rest delay on a Home tile before transitioning hero, title, screenshots & trailer (ControllerWindow.HomeAndRender.cs)
     private const int HomePreviewDelayMilliseconds = 250;
     // Windows parity: Home screenshots are 10% larger than the 350x197 game page tiles (ControllerWindow.HomeScreenshots.cs)
     private const double HomeScreenshotWidth = 385.0;
     private const double HomeScreenshotHeight = 217.0;
     private static readonly TimeSpan HomeRailChainedWindow = TimeSpan.FromMilliseconds(260);
+    private static readonly IBrush HomeTileBgBrush = new SolidColorBrush(Color.FromArgb(220, 20, 20, 24));
+    private static readonly IBrush HomeUtilityTileBgBrush = new SolidColorBrush(Color.FromArgb(220, 22, 24, 30));
+    private static readonly IBrush HomeCoverPlaceholderBrush = new SolidColorBrush(Color.Parse("#1D1D1D"));
+    private static readonly IBrush HomeQuickMenuHighlightBrush = new SolidColorBrush(Color.FromArgb(64, 255, 255, 255));
 
     private readonly DispatcherTimer _homeAnimTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
-    private readonly List<HomeRailItem> _homeRailItems = [];
+    private readonly List<HomeRailEntry> _homeRailEntries = [];
+    private readonly List<HomeRailSlot> _homeUtilitySlots = [];
+    private readonly Dictionary<int, HomeRailSlot> _activeHomeGameSlots = [];
+    private readonly Stack<HomeRailSlot> _freeHomeGameSlots = [];
+    private readonly List<HomeRailSlot> _allMaterializedRailSlots = [];
+    private readonly ConsoleBackgroundPrefetcher _homePrefetcher = new();
     private readonly List<Border> _homeScreenshotBorders = [];
     private readonly List<(string Label, string Source, bool IsLocal)> _homeScreenshotEntries = [];
     private readonly List<Border> _homeUtilityCardBorders = [];
@@ -65,7 +86,10 @@ public sealed partial class ConsoleShellWindow
 
     private Grid? _homeRootView;
     private ScrollViewer? _homeRailScroll;
-    private StackPanel? _homeRailRow;
+    private Canvas? _homeRailCanvas;
+    private double _homeRailLeftPad;
+    private double _homeRailTopPad = 10.0;
+    private int _homeRailMoveDirection = 1;
     private TranslateTransform _homeRailGlideTransform = new();
     private TranslateTransform _homeLowerShiftTransform = new();
     private Grid? _homeLowerStack;
@@ -98,12 +122,16 @@ public sealed partial class ConsoleShellWindow
     private int _homeLogoGeneration;
     private Border? _homeAchievementCard;
     private Action? _homeAchievementOpenAction;
+    private CancellationTokenSource? _homePreviewDelayCts;
     private CancellationTokenSource? _homeMediaCts;
     private CancellationTokenSource? _homeTrailerCts;
     private bool _homeTrailerPlaying;
     private bool _homeTrailerMuted = true;
     private double _homeInfoAnimProgress = 1.0;
     private TranslateTransform _homeInfoEntranceShift = new();
+
+    internal int HomeRailEntryCount => _homeRailEntries.Count;
+    internal int HomeRailMaterializedVisualCount => _homeRailCanvas?.Children.Count ?? 0;
 
     // Multi-image lightbox state
     private IReadOnlyList<(string Label, string Source, bool IsLocal)> _lightboxGallery = [];
@@ -157,8 +185,12 @@ public sealed partial class ConsoleShellWindow
         if (ActiveSection == ConsoleSection.Home && _activeHomeSubPage is null && _homePreviewGameId is not null)
         {
             const double maxOpacity = 0.92;
-            _heroBackdropA.Opacity = _heroShowingA && _heroBackdropA.Source is not null ? maxOpacity : 0;
-            _heroBackdropB.Opacity = !_heroShowingA && _heroBackdropB.Source is not null ? maxOpacity : 0;
+            var showA = _heroShowingA && _heroBackdropA.Source is not null;
+            var showB = !_heroShowingA && _heroBackdropB.Source is not null;
+            _heroBackdropA.IsVisible = showA;
+            _heroBackdropA.Opacity = showA ? maxOpacity : 0;
+            _heroBackdropB.IsVisible = showB;
+            _heroBackdropB.Opacity = showB ? maxOpacity : 0;
         }
         UpdateGlyphBar();
     }
@@ -166,11 +198,22 @@ public sealed partial class ConsoleShellWindow
     private void DisposeHomeAnimationSystem()
     {
         _homeAnimTimer.Stop();
+        _homePrefetcher.Dispose();
+        CancelHomePreviewDelay();
         CancelHomeMediaAndTrailer();
+    }
+
+    private void CancelHomePreviewDelay()
+    {
+        try { _homePreviewDelayCts?.Cancel(); } catch { }
+        try { _homePreviewDelayCts?.Dispose(); } catch { }
+        _homePreviewDelayCts = null;
     }
 
     private void CancelHomeMediaAndTrailer()
     {
+        CancelHomePreviewDelay();
+        _homePrefetcher.Cancel();
         try { _homeMediaCts?.Cancel(); } catch { }
         try { _homeMediaCts?.Dispose(); } catch { }
         _homeMediaCts = null;
@@ -200,8 +243,12 @@ public sealed partial class ConsoleShellWindow
         if (wasPlaying && ActiveSection == ConsoleSection.Home && _activeHomeSubPage is null && _homePreviewGameId is not null)
         {
             const double maxOpacity = 0.92;
-            _heroBackdropA.Opacity = _heroShowingA && _heroBackdropA.Source is not null ? maxOpacity : 0;
-            _heroBackdropB.Opacity = !_heroShowingA && _heroBackdropB.Source is not null ? maxOpacity : 0;
+            var showA = _heroShowingA && _heroBackdropA.Source is not null;
+            var showB = !_heroShowingA && _heroBackdropB.Source is not null;
+            _heroBackdropA.IsVisible = showA;
+            _heroBackdropA.Opacity = showA ? maxOpacity : 0;
+            _heroBackdropB.IsVisible = showB;
+            _heroBackdropB.Opacity = showB ? maxOpacity : 0;
         }
     }
 
@@ -233,6 +280,20 @@ public sealed partial class ConsoleShellWindow
         _homeRailBuilt = false;
         _homePreviewGameId = null;
         _homeRootView = null;
+        foreach (var slot in _allMaterializedRailSlots)
+        {
+            if (slot.CoverImage is not null)
+            {
+                AvaloniaArtworkCache.CancelImageLoad(slot.CoverImage);
+                slot.CoverImage.Source = null;
+            }
+        }
+        _homeRailEntries.Clear();
+        _homeUtilitySlots.Clear();
+        _activeHomeGameSlots.Clear();
+        _freeHomeGameSlots.Clear();
+        _allMaterializedRailSlots.Clear();
+        _homeRailCanvas = null;
         CancelHomeMediaAndTrailer();
     }
 
@@ -241,12 +302,25 @@ public sealed partial class ConsoleShellWindow
         if (_homeRailBuilt && _homeRootView is not null)
         {
             UpdateFriendsTileBadge();
+            SyncVirtualizedHomeRailSlots(instant: true);
             ApplyHomeSelectionVisuals(instant: true);
             return _homeRootView;
         }
 
         CancelHomeMediaAndTrailer();
-        _homeRailItems.Clear();
+        foreach (var slot in _allMaterializedRailSlots)
+        {
+            if (slot.CoverImage is not null)
+            {
+                AvaloniaArtworkCache.CancelImageLoad(slot.CoverImage);
+                slot.CoverImage.Source = null;
+            }
+        }
+        _homeRailEntries.Clear();
+        _homeUtilitySlots.Clear();
+        _activeHomeGameSlots.Clear();
+        _freeHomeGameSlots.Clear();
+        _allMaterializedRailSlots.Clear();
         _homeScreenshotBorders.Clear();
         _homeScreenshotEntries.Clear();
         _homeUtilityCardBorders.Clear();
@@ -267,38 +341,53 @@ public sealed partial class ConsoleShellWindow
         _homeFocusZone = HomeFocusZone.Rail;
 
         var expansion = HomeRailTileSize * (HomeRailSelectedScale - 1.0);
-        _homeRailRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = HomeRailTileGap,
-            Margin = new Thickness(12 + expansion * 0.5, 10, 48 + expansion, 12 + expansion),
-            VerticalAlignment = VerticalAlignment.Top,
-            RenderTransform = _homeRailGlideTransform
-        };
+        _homeRailLeftPad = 12.0 + expansion * 0.5;
+        _homeRailTopPad = 10.0;
+        var rightPad = 48.0 + expansion;
+        var bottomPad = 12.0 + expansion;
 
         // 4 Windows utility tiles at the left of the rail: Activity, Surprise me, News, Friends
         HomeUtilityKind[] utilityOrder = [HomeUtilityKind.Activity, HomeUtilityKind.Surprise, HomeUtilityKind.News, HomeUtilityKind.Friends];
         _homeUtilityCount = utilityOrder.Length;
         foreach (var kind in utilityOrder)
-        {
-            var item = CreateHomeUtilityRailItem(kind, _homeRailItems.Count);
-            _homeRailItems.Add(item);
-            _homeRailRow.Children.Add(item.Card);
-        }
+            _homeRailEntries.Add(new HomeRailEntry { UtilityKind = kind });
 
-        // All games in the Home carousel
+        // Lightweight data-only entries for all games in the Home carousel (visual slots are recycled on demand!)
         foreach (var game in _homeCarouselGames)
+            _homeRailEntries.Add(new HomeRailEntry { Game = game });
+
+        var stride = HomeRailTileSize + HomeRailTileGap;
+        var totalEntries = _homeRailEntries.Count;
+        var canvasWidth = totalEntries == 0
+            ? _homeRailLeftPad + rightPad
+            : _homeRailLeftPad + totalEntries * HomeRailTileSize + Math.Max(0, totalEntries - 1) * HomeRailTileGap + rightPad;
+        var canvasHeight = _homeRailTopPad + HomeRailTileSize + bottomPad;
+
+        _homeRailCanvas = new Canvas
         {
-            var item = CreateHomeGameRailItem(game, _homeRailItems.Count);
-            _homeRailItems.Add(item);
-            _homeRailRow.Children.Add(item.Card);
+            Width = canvasWidth,
+            Height = canvasHeight,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            ClipToBounds = false,
+            RenderTransform = _homeRailGlideTransform
+        };
+
+        for (var i = 0; i < utilityOrder.Length; i++)
+        {
+            var slot = CreateHomeUtilityRailSlot(utilityOrder[i], i);
+            Canvas.SetLeft(slot.Card, _homeRailLeftPad + i * stride);
+            Canvas.SetTop(slot.Card, _homeRailTopPad);
+            _homeUtilitySlots.Add(slot);
+            _allMaterializedRailSlots.Add(slot);
+            _homeRailCanvas.Children.Add(slot.Card);
         }
 
         _homeRailScroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = _homeRailRow
+            Content = _homeRailCanvas
         };
         _homeRailScroll.PointerWheelChanged += (_, e) =>
         {
@@ -306,6 +395,14 @@ public sealed partial class ConsoleShellWindow
             {
                 MoveHomeRail(e.Delta.Y > 0 ? -1 : 1);
                 e.Handled = true;
+            }
+        };
+        _homeRailScroll.ScrollChanged += (_, _) =>
+        {
+            if (!_closed && _homeRailBuilt)
+            {
+                SyncVirtualizedHomeRailSlots(instant: true);
+                QueueVisibleHomeCoverArtwork();
             }
         };
 
@@ -405,27 +502,46 @@ public sealed partial class ConsoleShellWindow
             ]
         };
         _homeScreenshotsScroll.OpacityMask = bottomFade;
-        viewport.SizeChanged += (_, _) => UpdateHomeUtilityPreviewLayout();
+        viewport.SizeChanged += (_, _) =>
+        {
+            UpdateHomeUtilityPreviewLayout();
+            if (_homeRailBuilt)
+            {
+                SyncVirtualizedHomeRailSlots(instant: true);
+                QueueVisibleHomeCoverArtwork();
+            }
+        };
 
         // Open on first game (or matching _selectedGame), just like Windows ResolveHomeInitialFocus!
         if (_homeCarouselGames.Count > 0)
         {
-            var matchIdx = _selectedGame is { } sg
-                ? _homeCarouselGames.ToList().FindIndex(g => g.Id == sg.Id)
-                : 0;
-            _homeRailIndex = _homeUtilityCount + Math.Clamp(matchIdx < 0 ? 0 : matchIdx, 0, _homeCarouselGames.Count - 1);
+            var matchIdx = 0;
+            if (_selectedGame is { } sg)
+            {
+                for (var i = 0; i < _homeCarouselGames.Count; i++)
+                {
+                    if (_homeCarouselGames[i].Id == sg.Id)
+                    {
+                        matchIdx = i;
+                        break;
+                    }
+                }
+            }
+            _homeRailIndex = _homeUtilityCount + Math.Clamp(matchIdx, 0, _homeCarouselGames.Count - 1);
             _selectedIndex = _homeRailIndex - _homeUtilityCount;
             _selectedGame = _homeCarouselGames[_selectedIndex];
         }
         else
         {
-            _homeRailIndex = Math.Min(_homeUtilityCount - 1, Math.Max(0, _homeRailItems.Count - 1));
+            _homeRailIndex = Math.Min(_homeUtilityCount - 1, Math.Max(0, _homeRailEntries.Count - 1));
         }
 
         _homeRailBuilt = true;
         UpdateFriendsTileBadge();
+        SyncVirtualizedHomeRailSlots(instant: true);
         ApplyHomeSelectionVisuals(instant: true);
         QueueVisibleHomeCoverArtwork();
+        ScheduleHomeDirectionalPrefetch();
         RenderHomeDetailForCurrentRailItem();
 
         _homeRailScroll.AttachedToVisualTree += (_, _) =>
@@ -433,6 +549,7 @@ public sealed partial class ConsoleShellWindow
             Dispatcher.UIThread.Post(() =>
             {
                 ScrollHomeRailToSelected(instant: true);
+                SyncVirtualizedHomeRailSlots(instant: true);
                 QueueVisibleHomeCoverArtwork();
             }, DispatcherPriority.Loaded);
         };
@@ -440,7 +557,7 @@ public sealed partial class ConsoleShellWindow
         return _homeRootView;
     }
 
-    private HomeRailItem CreateHomeUtilityRailItem(HomeUtilityKind kind, int railIndex)
+    private HomeRailSlot CreateHomeUtilityRailSlot(HomeUtilityKind kind, int railIndex)
     {
         var (titleKey, pathData) = kind switch
         {
@@ -457,7 +574,7 @@ public sealed partial class ConsoleShellWindow
             Height = 36,
             Stretch = Stretch.Uniform,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Stroke = new SolidColorBrush(Color.Parse("#EAEAEA")),
+            Stroke = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#EAEAEA")),
             StrokeThickness = 1.8,
             StrokeJoin = PenLineJoin.Round,
             StrokeLineCap = PenLineCap.Round
@@ -465,7 +582,7 @@ public sealed partial class ConsoleShellWindow
 
         var surface = new Grid
         {
-            Background = new SolidColorBrush(Color.FromArgb(230, 32, 34, 40)),
+            Background = AvaloniaAppearanceService.GetCachedBrush(Color.FromArgb(230, 32, 34, 40)),
             Children =
             {
                 new StackPanel
@@ -481,7 +598,7 @@ public sealed partial class ConsoleShellWindow
                             Text = LocalizationService.TranslateKey(titleKey),
                             FontSize = 13,
                             FontWeight = FontWeight.SemiBold,
-                            Foreground = new SolidColorBrush(Color.Parse("#F2F2F2")),
+                            Foreground = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#F2F2F2")),
                             HorizontalAlignment = HorizontalAlignment.Center,
                             TextTrimming = TextTrimming.CharacterEllipsis
                         }
@@ -506,7 +623,7 @@ public sealed partial class ConsoleShellWindow
                 Height = 24,
                 CornerRadius = new CornerRadius(12),
                 Padding = new Thickness(6, 0),
-                Background = new SolidColorBrush(Color.Parse("#4ADE80")),
+                Background = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#4ADE80")),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 7, 7, 0),
@@ -531,7 +648,7 @@ public sealed partial class ConsoleShellWindow
             Height = HomeRailTileSize,
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(3),
-            Background = new SolidColorBrush(Color.FromArgb(220, 22, 24, 30)),
+            Background = HomeUtilityTileBgBrush,
             BorderBrush = Brushes.Transparent,
             BorderThickness = new Thickness(3),
             ClipToBounds = true,
@@ -554,30 +671,29 @@ public sealed partial class ConsoleShellWindow
             args.Handled = true;
         };
 
-        return new HomeRailItem
+        return new HomeRailSlot
         {
             Card = card,
             Dimmer = dimmer,
             Scale = scale,
             Shift = shift,
-            UtilityKind = kind
+            UtilityKind = kind,
+            BoundIndex = railIndex
         };
     }
 
-    private HomeRailItem CreateHomeGameRailItem(Game game, int railIndex)
+    private HomeRailSlot CreateReusableHomeGameRailSlot()
     {
         var coverSize = HomeRailTileSize - 10;
+        var initialsText = new TextBlock { FontSize = 24, FontWeight = FontWeight.Light, Opacity = 0.85, HorizontalAlignment = HorizontalAlignment.Center };
+        var titleText = new TextBlock { FontSize = 11, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
         var fallback = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(8),
             Spacing = 4,
-            Children =
-            {
-                new TextBlock { Text = game.Initials, FontSize = 24, FontWeight = FontWeight.Light, Opacity = 0.85, HorizontalAlignment = HorizontalAlignment.Center },
-                new TextBlock { Text = game.Title, FontSize = 11, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis }
-            }
+            Children = { initialsText, titleText }
         };
         var img = new Image { Stretch = Stretch.UniformToFill };
         var cover = new Border
@@ -586,7 +702,7 @@ public sealed partial class ConsoleShellWindow
             Height = coverSize,
             CornerRadius = new CornerRadius(3),
             ClipToBounds = true,
-            Background = new SolidColorBrush(Color.Parse("#1D1D1D")),
+            Background = HomeCoverPlaceholderBrush,
             Child = new Grid { Children = { fallback, img } }
         };
         var dimmer = new Border { Background = Brushes.Black, Opacity = 0, IsHitTestVisible = false };
@@ -604,64 +720,273 @@ public sealed partial class ConsoleShellWindow
             Height = HomeRailTileSize,
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(3),
-            Background = new SolidColorBrush(Color.FromArgb(220, 20, 20, 24)),
+            Background = HomeTileBgBrush,
             BorderBrush = Brushes.Transparent,
             BorderThickness = new Thickness(3),
             ClipToBounds = true,
             Cursor = new Cursor(StandardCursorType.Hand),
+            IsVisible = false,
             RenderTransformOrigin = new RelativePoint(0.5, 0.0, RelativeUnit.Relative),
             RenderTransform = group,
             Child = new Border { CornerRadius = new CornerRadius(3), ClipToBounds = true, Child = surface }
         };
 
-        var capturedIndex = railIndex;
-        card.PointerPressed += (_, args) =>
-        {
-            ClearTopHeaderFocus();
-            _homeFocusZone = HomeFocusZone.Rail;
-            SetHomeStripHidden(false);
-            if (_homeRailIndex == capturedIndex)
-            {
-                var currentGame = _homeRailItems[capturedIndex].Game ?? game;
-                OpenGamePage(currentGame);
-            }
-            else
-            {
-                SelectHomeRailIndex(capturedIndex);
-            }
-            args.Handled = true;
-        };
-
-        return new HomeRailItem
+        var slot = new HomeRailSlot
         {
             Card = card,
             Dimmer = dimmer,
             Scale = scale,
             Shift = shift,
-            Game = game,
             CoverImage = img,
-            CoverFallback = fallback
+            CoverFallback = fallback,
+            FallbackInitials = initialsText,
+            FallbackTitle = titleText
         };
+
+        card.PointerPressed += (_, args) =>
+        {
+            if (slot.BoundIndex < 0 || slot.BoundIndex >= _homeRailEntries.Count) return;
+            ClearTopHeaderFocus();
+            _homeFocusZone = HomeFocusZone.Rail;
+            SetHomeStripHidden(false);
+            if (_homeRailIndex == slot.BoundIndex)
+            {
+                if ((_homeRailEntries[slot.BoundIndex].Game ?? slot.Game) is { } currentGame)
+                    OpenGamePage(currentGame);
+            }
+            else
+            {
+                SelectHomeRailIndex(slot.BoundIndex);
+            }
+            args.Handled = true;
+        };
+
+        _allMaterializedRailSlots.Add(slot);
+        _homeRailCanvas?.Children.Add(card);
+        return slot;
+    }
+
+    private (int Start, int End) ComputeVirtualizedHomeRailWindow()
+    {
+        var total = _homeRailEntries.Count;
+        if (total == 0) return (0, -1);
+
+        var stride = HomeRailTileSize + HomeRailTileGap;
+        var viewportW = _homeRailScroll is { Viewport.Width: > 10 } sv
+            ? sv.Viewport.Width
+            : (Bounds.Width > 100 ? Bounds.Width - 72 : 1600);
+        var offsetX = _homeRailScroll?.Offset.X ?? 0;
+
+        var scrollLeft = Math.Max(0, (int)Math.Floor((offsetX - _homeRailLeftPad) / stride) - HomeRailOverscanLeft);
+        var scrollRight = Math.Min(total - 1, (int)Math.Ceiling((offsetX + viewportW - _homeRailLeftPad) / stride) + HomeRailOverscanRight);
+
+        var start = Math.Max(0, Math.Min(_homeRailIndex - HomeRailOverscanLeft, scrollLeft));
+        var end = Math.Min(total - 1, Math.Max(_homeRailIndex + HomeRailOverscanRight + 4, scrollRight));
+
+        // Strictly cap materialized game slots so even 4K viewports + huge libraries keep O(1) visual trees.
+        var maxSpan = HomeRailMaxGameSlots + _homeUtilityCount;
+        if (end - start + 1 > maxSpan)
+        {
+            var halfLeft = Math.Min(HomeRailOverscanLeft + 2, maxSpan / 3);
+            start = Math.Max(0, _homeRailIndex - halfLeft);
+            end = Math.Min(total - 1, start + maxSpan - 1);
+            if (end - start + 1 < maxSpan)
+                start = Math.Max(0, end - maxSpan + 1);
+        }
+
+        return (start, end);
+    }
+
+    private void SyncVirtualizedHomeRailSlots(bool instant)
+    {
+        if (!_homeRailBuilt || _homeRailCanvas is null || _homeRailEntries.Count == 0) return;
+
+        var (winStart, winEnd) = ComputeVirtualizedHomeRailWindow();
+        var stride = HomeRailTileSize + HomeRailTileGap;
+        var extraWidth = HomeRailTileSize * (HomeRailSelectedScale - 1.0);
+        var railFocused = !_topHeaderFocused && _homeFocusZone == HomeFocusZone.Rail;
+
+        // 1. Toggle visibility on the 4 fixed utility tiles so Skia skips them when scrolled far right.
+        for (var i = 0; i < _homeUtilitySlots.Count; i++)
+        {
+            var utilSlot = _homeUtilitySlots[i];
+            utilSlot.Card.IsVisible = utilSlot.BoundIndex >= winStart && utilSlot.BoundIndex <= winEnd;
+        }
+
+        // 2. Reclaim game slots that have scrolled outside the active window and cancel/release their cover bitmaps.
+        List<int>? toRelease = null;
+        foreach (var (idx, slot) in _activeHomeGameSlots)
+        {
+            if (idx < winStart || idx > winEnd || idx >= _homeRailEntries.Count || _homeRailEntries[idx].Game is null)
+            {
+                (toRelease ??= []).Add(idx);
+            }
+        }
+        if (toRelease is not null)
+        {
+            foreach (var idx in toRelease)
+            {
+                var slot = _activeHomeGameSlots[idx];
+                _activeHomeGameSlots.Remove(idx);
+                if (slot.CoverImage is not null)
+                {
+                    AvaloniaArtworkCache.CancelImageLoad(slot.CoverImage);
+                    slot.CoverImage.Source = null;
+                }
+                slot.BoundIndex = -1;
+                slot.Game = null;
+                slot.CoverLoadQueued = false;
+                slot.Card.IsVisible = false;
+                _freeHomeGameSlots.Push(slot);
+            }
+        }
+
+        // 3. Materialize & bind game slots inside [max(_homeUtilityCount, winStart) .. winEnd].
+        var gameStart = Math.Max(_homeUtilityCount, winStart);
+        for (var idx = gameStart; idx <= winEnd; idx++)
+        {
+            var game = _homeRailEntries[idx].Game;
+            if (game is null) continue;
+
+            if (_activeHomeGameSlots.TryGetValue(idx, out var existing))
+            {
+                if (existing.Game?.Id != game.Id)
+                    BindGameToRailSlot(existing, idx, game, stride, extraWidth, railFocused, snapTransforms: instant);
+                continue;
+            }
+
+            if (_freeHomeGameSlots.Count == 0 && _activeHomeGameSlots.Count >= HomeRailMaxGameSlots)
+                break;
+
+            var slot = _freeHomeGameSlots.Count > 0 ? _freeHomeGameSlots.Pop() : CreateReusableHomeGameRailSlot();
+            BindGameToRailSlot(slot, idx, game, stride, extraWidth, railFocused, snapTransforms: true);
+            _activeHomeGameSlots[idx] = slot;
+        }
+    }
+
+    private void BindGameToRailSlot(
+        HomeRailSlot slot,
+        int idx,
+        Game game,
+        double stride,
+        double extraWidth,
+        bool railFocused,
+        bool snapTransforms)
+    {
+        slot.BoundIndex = idx;
+        slot.Game = game;
+        if (slot.FallbackInitials is not null) slot.FallbackInitials.Text = game.Initials;
+        if (slot.FallbackTitle is not null) slot.FallbackTitle.Text = game.Title;
+
+        Canvas.SetLeft(slot.Card, _homeRailLeftPad + idx * stride);
+        Canvas.SetTop(slot.Card, _homeRailTopPad);
+        slot.Card.IsVisible = true;
+
+        var isSelected = idx == _homeRailIndex;
+        slot.Card.ZIndex = isSelected ? 4 : 0;
+        slot.Card.BorderBrush = isSelected && railFocused ? ConsoleFocusWhiteBrush : Brushes.Transparent;
+        slot.TargetScale = isSelected ? HomeRailSelectedScale : 1.0;
+        slot.TargetShiftX = isSelected ? 0 : (idx < _homeRailIndex ? -extraWidth * 0.5 : extraWidth * 0.5);
+        slot.TargetDim = isSelected ? 0.0 : HomeRailDimOpacity;
+
+        if (snapTransforms || _accessibility.ReducedMotion)
+        {
+            slot.CurrentScale = slot.TargetScale;
+            slot.CurrentShiftX = slot.TargetShiftX;
+            slot.CurrentDim = slot.TargetDim;
+            slot.Scale.ScaleX = slot.CurrentScale;
+            slot.Scale.ScaleY = slot.CurrentScale;
+            slot.Shift.X = slot.CurrentShiftX;
+            slot.Dimmer.Opacity = slot.CurrentDim;
+        }
+
+        if (slot.CoverImage is not null)
+        {
+            AvaloniaArtworkCache.CancelImageLoad(slot.CoverImage);
+            var candidates = AvaloniaArtworkCache.GetCoverCandidates(game);
+            if (candidates.Count > 0
+                && AvaloniaArtworkCache.TryGetCachedBitmap(candidates, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, out var cached)
+                && cached is not null)
+            {
+                slot.CoverImage.Source = cached;
+                if (slot.CoverFallback is not null) slot.CoverFallback.IsVisible = false;
+                slot.CoverLoadQueued = true;
+            }
+            else
+            {
+                slot.CoverImage.Source = null;
+                if (slot.CoverFallback is not null) slot.CoverFallback.IsVisible = true;
+                slot.CoverLoadQueued = false;
+            }
+        }
     }
 
     private void QueueVisibleHomeCoverArtwork()
     {
-        if (_closed || !_homeRailBuilt || _homeRailItems.Count == 0) return;
-        var start = Math.Max(0, _homeRailIndex - 8);
-        var end = Math.Min(_homeRailItems.Count - 1, _homeRailIndex + 16);
-        for (var i = start; i <= end; i++)
+        if (_closed || !_homeRailBuilt || _activeHomeGameSlots.Count == 0) return;
+
+        // Prioritize covers closest to the currently focused tile first so selection stays crisp.
+        var ordered = _activeHomeGameSlots.Values
+            .Where(s => !s.CoverLoadQueued && s.Game is not null && s.CoverImage is not null && s.Card.IsVisible)
+            .OrderBy(s => Math.Abs(s.BoundIndex - _homeRailIndex))
+            .ToArray();
+
+        foreach (var slot in ordered)
         {
-            var item = _homeRailItems[i];
-            if (item.CoverLoadQueued || item.Game is not { } g || item.CoverImage is null) continue;
-            item.CoverLoadQueued = true;
-            var candidates = AvaloniaArtworkCache.GetCoverCandidates(g);
+            var game = slot.Game!;
+            var img = slot.CoverImage!;
+            slot.CoverLoadQueued = true;
+            var candidates = AvaloniaArtworkCache.GetCoverCandidates(game);
             if (candidates.Count == 0) continue;
-            var fallback = item.CoverFallback;
-            AvaloniaArtworkCache.LoadIntoImage(item.CoverImage, candidates, 320, loaded =>
+            var capturedSlot = slot;
+            var capturedGameId = game.Id;
+            var priority = Math.Abs(slot.BoundIndex - _homeRailIndex) <= 6
+                ? ArtworkLoadPriority.High
+                : ArtworkLoadPriority.Normal;
+            AvaloniaArtworkCache.LoadIntoImage(img, candidates, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, loaded =>
             {
-                if (loaded && fallback is not null) fallback.IsVisible = false;
-            }, _lifetime.Token);
+                if (loaded && capturedSlot.Game?.Id == capturedGameId && capturedSlot.CoverFallback is not null)
+                    capturedSlot.CoverFallback.IsVisible = false;
+            }, _lifetime.Token, priority);
         }
+    }
+
+    private void ScheduleHomeDirectionalPrefetch()
+    {
+        if (_closed || !_homeRailBuilt || _homeRailEntries.Count == 0) return;
+        var batch = new List<(IReadOnlyList<string> Candidates, int DecodeWidth, bool IsLogo)>();
+
+        // 1. Prefetch immediate neighbors' Hero & Logo so the next step feels instantaneous.
+        int[] neighborOffsets = [_homeRailMoveDirection, _homeRailMoveDirection * 2, -_homeRailMoveDirection];
+        foreach (var offset in neighborOffsets)
+        {
+            var nIdx = _homeRailIndex + offset;
+            if (nIdx < _homeUtilityCount || nIdx >= _homeRailEntries.Count) continue;
+            if (_homeRailEntries[nIdx].Game is not { } neighbor) continue;
+
+            var heroCands = HomePreviewArtwork(neighbor);
+            if (heroCands.Count > 0)
+                batch.Add((heroCands, AvaloniaArtworkCache.ConsoleHeroDecodeWidth, false));
+
+            var cachedLogo = _coreServices?.MediaGallery.GetCachedTitleLogoPath(neighbor);
+            var logoCands = AvaloniaArtworkCache.GetLogoCandidates(neighbor, cachedLogoPath: cachedLogo);
+            if (logoCands.Count > 0)
+                batch.Add((logoCands, AvaloniaArtworkCache.ConsoleLogoDecodeWidth, true));
+        }
+
+        // 2. Prefetch upcoming covers ahead in the travel direction so rapid scrolling hits RAM cache.
+        for (var step = 1; step <= 12; step++)
+        {
+            var ahead = _homeRailIndex + _homeRailMoveDirection * (HomeRailOverscanRight + step);
+            if (ahead < _homeUtilityCount || ahead >= _homeRailEntries.Count) break;
+            if (_homeRailEntries[ahead].Game is not { } g) continue;
+            var coverCands = AvaloniaArtworkCache.GetCoverCandidates(g);
+            if (coverCands.Count > 0)
+                batch.Add((coverCands, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, false));
+        }
+
+        if (batch.Count > 0)
+            _homePrefetcher.ScheduleItems(batch, allowNetwork: true, delayMs: 160);
     }
 
     private void UpdateFriendsTileBadge()
@@ -674,20 +999,24 @@ public sealed partial class ConsoleShellWindow
 
     private void MoveHomeRail(int delta)
     {
-        if (_homeRailItems.Count == 0) return;
-        var next = Math.Clamp(_homeRailIndex + delta, 0, _homeRailItems.Count - 1);
+        if (_homeRailEntries.Count == 0) return;
+        var next = Math.Clamp(_homeRailIndex + delta, 0, _homeRailEntries.Count - 1);
         if (next == _homeRailIndex) return;
+        _homeRailMoveDirection = delta >= 0 ? 1 : -1;
         SelectHomeRailIndex(next);
     }
 
     private void SelectHomeRailIndex(int index)
     {
-        if (_homeRailItems.Count == 0) return;
-        _homeRailIndex = Math.Clamp(index, 0, _homeRailItems.Count - 1);
+        if (_homeRailEntries.Count == 0) return;
+        var prevIndex = _homeRailIndex;
+        _homeRailIndex = Math.Clamp(index, 0, _homeRailEntries.Count - 1);
+        if (_homeRailIndex != prevIndex)
+            _homeRailMoveDirection = _homeRailIndex > prevIndex ? 1 : -1;
         _homeFocusZone = HomeFocusZone.Rail;
         SetHomeStripHidden(false);
 
-        var current = _homeRailItems[_homeRailIndex];
+        var current = _homeRailEntries[_homeRailIndex];
         if (current.Game is { } g)
         {
             _selectedGame = g;
@@ -695,49 +1024,56 @@ public sealed partial class ConsoleShellWindow
         }
 
         _uiSounds.Play(UiSound.Navigate);
-        ApplyHomeSelectionVisuals(instant: _accessibility.ReducedMotion);
         ScrollHomeRailToSelected(instant: _accessibility.ReducedMotion);
+        SyncVirtualizedHomeRailSlots(instant: _accessibility.ReducedMotion);
+        ApplyHomeSelectionVisuals(instant: _accessibility.ReducedMotion);
         QueueVisibleHomeCoverArtwork();
+        ScheduleHomeDirectionalPrefetch();
         ScheduleHomeDetailPreview();
     }
 
     private void ScheduleHomeDetailPreview()
     {
         var request = ++_homePreviewRequest;
+        CancelHomePreviewDelay();
         // Stop pending media/trailer immediately while browsing, but keep current hero/info stable until user rests 250ms (Windows parity!)
         try { _homeMediaCts?.Cancel(); } catch { }
         try { _homeTrailerCts?.Cancel(); } catch { }
         if (_homeTrailerPlaying)
             CancelHomeTrailer();
 
+        _homePreviewDelayCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var delayToken = _homePreviewDelayCts.Token;
+
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(HomePreviewDelayMilliseconds, _lifetime.Token).ConfigureAwait(false);
+                await Task.Delay(HomePreviewDelayMilliseconds, delayToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { return; }
 
             Dispatcher.UIThread.Post(() =>
             {
-                if (_closed || request != _homePreviewRequest || ActiveSection != ConsoleSection.Home || _activeHomeSubPage is not null)
+                if (_closed || delayToken.IsCancellationRequested || request != _homePreviewRequest || ActiveSection != ConsoleSection.Home || _activeHomeSubPage is not null)
                     return;
                 QueueVisibleHomeCoverArtwork();
                 RenderHomeDetailForCurrentRailItem();
             });
-        }, _lifetime.Token);
+        }, delayToken);
     }
 
     private void ApplyHomeSelectionVisuals(bool instant)
     {
-        if (_homeRailItems.Count == 0) return;
+        if (_homeRailEntries.Count == 0) return;
         var railFocused = !_topHeaderFocused && _homeFocusZone == HomeFocusZone.Rail;
         var extraWidth = HomeRailTileSize * (HomeRailSelectedScale - 1.0);
         var accentBorder = ConsoleFocusWhiteBrush;
 
-        for (var i = 0; i < _homeRailItems.Count; i++)
+        foreach (var item in _allMaterializedRailSlots)
         {
-            var item = _homeRailItems[i];
+            if (item.BoundIndex < 0 || !item.Card.IsVisible) continue;
+            var i = item.BoundIndex;
             var isSelected = i == _homeRailIndex;
             item.Card.ZIndex = isSelected ? 4 : 0;
             item.Card.BorderBrush = isSelected && railFocused ? accentBorder : Brushes.Transparent;
@@ -764,13 +1100,13 @@ public sealed partial class ConsoleShellWindow
 
     private void ScrollHomeRailToSelected(bool instant)
     {
-        if (_homeRailScroll is null || _homeRailRow is null || _homeRailItems.Count == 0) return;
+        if (_homeRailScroll is null || _homeRailCanvas is null || _homeRailEntries.Count == 0) return;
 
         var stride = HomeRailTileSize + HomeRailTileGap;
         var maxScroll = Math.Max(0, _homeRailScroll.Extent.Width - _homeRailScroll.Viewport.Width);
         if (maxScroll <= 0.5)
         {
-            var approxExtent = _homeRailItems.Count * stride + 140;
+            var approxExtent = _homeRailCanvas.Width;
             var viewport = _homeRailScroll.Viewport.Width > 0 ? _homeRailScroll.Viewport.Width : Math.Max(800, Bounds.Width - 64);
             maxScroll = Math.Max(0, approxExtent - viewport);
         }
@@ -848,32 +1184,11 @@ public sealed partial class ConsoleShellWindow
         var active = false;
         var lerpFactor = 1.0 - Math.Exp(-20.0 * dt);
 
-        // 1. Tile scale, neighbor push, and unfocused dim animations (windowed around visible rail for 60fps!)
-        var animMin = Math.Max(0, _homeRailIndex - 12);
-        var animMax = Math.Min(_homeRailItems.Count - 1, _homeRailIndex + 16);
-        for (var i = 0; i < _homeRailItems.Count; i++)
+        // 1. Tile scale, neighbor push, and unfocused dim animations — iterates only the bounded materialized slots!
+        for (var i = 0; i < _allMaterializedRailSlots.Count; i++)
         {
-            var item = _homeRailItems[i];
-            if (i < animMin || i > animMax)
-            {
-                if (item.CurrentScale != item.TargetScale)
-                {
-                    item.CurrentScale = item.TargetScale;
-                    item.Scale.ScaleX = item.CurrentScale;
-                    item.Scale.ScaleY = item.CurrentScale;
-                }
-                if (item.CurrentShiftX != item.TargetShiftX)
-                {
-                    item.CurrentShiftX = item.TargetShiftX;
-                    item.Shift.X = item.CurrentShiftX;
-                }
-                if (item.CurrentDim != item.TargetDim)
-                {
-                    item.CurrentDim = item.TargetDim;
-                    item.Dimmer.Opacity = item.CurrentDim;
-                }
-                continue;
-            }
+            var item = _allMaterializedRailSlots[i];
+            if (item.BoundIndex < 0 || !item.Card.IsVisible) continue;
 
             if (Math.Abs(item.TargetScale - item.CurrentScale) > 0.001)
             {
@@ -974,8 +1289,8 @@ public sealed partial class ConsoleShellWindow
 
     private void RenderHomeDetailForCurrentRailItem()
     {
-        if (_homeRailItems.Count == 0 || _homeInfoHost is null || _homeScreenshotsScroll is null || _homeUtilityPanel is null) return;
-        var current = _homeRailItems[_homeRailIndex];
+        if (_homeRailEntries.Count == 0 || _homeInfoHost is null || _homeScreenshotsScroll is null || _homeUtilityPanel is null) return;
+        var current = _homeRailEntries[_homeRailIndex];
 
         CancelHomeMediaAndTrailer();
 
@@ -985,7 +1300,9 @@ public sealed partial class ConsoleShellWindow
             _lastHeroSource = null;
             _heroCrossfadeTimer.Stop();
             _heroBackdropA.Opacity = 0;
+            _heroBackdropA.IsVisible = false;
             _heroBackdropB.Opacity = 0;
+            _heroBackdropB.IsVisible = false;
             _heroScrim.IsVisible = false;
 
             _homeInfoHost.IsVisible = false;
@@ -1009,6 +1326,7 @@ public sealed partial class ConsoleShellWindow
 
         BuildHomeGameInfoBlock(game);
         StartHomeScreenshotsAndTrailerAsync(game);
+        ScheduleHomeDirectionalPrefetch();
         UpdateGlyphBar();
     }
 
@@ -1074,7 +1392,7 @@ public sealed partial class ConsoleShellWindow
         var logoCandidates = AvaloniaArtworkCache.GetLogoCandidates(game, cachedLogoPath: cachedLogo);
         if (logoCandidates.Count > 0)
         {
-            AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, logoCandidates, 720, loaded =>
+            AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, logoCandidates, AvaloniaArtworkCache.ConsoleLogoDecodeWidth, loaded =>
             {
                 if (loaded && _homeLogoGeneration == logoGen && _homePreviewGameId == game.Id)
                 {
@@ -1097,7 +1415,7 @@ public sealed partial class ConsoleShellWindow
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (_closed || _homeLogoGeneration != logoGen || _homePreviewGameId != targetGameId || logoImg.IsVisible) return;
-                        AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, [found], 720, loaded =>
+                        AvaloniaArtworkCache.LoadLogoIntoImage(logoImg, [found], AvaloniaArtworkCache.ConsoleLogoDecodeWidth, loaded =>
                         {
                             if (loaded && _homeLogoGeneration == logoGen && _homePreviewGameId == targetGameId)
                             {
@@ -1248,14 +1566,16 @@ public sealed partial class ConsoleShellWindow
         };
         favBtn.Click += async (_, _) =>
         {
-            var currentGame = (_homeRailIndex >= _homeUtilityCount && _homeRailIndex < _homeRailItems.Count ? _homeRailItems[_homeRailIndex].Game : null) ?? game;
+            var currentGame = (_homeRailIndex >= _homeUtilityCount && _homeRailIndex < _homeRailEntries.Count ? _homeRailEntries[_homeRailIndex].Game : null) ?? game;
             var nextFav = !currentGame.IsFavorite;
             await _store.SetFavoriteAsync(currentGame.Id, nextFav, _lifetime.Token);
             heartIcon.Fill = nextFav ? favBrush : Brushes.Transparent;
             var updated = currentGame with { IsFavorite = nextFav };
             _selectedGame = updated;
-            if (_homeRailIndex >= _homeUtilityCount && _homeRailIndex < _homeRailItems.Count)
-                _homeRailItems[_homeRailIndex].Game = updated;
+            if (_homeRailIndex >= _homeUtilityCount && _homeRailIndex < _homeRailEntries.Count)
+                _homeRailEntries[_homeRailIndex].Game = updated;
+            if (_activeHomeGameSlots.TryGetValue(_homeRailIndex, out var activeSlot))
+                activeSlot.Game = updated;
         };
 
         var actionsRow = new StackPanel
@@ -1636,12 +1956,12 @@ public sealed partial class ConsoleShellWindow
         }
 
         _homeScreenshotEntries.AddRange(items);
+        var mediaToken = _homeMediaCts?.Token ?? _lifetime.Token;
         for (var i = 0; i < items.Length; i++)
         {
             var idx = i;
             var entry = items[i];
             var img = new Image { Stretch = Stretch.UniformToFill };
-            AvaloniaArtworkCache.LoadIntoImage(img, [entry.Source], 540, null, _lifetime.Token);
 
             var card = new Border
             {
@@ -1649,12 +1969,20 @@ public sealed partial class ConsoleShellWindow
                 Height = HomeScreenshotHeight,
                 CornerRadius = new CornerRadius(0),
                 ClipToBounds = true,
-                Background = new SolidColorBrush(Color.FromArgb(165, 16, 18, 22)),
+                Background = AvaloniaAppearanceService.GetCachedBrush(Color.FromArgb(165, 16, 18, 22)),
                 BorderBrush = Brushes.Transparent,
                 BorderThickness = new Thickness(2),
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Child = img
             };
+            ConsoleViewportMediaLoader.AttachLazyImage(
+                img,
+                card,
+                [entry.Source],
+                decodeWidth: 480,
+                lifetimeToken: mediaToken,
+                overscanPx: 460,
+                releaseWhenFarOffscreen: true);
             card.PointerPressed += (_, args) =>
             {
                 _homeFocusZone = HomeFocusZone.Screenshots;
@@ -1959,8 +2287,6 @@ public sealed partial class ConsoleShellWindow
                 {
                     var captured = article;
                     var img = new Image { Stretch = Stretch.UniformToFill };
-                    if (!string.IsNullOrWhiteSpace(captured.ImageUrl))
-                        AvaloniaArtworkCache.LoadIntoImage(img, [captured.ImageUrl], 420, null, _lifetime.Token);
                     var card = new Border
                     {
                         Width = 340,
@@ -1995,12 +2321,21 @@ public sealed partial class ConsoleShellWindow
                                     Children =
                                     {
                                         new TextBlock { Text = captured.Title, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, MaxLines = 2 },
-                                        new TextBlock { Text = captured.PublishedAtUtc?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? captured.FeedTitle, FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#D0D0D8")) }
+                                        new TextBlock { Text = captured.PublishedAtUtc?.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) ?? captured.FeedTitle, FontSize = 12, Foreground = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#D0D0D8")) }
                                     }
                                 }
                             }
                         }
                     };
+                    if (!string.IsNullOrWhiteSpace(captured.ImageUrl))
+                    {
+                        ConsoleViewportMediaLoader.AttachLazyImage(
+                            img,
+                            card,
+                            [captured.ImageUrl],
+                            decodeWidth: AvaloniaArtworkCache.ConsoleThumbnailDecodeWidth,
+                            lifetimeToken: _lifetime.Token);
+                    }
                     card.PointerPressed += (_, _) =>
                     {
                         if (!string.IsNullOrWhiteSpace(captured.ArticleUrl))
@@ -2116,6 +2451,8 @@ public sealed partial class ConsoleShellWindow
                     _ => ConsoleThemeHelper.MutedBrush
                 };
 
+                var initialsText = new TextBlock { Text = captured.Initials, FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                var avatarImg = new Image { Stretch = Stretch.UniformToFill };
                 var avatar = new Border
                 {
                     Width = 64,
@@ -2123,14 +2460,8 @@ public sealed partial class ConsoleShellWindow
                     CornerRadius = new CornerRadius(32),
                     ClipToBounds = true,
                     Background = ConsoleThemeHelper.RaisedBrush,
-                    Child = new TextBlock { Text = captured.Initials, FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                    Child = new Grid { Children = { initialsText, avatarImg } }
                 };
-                if (!string.IsNullOrWhiteSpace(captured.AvatarPath) && File.Exists(captured.AvatarPath))
-                {
-                    var aImg = new Image { Stretch = Stretch.UniformToFill };
-                    AvaloniaArtworkCache.LoadIntoImage(aImg, [captured.AvatarPath], 128, null, _lifetime.Token);
-                    avatar.Child = aImg;
-                }
 
                 var sub = !string.IsNullOrWhiteSpace(captured.GameTitle) ? $"Playing {captured.GameTitle}" : (!string.IsNullOrWhiteSpace(captured.ActivityText) ? captured.ActivityText : captured.Availability.ToString());
                 var card = new Border
@@ -2185,6 +2516,16 @@ public sealed partial class ConsoleShellWindow
                         }
                     }
                 };
+                if (!string.IsNullOrWhiteSpace(captured.AvatarPath))
+                {
+                    ConsoleViewportMediaLoader.AttachLazyImage(
+                        avatarImg,
+                        card,
+                        [captured.AvatarPath],
+                        decodeWidth: 128,
+                        onLoaded: loaded => initialsText.IsVisible = !loaded,
+                        lifetimeToken: _lifetime.Token);
+                }
                 card.PointerPressed += (_, _) =>
                 {
                     if (captured.LinkedGameId is { } gid && _games.FirstOrDefault(g => g.Id == gid) is { } linked)
@@ -2207,10 +2548,10 @@ public sealed partial class ConsoleShellWindow
 
     private bool HandleHomeDirectionalInput(GamepadNavigationAction action)
     {
-        if (ActiveSection != ConsoleSection.Home || _activeHomeSubPage is not null || !_homeRailBuilt || _homeRailItems.Count == 0)
+        if (ActiveSection != ConsoleSection.Home || _activeHomeSubPage is not null || !_homeRailBuilt || _homeRailEntries.Count == 0)
             return false;
 
-        var onUtilityTile = _homeRailItems[_homeRailIndex].UtilityKind.HasValue;
+        var onUtilityTile = _homeRailEntries[_homeRailIndex].UtilityKind.HasValue;
 
         switch (_homeFocusZone)
         {
@@ -2245,12 +2586,12 @@ public sealed partial class ConsoleShellWindow
                 }
                 if (action == GamepadNavigationAction.Play)
                 {
-                    if (_homeRailItems[_homeRailIndex].UtilityKind is { } kind)
+                    if (_homeRailEntries[_homeRailIndex].UtilityKind is { } kind)
                     {
                         ActivateHomeUtilityTile(kind);
                         return true;
                     }
-                    if (_homeRailItems[_homeRailIndex].Game is { } g)
+                    if (_homeRailEntries[_homeRailIndex].Game is { } g)
                     {
                         _uiSounds.Play(UiSound.Confirm);
                         OpenGamePage(g);
@@ -2412,7 +2753,7 @@ public sealed partial class ConsoleShellWindow
 
     private void UpdateHomeSubFocusVisuals()
     {
-        var focusBrush = new SolidColorBrush(Color.Parse("#F5F5F5"));
+        var focusBrush = ConsoleFocusWhiteBrush;
         for (var i = 0; i < _homeActionButtons.Count; i++)
         {
             var btn = _homeActionButtons[i];
@@ -2947,8 +3288,16 @@ public sealed partial class ConsoleShellWindow
             var (hitArea, ring, caption, _) = _consoleQuickMenuItems[i];
             ring.BorderBrush = sel ? ConsoleThemeHelper.TextBrush : Brushes.Transparent;
             ring.BorderThickness = new Thickness(sel ? 1.5 : 0);
-            ring.Background = sel ? new SolidColorBrush(Color.FromArgb(64, 255, 255, 255)) : Brushes.Transparent;
-            ring.RenderTransform = new ScaleTransform(sel ? 1.12 : 1.0, sel ? 1.12 : 1.0);
+            ring.Background = sel ? HomeQuickMenuHighlightBrush : Brushes.Transparent;
+            if (ring.RenderTransform is ScaleTransform st)
+            {
+                st.ScaleX = sel ? 1.12 : 1.0;
+                st.ScaleY = sel ? 1.12 : 1.0;
+            }
+            else
+            {
+                ring.RenderTransform = new ScaleTransform(sel ? 1.12 : 1.0, sel ? 1.12 : 1.0);
+            }
             caption.Opacity = sel ? 1.0 : 0.0;
             if (sel) hitArea.Focus();
         }

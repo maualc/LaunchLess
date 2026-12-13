@@ -562,6 +562,25 @@ public sealed partial class ConsoleShellWindow
         }
         UpdateTrophiesFocusVisuals();
 
+        // Prefetch adjacent trophy pages' game covers in the background so page flips are instant.
+        if (totalPages > 1)
+        {
+            var upcoming = new List<Game>(laterPageCount * 2);
+            if (_trophiesPageIndex + 1 < totalPages)
+            {
+                var nextSkip = _trophiesPageIndex == 0 ? page0Count : page0Count + _trophiesPageIndex * laterPageCount;
+                upcoming.AddRange(sortedGames.Skip(nextSkip).Take(laterPageCount).Select(x => x.Game));
+            }
+            if (_trophiesPageIndex > 0)
+            {
+                var prevSkip = _trophiesPageIndex == 1 ? 0 : page0Count + (_trophiesPageIndex - 2) * laterPageCount;
+                var prevTake = _trophiesPageIndex == 1 ? page0Count : laterPageCount;
+                upcoming.AddRange(sortedGames.Skip(prevSkip).Take(prevTake).Select(x => x.Game));
+            }
+            if (upcoming.Count > 0)
+                _libraryPrefetcher.ScheduleCovers(upcoming, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, allowNetwork: true, delayMs: 180);
+        }
+
         return new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -1039,6 +1058,11 @@ public sealed partial class ConsoleShellWindow
                     }
 
                     var storeLabel = activeCopy?.DisplayLabel ?? game.PrimaryStoreLabel;
+                    var lockedStatusBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#8A8E98"));
+                    var gradeTextBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#D0D2DA"));
+                    var iconBgBrush = AvaloniaAppearanceService.GetCachedBrush(Color.FromArgb(140, 22, 24, 30));
+                    var lockedTitleBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#B4B8C2"));
+                    var descBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#E2E4EC"));
                     foreach (var a in filtered)
                     {
                         var captured = a;
@@ -1049,15 +1073,13 @@ public sealed partial class ConsoleShellWindow
                         var fallbackIcon = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 24, gradeBrush, 1.6);
                         var iconImg = new Image { Stretch = Stretch.UniformToFill, Opacity = captured.IsUnlocked ? 1.0 : 0.42 };
                         var iconSources = BuildAchievementIconSources(captured.IconUrl);
-                        if (iconSources.Length > 0)
-                            AvaloniaArtworkCache.LoadIntoImage(iconImg, iconSources, 96, ok => { if (ok) fallbackIcon.IsVisible = false; }, _lifetime.Token);
 
                         var statusRow = new WrapPanel { ItemSpacing = 12, LineSpacing = 2, Margin = new Thickness(0, 3, 0, 0) };
                         statusRow.Children.Add(new TextBlock
                         {
                             Text = captured.IsUnlocked ? LocalizationService.Translate("Conseguido") : LocalizationService.Translate("Bloqueado"),
                             FontSize = 13.5,
-                            Foreground = captured.IsUnlocked ? ConsoleThemeHelper.MutedBrush : new SolidColorBrush(Color.Parse("#8A8E98"))
+                            Foreground = captured.IsUnlocked ? ConsoleThemeHelper.MutedBrush : lockedStatusBrush
                         });
                         if (captured.IsUnlocked && captured.UnlockedAtUtc is { } unlockedAt)
                         {
@@ -1095,7 +1117,7 @@ public sealed partial class ConsoleShellWindow
                             {
                                 Text = gradeSummary,
                                 FontSize = 14,
-                                Foreground = new SolidColorBrush(Color.Parse("#D0D2DA")),
+                                Foreground = gradeTextBrush,
                                 VerticalAlignment = VerticalAlignment.Center
                             });
                         }
@@ -1112,7 +1134,7 @@ public sealed partial class ConsoleShellWindow
                                     Height = 48,
                                     CornerRadius = new CornerRadius(3),
                                     ClipToBounds = true,
-                                    Background = new SolidColorBrush(Color.FromArgb(140, 22, 24, 30)),
+                                    Background = iconBgBrush,
                                     VerticalAlignment = VerticalAlignment.Center,
                                     Child = new Grid { Children = { fallbackIcon, iconImg } }
                                 },
@@ -1127,7 +1149,7 @@ public sealed partial class ConsoleShellWindow
                                             Text = captured.Name,
                                             FontSize = 19,
                                             FontWeight = FontWeight.SemiBold,
-                                            Foreground = captured.IsUnlocked ? Brushes.White : new SolidColorBrush(Color.Parse("#B4B8C2")),
+                                            Foreground = captured.IsUnlocked ? Brushes.White : lockedTitleBrush,
                                             TextWrapping = TextWrapping.Wrap
                                         },
                                         statusRow
@@ -1138,7 +1160,7 @@ public sealed partial class ConsoleShellWindow
                                     [Grid.ColumnProperty] = 2,
                                     Text = captured.Description ?? "",
                                     FontSize = 15.5,
-                                    Foreground = new SolidColorBrush(Color.Parse("#E2E4EC")),
+                                    Foreground = descBrush,
                                     TextWrapping = TextWrapping.Wrap,
                                     VerticalAlignment = VerticalAlignment.Center
                                 },
@@ -1149,12 +1171,22 @@ public sealed partial class ConsoleShellWindow
                         var rowSurface = new Border
                         {
                             Background = Brushes.Transparent,
-                            BorderBrush = new SolidColorBrush(Color.FromArgb(38, 255, 255, 255)),
+                            BorderBrush = ConsoleRowFocusTintBrush,
                             BorderThickness = new Thickness(0, 0, 0, 1),
                             Padding = new Thickness(6, 12),
                             Cursor = new Cursor(StandardCursorType.Hand),
                             Child = rowGrid
                         };
+                        if (iconSources.Length > 0)
+                        {
+                            ConsoleViewportMediaLoader.AttachLazyImage(
+                                iconImg,
+                                rowSurface,
+                                iconSources,
+                                decodeWidth: 96,
+                                onLoaded: ok => fallbackIcon.IsVisible = !ok,
+                                lifetimeToken: _lifetime.Token);
+                        }
                         var rowIdx = _perGameAchRows.Count;
                         Action openRow = () => ShowAchievementDetailOverlay(game.Title, captured, storeLabel);
                         rowSurface.PointerEntered += (_, _) => { _perGameAchRowIndex = rowIdx; UpdatePerGameAchFocusVisuals(); };
@@ -1844,26 +1876,65 @@ public sealed partial class ConsoleShellWindow
 
     // ==================== 5. MEDIA / CAPTURES (Windows 16:9 Grid + Filter Chips + Circular Play Badge + Lightbox Gallery) ====================
 
-    private Control BuildCapturesView()
+    private (string Path, string Name, bool IsVideo, DateTime Modified)[]? _cachedCapturesSnapshot;
+    private long _cachedCapturesTicks;
+    private bool _capturesScanInFlight;
+
+    private void StartCapturesScanAsync(bool forceRefresh)
     {
-        var allCaptures = new List<(string Path, string Name, bool IsVideo, DateTime Modified)>();
-        foreach (var folder in LinuxCaptureFolders.Discover(new LinuxSteamInstallation(_paths)))
+        if (_closed || _capturesScanInFlight) return;
+        if (!forceRefresh && _cachedCapturesSnapshot is not null && Environment.TickCount64 - _cachedCapturesTicks < 30_000)
+            return;
+
+        _capturesScanInFlight = true;
+        var ct = _lifetime.Token;
+        _ = Task.Run(() =>
         {
-            if (!Directory.Exists(folder)) continue;
+            var found = new List<(string Path, string Name, bool IsVideo, DateTime Modified)>();
             try
             {
-                foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.TopDirectoryOnly))
+                foreach (var folder in LinuxCaptureFolders.Discover(new LinuxSteamInstallation(_paths)))
                 {
-                    var ext = Path.GetExtension(file).ToLowerInvariant();
-                    var isImg = ext is ".png" or ".jpg" or ".jpeg" or ".webp";
-                    var isVid = ext is ".mp4" or ".mkv" or ".webm";
-                    if (!isImg && !isVid) continue;
-                    allCaptures.Add((file, Path.GetFileNameWithoutExtension(file), isVid, File.GetLastWriteTime(file)));
+                    if (ct.IsCancellationRequested) return;
+                    if (!Directory.Exists(folder)) continue;
+                    try
+                    {
+                        foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.TopDirectoryOnly))
+                        {
+                            if (ct.IsCancellationRequested) return;
+                            var ext = Path.GetExtension(file).ToLowerInvariant();
+                            var isImg = ext is ".png" or ".jpg" or ".jpeg" or ".webp";
+                            var isVid = ext is ".mp4" or ".mkv" or ".webm";
+                            if (!isImg && !isVid) continue;
+                            found.Add((file, Path.GetFileNameWithoutExtension(file), isVid, File.GetLastWriteTime(file)));
+                        }
+                    }
+                    catch { }
                 }
             }
             catch { }
-        }
-        var sorted = allCaptures.OrderByDescending(c => c.Modified).Take(80).ToArray();
+
+            var sorted = found.OrderByDescending(c => c.Modified).Take(80).ToArray();
+            Dispatcher.UIThread.Post(() =>
+            {
+                _capturesScanInFlight = false;
+                if (_closed || ct.IsCancellationRequested) return;
+                _cachedCapturesSnapshot = sorted;
+                _cachedCapturesTicks = Environment.TickCount64;
+                if (ActiveSection == ConsoleSection.Captures)
+                    RenderActiveSection();
+            });
+        }, ct);
+    }
+
+    private Control BuildCapturesView()
+    {
+        var hasFreshCache = _cachedCapturesSnapshot is not null
+            && Environment.TickCount64 - _cachedCapturesTicks < 30_000;
+        if (!hasFreshCache)
+            StartCapturesScanAsync(forceRefresh: false);
+
+        var sorted = _cachedCapturesSnapshot ?? [];
         var filtered = sorted.Where(c => _capturesTypeFilter switch
         {
             "images" => !c.IsVideo,
@@ -1887,16 +1958,26 @@ public sealed partial class ConsoleShellWindow
             }
         };
 
+        var clipBadgeBg = AvaloniaAppearanceService.GetCachedBrush(Color.FromArgb(155, 0, 0, 0));
+        var clipBadgeBorder = AvaloniaAppearanceService.GetCachedBrush(Color.FromArgb(100, 255, 255, 255));
+        var captionMetaBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#CFCFD6"));
+        var shadeBrush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = [new GradientStop(Color.FromArgb(0, 0, 0, 0), 0), new GradientStop(Color.FromArgb(220, 0, 0, 0), 1)]
+        };
+
         var grid = new WrapPanel { ItemSpacing = 16, LineSpacing = 16 };
         foreach (var item in filtered)
         {
             var captured = item;
             var surface = new Grid { Background = ConsoleThemeHelper.RaisedBrush };
+            Image? lazyImg = null;
             if (!captured.IsVideo)
             {
-                var img = new Image { Stretch = Stretch.UniformToFill };
-                AvaloniaArtworkCache.LoadIntoImage(img, [captured.Path], 420, null, _lifetime.Token);
-                surface.Children.Add(img);
+                lazyImg = new Image { Stretch = Stretch.UniformToFill };
+                surface.Children.Add(lazyImg);
             }
             else
             {
@@ -1906,8 +1987,8 @@ public sealed partial class ConsoleShellWindow
                     Width = 56,
                     Height = 56,
                     CornerRadius = new CornerRadius(28),
-                    Background = new SolidColorBrush(Color.FromArgb(155, 0, 0, 0)),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(100, 255, 255, 255)),
+                    Background = clipBadgeBg,
+                    BorderBrush = clipBadgeBorder,
                     BorderThickness = new Thickness(1.5),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -1920,12 +2001,7 @@ public sealed partial class ConsoleShellWindow
             {
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Height = 76,
-                Background = new LinearGradientBrush
-                {
-                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                    EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-                    GradientStops = [new GradientStop(Color.FromArgb(0, 0, 0, 0), 0), new GradientStop(Color.FromArgb(220, 0, 0, 0), 1)]
-                }
+                Background = shadeBrush
             });
             surface.Children.Add(new StackPanel
             {
@@ -1935,7 +2011,7 @@ public sealed partial class ConsoleShellWindow
                 Children =
                 {
                     new TextBlock { Text = captured.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
-                    new TextBlock { Text = captured.Modified.ToString("g", CultureInfo.CurrentCulture), FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#CFCFD6")) }
+                    new TextBlock { Text = captured.Modified.ToString("g", CultureInfo.CurrentCulture), FontSize = 12, Foreground = captionMetaBrush }
                 }
             });
 
@@ -1964,6 +2040,15 @@ public sealed partial class ConsoleShellWindow
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Child = surface
             };
+            if (lazyImg is not null)
+            {
+                ConsoleViewportMediaLoader.AttachLazyImage(
+                    lazyImg,
+                    card,
+                    [captured.Path],
+                    decodeWidth: AvaloniaArtworkCache.ConsoleThumbnailDecodeWidth,
+                    lifetimeToken: _lifetime.Token);
+            }
             card.PointerEntered += (_, _) => ApplySpatialFocus(card);
             card.PointerPressed += (_, e) => { openCapture(); e.Handled = true; };
             grid.Children.Add(card);
@@ -1985,7 +2070,7 @@ public sealed partial class ConsoleShellWindow
                             new Border
                             {
                                 [DockPanel.DockProperty] = Dock.Right,
-                                Child = ConsoleThemeHelper.MakeConsoleButton("Rescan folders", RenderActiveSection, iconData: ConsoleThemeHelper.IconRefresh, minHeight: 46, fontSize: 15)
+                                Child = ConsoleThemeHelper.MakeConsoleButton("Rescan folders", () => StartCapturesScanAsync(forceRefresh: true), iconData: ConsoleThemeHelper.IconRefresh, minHeight: 46, fontSize: 15)
                             },
                             new StackPanel
                             {
@@ -1993,14 +2078,28 @@ public sealed partial class ConsoleShellWindow
                                 Children =
                                 {
                                     new TextBlock { Text = Loc.T("UiMedia", "Media"), FontSize = 36, FontWeight = FontWeight.Normal, Foreground = ConsoleThemeHelper.TextBrush },
-                                    new TextBlock { Text = $"{filtered.Length} captures in your Steam & local capture folders", FontSize = 16, Foreground = ConsoleThemeHelper.MutedBrush }
+                                    new TextBlock
+                                    {
+                                        Text = _cachedCapturesSnapshot is null && _capturesScanInFlight
+                                            ? "Scanning Steam & local capture folders…"
+                                            : $"{filtered.Length} captures in your Steam & local capture folders",
+                                        FontSize = 16,
+                                        Foreground = ConsoleThemeHelper.MutedBrush
+                                    }
                                 }
                             }
                         }
                     },
                     chips,
                     filtered.Length == 0
-                        ? ConsoleThemeHelper.MakeSectionSurface(new TextBlock { Text = "No screenshots or video clips found yet.", FontSize = 18, Foreground = ConsoleThemeHelper.MutedBrush })
+                        ? ConsoleThemeHelper.MakeSectionSurface(new TextBlock
+                        {
+                            Text = _cachedCapturesSnapshot is null && _capturesScanInFlight
+                                ? "Scanning capture folders in background…"
+                                : "No screenshots or video clips found yet.",
+                            FontSize = 18,
+                            Foreground = ConsoleThemeHelper.MutedBrush
+                        })
                         : grid
                 }
             }
