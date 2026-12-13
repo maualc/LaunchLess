@@ -1,9 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:LaunchLess.App.Avalonia"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="LaunchLess.App.Avalonia.LibraryWindow"
         Title="LaunchLess" Width="1440" Height="900" MinWidth="960" MinHeight="600"
         Icon="avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png"
+        WindowDecorationsTheme="{StaticResource LibraryWindowDecorations}"
+        chrome:WindowDrawnDecorations.TitleBarDecorations="Title,MinimizeButton,MaximizeButton,CloseButton"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <Window.Styles>
     <Style Selector="Path.sidebar-icon">

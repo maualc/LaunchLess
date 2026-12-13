@@ -1,8 +1,13 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:chrome="using:Avalonia.Controls.Chrome"
              x:Class="LaunchLess.App.Avalonia.LaunchLessApplication"
              RequestedThemeVariant="Dark">
   <Application.Resources>
+    <ControlTheme x:Key="LibraryWindowDecorations" TargetType="chrome:WindowDrawnDecorations"
+                  BasedOn="{StaticResource {x:Type chrome:WindowDrawnDecorations}}">
+      <Setter Property="DefaultFrameThickness" Value="0" />
+    </ControlTheme>
     <SolidColorBrush x:Key="CanvasBrush" Color="#101010" />
     <SolidColorBrush x:Key="SidebarBrush" Color="#151515" />
     <SolidColorBrush x:Key="SurfaceBrush" Color="#1D1D1D" />
@@ -26,6 +31,9 @@
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <Style Selector=":is(Window)">
+      <Setter Property="Icon" Value="avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png" />
+    </Style>
     <StyleInclude Source="avares://LaunchLess.App.Avalonia/Styles/LaunchLessStyles.axaml" />
   </Application.Styles>
 </Application>

@@ -82,7 +82,7 @@ public sealed class StartupProfileWindow : Window
 
         Title = "LaunchLess";
         CanResize = false;
-        WindowDecorations = WindowDecorations.BorderOnly;
+        WindowDecorations = WindowDecorations.None;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Width = 620;
         Height = 390;

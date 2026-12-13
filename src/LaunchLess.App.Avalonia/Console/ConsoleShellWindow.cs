@@ -252,11 +252,6 @@ public sealed partial class ConsoleShellWindow : Window
         _notificationCenter = notificationCenter;
 
         Title = "LaunchLess Console";
-        try
-        {
-            Icon = new WindowIcon(global::Avalonia.Platform.AssetLoader.Open(new Uri("avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png")));
-        }
-        catch { }
         Width = 680;
         Height = 350;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;

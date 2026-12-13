@@ -37,20 +37,30 @@ internal static class Program
         }
 
         LinuxFontShaping.LoadBundledLibrary();
+        var softwareRendering = args.Contains("--software-rendering", StringComparer.Ordinal);
+        var waylandAvailable = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"));
+        var x11Available = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"));
+        var isGnome = Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP")?
+            .Split(':').Contains("GNOME", StringComparer.OrdinalIgnoreCase) == true;
+        // GNOME places native Wayland top-level windows itself. XWayland lets the splash request the screen center.
+        var centerOnGnome = isGnome && waylandAvailable && x11Available
+            && Environment.GetEnvironmentVariable("LAUNCHLESS_GAMESCOPE_SESSION") != "1";
+        var useWayland = args.Contains("--wayland", StringComparer.Ordinal)
+            || (waylandAvailable && !centerOnGnome && !args.Contains("--prefer-x11", StringComparer.Ordinal));
+
         var application = AppBuilder.Configure<LaunchLessApplication>().UsePlatformDetect();
-        if (args.Contains("--software-rendering", StringComparer.Ordinal))
+        var x11Options = new X11PlatformOptions { WmClass = LaunchLessApplication.LinuxAppId };
+#pragma warning disable AVALONIA_X11_FORCE_CSD
+        x11Options.ForceDrawnDecorations = centerOnGnome && !useWayland;
+#pragma warning restore AVALONIA_X11_FORCE_CSD
+        if (softwareRendering)
         {
             Environment.SetEnvironmentVariable("LIBGL_ALWAYS_SOFTWARE", "1");
-            application.With(new X11PlatformOptions { WmClass = "io.github.maualc.LaunchLess", RenderingMode = [X11RenderingMode.Software] })
-                .With(new WaylandPlatformOptions { GlProfiles = [], UseDmabufSwapchain = false });
+            x11Options.RenderingMode = [X11RenderingMode.Software];
+            application.With(new WaylandPlatformOptions { GlProfiles = [], UseDmabufSwapchain = false });
         }
-        else
-        {
-            application.With(new X11PlatformOptions { WmClass = "io.github.maualc.LaunchLess" });
-        }
-        if (args.Contains("--wayland", StringComparer.Ordinal)
-            || (!args.Contains("--prefer-x11", StringComparer.Ordinal)
-                && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"))))
+        application.With(x11Options);
+        if (useWayland)
             application.UseWayland();
         return application.StartWithClassicDesktopLifetime(args);
     }
