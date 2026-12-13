@@ -168,8 +168,9 @@ public sealed partial class LibraryWindow : Window
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        _gamepad = SdlGamepadNavigation.TryOpen();
-        if (_gamepad is not null) _gamepadTimer.Start();
+        _gamepad ??= SdlGamepadNavigation.TryOpen();
+        if (_gamepad is not null && !_gamepadTimer.IsEnabled && _activeConsoleShell is null)
+            _gamepadTimer.Start();
 
         if (_startupPrepared)
         {

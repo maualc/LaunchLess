@@ -148,6 +148,9 @@ public sealed partial class ConsoleShellWindow
             NavigateToSection(0);
             await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, ct);
             ReportConsoleLoading("ConsoleReady", 100);
+            CanResize = true;
+            Width = double.NaN;
+            Height = double.NaN;
             WindowState = WindowState.FullScreen;
             _consoleLoadingOverlay.IsVisible = false;
             _consoleLoadingShell.IsEnabled = true;

@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LaunchLess.App.Avalonia.ConsoleMode;
+using LaunchLess.Desktop.Services;
 using LaunchLess.Platform.Linux;
 
 namespace LaunchLess.App.Avalonia;
@@ -45,11 +46,12 @@ public sealed partial class LibraryWindow
 
     private void RequestToggleConsoleMode()
     {
-        if (_activeConsoleShell is { } active)
+        if (_activeConsoleShell is { IsClosed: false } active)
         {
             active.Close();
             return;
         }
+        _activeConsoleShell = null;
         _ = EnterUnifiedConsoleModeAsync();
     }
 
@@ -59,12 +61,13 @@ public sealed partial class LibraryWindow
         {
             _ = EnterUnifiedConsoleModeAsync();
         }
-        else if (_activeConsoleShell is { } active)
+        else if (_activeConsoleShell is { IsClosed: false } active)
         {
             active.Close();
         }
         else
         {
+            _activeConsoleShell = null;
             SetConsoleMode(false);
         }
     }
@@ -73,13 +76,14 @@ public sealed partial class LibraryWindow
     {
         if (_closed) return;
 
-        if (_activeConsoleShell is { } existing)
+        if (_activeConsoleShell is { IsClosed: false } existing)
         {
             if (!existing.IsConsoleLoading) existing.WindowState = WindowState.FullScreen;
             existing.Show();
             existing.Activate();
             return;
         }
+        _activeConsoleShell = null;
 
         if (_session is not { } session || _paths is not { } paths)
         {
@@ -90,16 +94,25 @@ public sealed partial class LibraryWindow
         _pendingUnifiedConsoleLaunch = false;
         _tray?.SetMinimizedToTray(false);
 
-        var shell = new ConsoleShellWindow(
-            session.Store,
-            paths,
-            _coreServices,
-            _downloads,
-            _quickControls,
-            session,
-            _compatibility,
-            _notifications,
-            () => _notificationSoundEnabled);
+        ConsoleShellWindow shell;
+        try
+        {
+            shell = new ConsoleShellWindow(
+                session.Store,
+                paths,
+                _coreServices,
+                _downloads,
+                _quickControls,
+                session,
+                _compatibility,
+                _notifications,
+                () => _notificationSoundEnabled);
+        }
+        catch (Exception error)
+        {
+            AppDiagnosticsLog.Warning("Console entry", "Could not create Console window.", error);
+            return;
+        }
         _activeConsoleShell = shell;
 
         shell.PlayGameRequested += game =>
@@ -189,11 +202,27 @@ public sealed partial class LibraryWindow
             _ = LoadConsoleMusicAsync();
         };
 
-        if (IsDesktopApplicationLifetime)
-            Hide();
-
-        shell.Show();
-        shell.Activate();
+        try
+        {
+            shell.Show();
+            shell.Activate();
+            if (IsDesktopApplicationLifetime && IsVisible)
+                Hide();
+        }
+        catch (Exception error)
+        {
+            if (ReferenceEquals(_activeConsoleShell, shell))
+                _activeConsoleShell = null;
+            AppDiagnosticsLog.Warning("Console entry", "Could not open Console window.", error);
+            if (!_closed)
+            {
+                if (!IsVisible) Show();
+                Activate();
+                if (wasGamepadRunning && _gamepad is not null)
+                    _gamepadTimer.Start();
+                _gamepadBaseline = true;
+            }
+        }
         await Task.CompletedTask;
     }
 

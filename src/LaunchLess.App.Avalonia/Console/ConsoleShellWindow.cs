@@ -208,6 +208,7 @@ public sealed partial class ConsoleShellWindow : Window
     public event Action? ProfileAppearanceChanged;
 
     public ConsoleSection ActiveSection => Sections[_activeSectionIndex];
+    internal bool IsClosed => _closed;
     public bool IsIdleActive => _idleScreen.IsVisible;
     public bool IsLaunchSceneActive => _launchScene.IsVisible;
     public ConsoleAccessibilitySettings Accessibility => _accessibility;
@@ -851,8 +852,11 @@ public sealed partial class ConsoleShellWindow : Window
         _gamepad?.Dispose();
         _gamepad = null;
         _uiSounds.Dispose();
-        _heroBitmapA?.Dispose();
-        _heroBitmapB?.Dispose();
+        // Hero bitmaps are shared cached instances owned by AvaloniaArtworkCache; never dispose them here.
+        _heroBackdropA.Source = null;
+        _heroBackdropB.Source = null;
+        _heroBitmapA = null;
+        _heroBitmapB = null;
         _platinumTrophyBitmap?.Dispose();
         _platinumTrophyBitmap = null;
         foreach (var bmp in _coverThumbCache.Values) bmp.Dispose();
@@ -2471,13 +2475,14 @@ public sealed partial class ConsoleShellWindow : Window
         }
 
         var expectedKey = heroKey;
+        var ct = _lifetime.Token;
         _ = Task.Run(async () =>
         {
-            var decoded = await AvaloniaArtworkCache.LoadBitmapAsync(candidates, 1440, _lifetime.Token).ConfigureAwait(false);
-            if (_closed || decoded is null) return;
+            var decoded = await AvaloniaArtworkCache.LoadBitmapAsync(candidates, 1440, ct).ConfigureAwait(false);
+            if (_closed || ct.IsCancellationRequested || decoded is null) return;
             Dispatcher.UIThread.Post(() =>
             {
-                if (_closed || !string.Equals(_lastHeroSource, expectedKey, StringComparison.Ordinal)) return;
+                if (_closed || ct.IsCancellationRequested || !string.Equals(_lastHeroSource, expectedKey, StringComparison.Ordinal)) return;
                 _heroShowingA = !_heroShowingA;
                 if (_heroShowingA)
                 {

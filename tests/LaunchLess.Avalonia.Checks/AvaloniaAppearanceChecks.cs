@@ -45,6 +45,7 @@ internal static class AvaloniaAppearanceChecks
                 await CheckLinuxMetadataAndEmulationParityAsync(root.FullName);
                 await CheckLinuxConnectionsParityAsync(root.FullName);
                 await CheckWizardQuickThemeAndBrowserUiAsync(root.FullName);
+                await CheckConsoleReopenPreservesCachedArtworkAsync(root.FullName);
                 CheckSidebarCategoryReorder();
                 CheckGameHoverPreviewPlacement();
                 return true;
@@ -1056,6 +1057,62 @@ internal static class AvaloniaAppearanceChecks
         var topClamped = GameHoverPreviewPlacement.ComputePosition(new Rect(300, 20, 170, 120), 314, 1440, 900, 52);
         Check(topClamped.Y >= 52 + GameHoverPreviewPlacement.Edge - 0.01,
             "Hover preview clamps below the top header bar.");
+    }
+
+    private static async Task CheckConsoleReopenPreservesCachedArtworkAsync(string root)
+    {
+        var dir = Path.Combine(root, "console-reopen");
+        Directory.CreateDirectory(dir);
+        var store = new LibraryStore(Path.Combine(dir, "library.db"));
+        await store.InitializeAsync();
+
+        var coverA = Path.Combine(dir, "cover-a.png");
+        var coverB = Path.Combine(dir, "cover-b.png");
+        WriteSolidPng(coverA, 320, 180, 48, 92, 160);
+        WriteSolidPng(coverB, 320, 180, 140, 72, 96);
+
+        var exeExt = OperatingSystem.IsWindows() ? ".exe" : "";
+        var exeA = Path.Combine(dir, "game-a" + exeExt);
+        var exeB = Path.Combine(dir, "game-b" + exeExt);
+        File.WriteAllText(exeA, "#!/bin/sh\n");
+        File.WriteAllText(exeB, "#!/bin/sh\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(exeA, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(exeB, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        await store.SaveGameAsync(new GameDraft("Alpha", "PC", exeA, "", dir, coverA, "Action", ""));
+        await store.SaveGameAsync(new GameDraft("Beta", "PC", exeB, "", dir, coverB, "RPG", ""));
+        await store.SetPreferenceAsync("controller.reducedMotion", "true");
+        await store.SetPreferenceAsync("audio.ambient.enabled", "false");
+        await store.SetPreferenceAsync(NewsFeedCatalog.PreferenceKey, "");
+
+        var paths = XdgPlatformPaths.Resolve();
+#pragma warning disable CA1416
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            var shell = new LaunchLess.App.Avalonia.ConsoleMode.ConsoleShellWindow(store, paths);
+            shell.Show();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while (shell.IsConsoleLoading && !timeout.IsCancellationRequested)
+                await Task.Delay(25, timeout.Token);
+
+            Check(!shell.IsConsoleLoading && shell.WindowState == WindowState.FullScreen && shell.CanResize,
+                $"Console attempt {attempt} exits loading cleanly into fullscreen.");
+
+            // Let hero artwork load for both games so _heroBitmapA and _heroBitmapB are both populated from AvaloniaArtworkCache.
+            await Task.Delay(250);
+            shell.HandleGamepad(GamepadNavigationAction.Right);
+            await Task.Delay(250);
+            using var frame = shell.CaptureRenderedFrame();
+            Check(frame is not null, $"Console attempt {attempt} renders cleanly without disposed cached artwork.");
+
+            shell.HandleGamepad(GamepadNavigationAction.ToggleConsole);
+            await Task.Delay(50);
+            Check(shell.IsClosed, $"Console attempt {attempt} closes cleanly when returning to Desktop.");
+        }
+#pragma warning restore CA1416
     }
 
     private static void Check(bool condition, string message)
