@@ -23,7 +23,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Resource Include="../LaunchLess.Core/Assets/Avatars/pixel-art-*.png" Link="Assets/Avatars/%(Filename)%(Extension)" />
+    <Resource Include="../LaunchLess.Core/Assets/Avatars/*.png" Link="Assets/Avatars/%(Filename)%(Extension)" />
     <Resource Include="../LaunchLess.Core/Assets/Wallpapers/*.jpg" Link="Assets/Wallpapers/%(Filename)%(Extension)" />
     <Resource Include="../LaunchLess.Core/Assets/Connections/*.svg" Link="Assets/Connections/%(Filename)%(Extension)" />
     <Resource Include="../LaunchLess.Core/Assets/Connections/amazon-games.png" Link="Assets/Connections/amazon-games.png" />

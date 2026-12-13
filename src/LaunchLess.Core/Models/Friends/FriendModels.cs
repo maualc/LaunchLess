@@ -59,8 +59,8 @@ public sealed record StoredFriendAccount(
     DateTimeOffset? FriendSinceUtc,
     DateTimeOffset? LastOnlineUtc);
 
-/// <summary>A person of the unified list: one or more platform accounts, the nickname given here and whether it is a favourite.</summary>
-public sealed record StoredFriendPerson(long Id, string? Nickname, bool IsFavorite, IReadOnlyList<StoredFriendAccount> Accounts, bool IsHidden = false);
+/// <summary>A person of the unified list: one or more platform accounts, the nickname given here, whether it is a favourite, and an optional custom avatar path.</summary>
+public sealed record StoredFriendPerson(long Id, string? Nickname, bool IsFavorite, IReadOnlyList<StoredFriendAccount> Accounts, bool IsHidden = false, string? CustomAvatarPath = null);
 
 /// <summary>A game copy of the library that a friend's game can point to.</summary>
 public sealed record FriendGameLink(long GameId, string Store, string ExternalId, string? ProviderNamespace, string Title);

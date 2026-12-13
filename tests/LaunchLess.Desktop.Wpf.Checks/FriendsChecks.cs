@@ -61,14 +61,26 @@ internal static partial class Program
         var ana = people.Single(person => person.Accounts[0].ExternalId == FriendA);
         await store.SetFriendNicknameAsync(ana.Id, "  Anita  ");
         await store.SetFriendFavoriteAsync(ana.Id, true);
+        var customPath = await LaunchLess.Core.Services.Friends.FriendCustomAvatarStorage.SaveBytesAsync(
+            store, ana.Id, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D], ".png");
+        await store.SetFriendCustomAvatarPathAsync(ana.Id, customPath);
         await store.ApplyFriendListAsync("Steam", "owner", [
             new FriendIdentity("Steam", FriendA, "Ana Renamed", "https://avatars.example/a.jpg"),
             new FriendIdentity("Steam", FriendB, "Bruno")]);
         people = await store.GetFriendPeopleAsync();
         Check(people.Count == 2 && people.All(person => person.Accounts[0].ExternalId != FriendC), "Quien deja la lista sale de ella");
         ana = people.Single(person => person.Accounts[0].ExternalId == FriendA);
-        Check(ana.Nickname == "Anita" && ana.IsFavorite && ana.Accounts[0].DisplayName == "Ana Renamed",
-            "El apodo y el favorito se conservan al leer otra vez la lista y el nombre se actualiza");
+        Check(ana.Nickname == "Anita" && ana.IsFavorite && ana.CustomAvatarPath == customPath && File.Exists(customPath) && ana.Accounts[0].DisplayName == "Ana Renamed",
+            "El apodo, el favorito y la foto personalizada se conservan al leer otra vez la lista y el nombre se actualiza");
+
+        var replacedCustomPath = await LaunchLess.Core.Services.Friends.FriendCustomAvatarStorage.SaveBytesAsync(
+            store, ana.Id, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02, 0x03, 0x04], ".png", customPath);
+        await store.SetFriendCustomAvatarPathAsync(ana.Id, replacedCustomPath);
+        Check(!File.Exists(customPath) && File.Exists(replacedCustomPath), "Reemplazar la foto personalizada elimina el archivo anterior");
+        await store.SetFriendCustomAvatarPathAsync(ana.Id, null);
+        LaunchLess.Core.Services.Friends.FriendCustomAvatarStorage.DeleteIfOwned(store, replacedCustomPath);
+        ana = (await store.GetFriendPeopleAsync()).Single(person => person.Accounts[0].ExternalId == FriendA);
+        Check(ana.CustomAvatarPath is null && !File.Exists(replacedCustomPath), "Quitar la foto personalizada limpia la ruta y el archivo");
 
         await store.SetFriendAvatarPathAsync(ana.Accounts[0].Id, "https://avatars.example/a.jpg", @"C:\avatar.img");
         await store.ApplyFriendListAsync("Steam", "owner", [

@@ -756,6 +756,7 @@
           </ItemsControl>
           <WrapPanel Margin="0,12,0,0">
             <Button x:Name="FriendDetailNicknameButton" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Click="FriendDetailNickname_Click" />
+            <Button x:Name="FriendDetailAvatarButton" Content="{loc:Loc Key=FriendsSetAvatar}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Click="FriendDetailAvatar_Click" />
             <Button x:Name="FriendDetailFavoriteButton" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Click="FriendDetailFavorite_Click" />
             <Button x:Name="FriendDetailJoinButton" Content="{loc:Loc Key=FriendsJoinWith}" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,8,6" Click="FriendDetailJoin_Click" />
           </WrapPanel>

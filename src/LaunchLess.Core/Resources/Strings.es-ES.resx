@@ -5143,6 +5143,14 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsRemoveNickname" xml:space="preserve"><value>Quitar el apodo</value></data>
   <data name="FriendsNicknamePrompt" xml:space="preserve"><value>Apodo para {0}. Solo se muestra en LaunchLess; déjalo vacío para usar el nombre de la plataforma.</value></data>
   <data name="FriendsNicknameCaption" xml:space="preserve"><value>Apodo</value></data>
+  <data name="FriendsSetAvatar" xml:space="preserve"><value>Cambiar foto…</value></data>
+  <data name="FriendsResetAvatar" xml:space="preserve"><value>Usar foto de la plataforma</value></data>
+  <data name="FriendsAvatarDialogTitle" xml:space="preserve"><value>Foto del amigo</value></data>
+  <data name="FriendsAvatarDialogSubtitle" xml:space="preserve"><value>Elige una foto personalizada para {0}. Solo se muestra en LaunchLess.</value></data>
+  <data name="FriendsAvatarUploadButton" xml:space="preserve"><value>Subir imagen…</value></data>
+  <data name="FriendsAvatarYourImagesSection" xml:space="preserve"><value>Tus imágenes</value></data>
+  <data name="FriendsAvatarBuiltInSection" xml:space="preserve"><value>Avatares incluidos</value></data>
+  <data name="FriendsAvatarGamerpicsSection" xml:space="preserve"><value>Gamerpics</value></data>
   <data name="FriendsAddFavorite" xml:space="preserve"><value>Marcar como favorito</value></data>
   <data name="FriendsRemoveFavorite" xml:space="preserve"><value>Quitar de favoritos</value></data>
   <data name="FriendsJoinWith" xml:space="preserve"><value>Unir con…</value></data>

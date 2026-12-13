@@ -7,7 +7,7 @@ namespace LaunchLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 50;
+    public const int CurrentVersion = 51;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(FileSystemPaths.Comparer);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1640,6 +1640,13 @@ public static class DatabaseMigrations
                     PRAGMA user_version=50;
                     """;
                 await emulationV50.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 51)
+            {
+                await AddColumnIfMissingAsync(connection, transaction, "FriendPeople", "CustomAvatarPath", "TEXT", ct);
+                await using var friendsV51 = Command(connection, transaction);
+                friendsV51.CommandText = "PRAGMA user_version=51;";
+                await friendsV51.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }
