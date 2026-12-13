@@ -211,17 +211,23 @@ public sealed partial class LibraryWindow
         catch { }
     }
 
+    private long? _friendDetailPersonId;
+
     private void CloseDesktopPopovers()
     {
         if (this.FindControl<Grid>("DesktopMoreOverlay") is { } more) more.IsVisible = false;
         if (this.FindControl<Grid>("AudioPopupOverlay") is { } audio) audio.IsVisible = false;
         if (this.FindControl<Grid>("FriendDetailPopupOverlay") is { } friend) friend.IsVisible = false;
+        _friendDetailPersonId = null;
     }
 
     private void FriendDetailBackdropPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.Source == sender && this.FindControl<Grid>("FriendDetailPopupOverlay") is { } overlay)
+        {
             overlay.IsVisible = false;
+            _friendDetailPersonId = null;
+        }
     }
 
     private void DesktopMoreToggleClicked(object? sender, RoutedEventArgs e)
@@ -1520,7 +1526,7 @@ public sealed partial class LibraryWindow
             btn.Click += (_, _) =>
             {
                 CloseFriendHoverPreview();
-                OpenFriendDetailPopup(captured);
+                OpenFriendDetailPopup(captured, btn);
             };
             collapsedList.Children.Add(btn);
         }
@@ -1529,7 +1535,7 @@ public sealed partial class LibraryWindow
         expandedList.Children.Clear();
         var filtered = allFriends
             .Where(f => string.IsNullOrEmpty(query)
-                || f.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || f.Matches(query)
                 || (!string.IsNullOrWhiteSpace(f.GameTitle) && f.GameTitle.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
 
@@ -1621,6 +1627,17 @@ public sealed partial class LibraryWindow
                     Foreground = isPlaying ? WindowsParityIcons.FriendPlayingBrush : mutedBrush,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
+                if (!string.IsNullOrWhiteSpace(friend.OtherNames))
+                {
+                    info.Children.Add(new TextBlock
+                    {
+                        Text = friend.OtherNames,
+                        FontSize = 11,
+                        Foreground = mutedBrush,
+                        Opacity = 0.8,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                }
 
                 var rowGrid = new Grid
                 {
@@ -1642,7 +1659,7 @@ public sealed partial class LibraryWindow
                 };
                 rowCard.PointerEntered += (_, _) => rowCard[!Border.BackgroundProperty] = this.GetResourceObservable("HoverBrush").ToBinding();
                 rowCard.PointerExited += (_, _) => rowCard.Background = Brushes.Transparent;
-                rowCard.PointerPressed += (_, _) => OpenFriendDetailPopup(captured);
+                rowCard.PointerPressed += (_, _) => OpenFriendDetailPopup(captured, rowCard);
                 itemsStack.Children.Add(rowCard);
             }
 
@@ -1790,7 +1807,7 @@ public sealed partial class LibraryWindow
         };
     }
 
-    private void OpenFriendDetailPopup(LaunchLess.Desktop.Models.Friends.FriendEntry friend)
+    private void OpenFriendDetailPopup(LaunchLess.Desktop.Models.Friends.FriendEntry friend, Control? anchor = null)
     {
         CloseFriendHoverPreview();
         var overlay = this.FindControl<Grid>("FriendDetailPopupOverlay");
@@ -1798,8 +1815,16 @@ public sealed partial class LibraryWindow
         var host = this.FindControl<StackPanel>("FriendDetailPopupHost");
         if (overlay is null || card is null || host is null) return;
 
+        if (overlay.IsVisible && _friendDetailPersonId == friend.PersonId)
+        {
+            overlay.IsVisible = false;
+            _friendDetailPersonId = null;
+            return;
+        }
+
         CloseDesktopPopovers();
-        card.Margin = new Thickness(0, 0, _friendsExpanded ? 308 : 68, 0);
+        _friendDetailPersonId = friend.PersonId;
+        var rightMargin = _friendsExpanded ? 308.0 : 68.0;
         host.Children.Clear();
 
         var palette = AvaloniaAppearanceService.Current;
@@ -1809,7 +1834,7 @@ public sealed partial class LibraryWindow
         var mutedBrush = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B3B3B3");
         var accentBrush = AvaloniaAppearanceService.Brush(palette, "AccentBrush", "#E6E6E6");
 
-        // Header: 64x64 avatar + 18px SemiBold Name + Activity
+        // Header: 64x64 avatar + 18px SemiBold Name + OtherNames + Activity
         var avatar = BuildFriendAvatarControl(friend, size: 64, dotSize: 16, raisedBrush, lineBrush, sidebarBrush, accentBrush);
         var isPlaying = friend.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Playing;
         var activityLabel = !string.IsNullOrWhiteSpace(friend.GameTitle)
@@ -1819,19 +1844,26 @@ public sealed partial class LibraryWindow
         var headerInfo = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 3,
-            Children =
-            {
-                new TextBlock { Text = friend.Name, FontSize = 18, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
-                new TextBlock
-                {
-                    Text = activityLabel,
-                    FontSize = 12.5,
-                    Foreground = isPlaying ? WindowsParityIcons.FriendPlayingBrush : mutedBrush,
-                    TextWrapping = TextWrapping.Wrap
-                }
-            }
+            Spacing = 3
         };
+        headerInfo.Children.Add(new TextBlock { Text = friend.Name, FontSize = 18, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+        if (!string.IsNullOrWhiteSpace(friend.OtherNames))
+        {
+            headerInfo.Children.Add(new TextBlock
+            {
+                Text = friend.OtherNames,
+                FontSize = 12,
+                Foreground = mutedBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+        }
+        headerInfo.Children.Add(new TextBlock
+        {
+            Text = activityLabel,
+            FontSize = 12.5,
+            Foreground = isPlaying ? WindowsParityIcons.FriendPlayingBrush : mutedBrush,
+            TextWrapping = TextWrapping.Wrap
+        });
         var headerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12, Children = { avatar, headerInfo } };
         Grid.SetColumn(headerInfo, 1);
         host.Children.Add(headerGrid);
@@ -1844,7 +1876,7 @@ public sealed partial class LibraryWindow
             if (matchedGame is not null)
             {
                 var openGameBtn = new Button { Content = "Open game", Classes = { "accent" }, Padding = new Thickness(12, 6) };
-                openGameBtn.Click += (_, _) => { overlay.IsVisible = false; OpenGameDetailView(matchedGame); };
+                openGameBtn.Click += (_, _) => { overlay.IsVisible = false; _friendDetailPersonId = null; OpenGameDetailView(matchedGame); };
                 actionButtons.Children.Add(openGameBtn);
             }
         }
@@ -1857,6 +1889,7 @@ public sealed partial class LibraryWindow
             compareBtn.Click += async (_, _) =>
             {
                 overlay.IsVisible = false;
+                _friendDetailPersonId = null;
                 if (_session is not { } session || _closed) return;
                 var dialog = new SteamLibraryComparisonWindow(session.Store, _coreServices, capturedSteamId, capturedFriendName);
                 await ShowOwnedDialogAsync(dialog);
@@ -1895,7 +1928,7 @@ public sealed partial class LibraryWindow
                     };
                     ToolTip.SetTip(chatBtn, "Open Steam Chat");
                     var friendChatName = !string.IsNullOrWhiteSpace(acc.DisplayName) ? acc.DisplayName : friend.Name;
-                    chatBtn.Click += (_, _) => { overlay.IsVisible = false; _ = OpenSteamChatAsync(friendChatName); };
+                    chatBtn.Click += (_, _) => { overlay.IsVisible = false; _friendDetailPersonId = null; _ = OpenSteamChatAsync(friendChatName); };
                     accBtns.Children.Add(chatBtn);
                 }
                 if (acc.ProfileUri is { } profileUri)
@@ -1931,10 +1964,62 @@ public sealed partial class LibraryWindow
             host.Children.Add(accStack);
         }
 
-        // Bottom actions: Favorite toggle + Close
+        // Bottom actions: Nickname + Custom picture + Favorite toggle
+        var nicknameBtn = new Button
+        {
+            Content = LocalizationService.TranslateKey(friend.HasNickname ? "FriendsChangeNickname" : "FriendsSetNickname"),
+            Padding = new Thickness(12, 6)
+        };
+        nicknameBtn.Click += async (_, _) =>
+        {
+            overlay.IsVisible = false;
+            _friendDetailPersonId = null;
+            if (_coreServices?.Friends is not { } fSvc || _closed) return;
+            var entered = await TextPromptDialog.ShowAsync(
+                this,
+                LocalizationService.TranslateKey("FriendsNicknameCaption"),
+                LocalizationService.FormatKey("FriendsNicknamePrompt", friend.PrimaryName),
+                friend.Nickname ?? "",
+                maxLength: 40);
+            if (entered is null || _closed) return;
+            await fSvc.SetNicknameAsync(friend.PersonId, entered, _closing.Token);
+            RefreshDesktopFriendsRail();
+        };
+
+        var avatarBtn = new Button
+        {
+            Content = LocalizationService.TranslateKey("FriendsSetAvatar"),
+            Padding = new Thickness(12, 6)
+        };
+        avatarBtn.Click += async (_, _) =>
+        {
+            overlay.IsVisible = false;
+            _friendDetailPersonId = null;
+            if (_session is not { } session || _coreServices?.Friends is not { } fSvc || _closed) return;
+            var picked = await FriendAvatarPickerWindow.ShowAsync(this, session.Store, friend);
+            if (picked is null || _closed) return;
+            if (picked.ResetToPlatform)
+            {
+                await fSvc.SetCustomAvatarAsync(friend.PersonId, null, _closing.Token);
+            }
+            else if (picked.SelectedBytes is { Length: > 0 } bytes)
+            {
+                var savedPath = await LaunchLess.Core.Services.Friends.FriendCustomAvatarStorage.SaveBytesAsync(
+                    session.Store, friend.PersonId, bytes, picked.Extension ?? ".png", friend.CustomAvatarPath, _closing.Token);
+                await fSvc.SetCustomAvatarAsync(friend.PersonId, savedPath, _closing.Token);
+            }
+            else if (!string.IsNullOrWhiteSpace(picked.SourceFilePath) && File.Exists(picked.SourceFilePath))
+            {
+                var savedPath = await LaunchLess.Core.Services.Friends.FriendCustomAvatarStorage.SaveFileAsync(
+                    session.Store, friend.PersonId, picked.SourceFilePath, friend.CustomAvatarPath, _closing.Token);
+                await fSvc.SetCustomAvatarAsync(friend.PersonId, savedPath, _closing.Token);
+            }
+            RefreshDesktopFriendsRail();
+        };
+
         var favBtn = new Button
         {
-            Content = friend.IsFavorite ? "★ Favorite" : "☆ Add favorite",
+            Content = LocalizationService.TranslateKey(friend.IsFavorite ? "FriendsRemoveFavorite" : "FriendsAddFavorite"),
             Padding = new Thickness(12, 6)
         };
         favBtn.Click += async (_, _) =>
@@ -1943,12 +2028,42 @@ public sealed partial class LibraryWindow
             {
                 await fSvc.SetFavoriteAsync(friend.PersonId, !friend.IsFavorite, _closing.Token);
                 overlay.IsVisible = false;
+                _friendDetailPersonId = null;
                 RefreshDesktopFriendsRail();
             }
         };
-        host.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { favBtn } });
+        host.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { nicknameBtn, avatarBtn, favBtn } });
 
         overlay.IsVisible = true;
+        PositionFriendDetailCard(overlay, card, anchor, rightMargin);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (overlay.IsVisible && _friendDetailPersonId == friend.PersonId)
+                PositionFriendDetailCard(overlay, card, anchor, rightMargin);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void PositionFriendDetailCard(Grid overlay, Border card, Control? anchor, double rightMargin)
+    {
+        const double edge = 8;
+        card.VerticalAlignment = VerticalAlignment.Top;
+        card.Measure(new Size(card.Width > 0 ? card.Width : 340, double.PositiveInfinity));
+        var cardHeight = card.Bounds.Height > 0 ? card.Bounds.Height : card.DesiredSize.Height;
+        if (cardHeight <= 0) cardHeight = 260;
+
+        var overlayHeight = overlay.Bounds.Height > 0 ? overlay.Bounds.Height : Bounds.Height;
+        var headerHeight = this.FindControl<Border>("LibraryHeader")?.Bounds.Height ?? 52;
+        var minTop = headerHeight + edge;
+        var maxTop = Math.Max(minTop, overlayHeight - cardHeight - edge);
+
+        double desiredTop;
+        if (anchor is not null && anchor.TranslatePoint(new Point(0, 0), overlay) is { } origin)
+            desiredTop = origin.Y;
+        else
+            desiredTop = minTop + Math.Max(0, (maxTop - minTop) / 2);
+
+        var clampedTop = Math.Clamp(desiredTop, minTop, maxTop);
+        card.Margin = new Thickness(0, clampedTop, rightMargin, 0);
     }
 
     private void EnsureVisibleGridCoversLoaded()

@@ -292,8 +292,9 @@ public sealed partial class LibraryWindow
         {
             if (!e.GetCurrentPoint(card).Properties.IsLeftButtonPressed) return;
             e.Handled = true;
+            var anchor = _friendHoverTarget;
             CloseFriendHoverPreview();
-            OpenFriendDetailPopup(friend);
+            OpenFriendDetailPopup(friend, anchor);
         };
         return card;
     }

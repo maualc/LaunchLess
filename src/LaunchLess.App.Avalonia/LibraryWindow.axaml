@@ -1022,8 +1022,8 @@
     <!-- Friend Detail Popup Overlay (1:1 WPF FriendDetailPopup: 340px card anchored left of Friends rail) -->
     <Grid x:Name="FriendDetailPopupOverlay" Grid.RowSpan="3" IsVisible="False" Background="#01000000"
           PointerPressed="FriendDetailBackdropPressed">
-      <Border x:Name="FriendDetailPopupCard" Width="340" HorizontalAlignment="Right" VerticalAlignment="Center"
-              Margin="0,0,308,0" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+      <Border x:Name="FriendDetailPopupCard" Width="340" HorizontalAlignment="Right" VerticalAlignment="Top"
+              Margin="0,60,308,0" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
               BorderThickness="1" CornerRadius="8" Padding="16,16,16,12" BoxShadow="0 6 24 0 #66000000">
         <StackPanel x:Name="FriendDetailPopupHost" Spacing="12" />
       </Border>
