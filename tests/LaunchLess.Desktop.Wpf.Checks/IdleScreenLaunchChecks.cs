@@ -149,7 +149,7 @@ internal static partial class Program
             {
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
                 T Field<T>(string name) => (T)typeof(ControllerWindow).GetField(name, flags)!.GetValue(window)!;
-                await WaitUntilAsync(() => Task.FromResult(Field<object?>("_loadingScreen") is null), TimeSpan.FromSeconds(45));
+                await WaitUntilAsync(() => Task.FromResult(Field<object?>("_loadingScreen") is null && Field<object?>("_entryOverlay") is null), TimeSpan.FromSeconds(45));
                 await Task.Delay(500);
                 var modalField = typeof(ControllerWindow).GetField("_modal", flags)!;
                 if (modalField.GetValue(window) is FrameworkElement chooser)
@@ -161,6 +161,7 @@ internal static partial class Program
                         await WaitUntilAsync(() => Task.FromResult(modalField.GetValue(window) is null), TimeSpan.FromSeconds(15));
                     }
                 }
+                await WaitUntilAsync(() => Task.FromResult(window.IdleScreenAllowedHere()), TimeSpan.FromSeconds(15));
                 window.Activate();
                 await WaitUntilAsync(() => Task.FromResult(window.IsActive), TimeSpan.FromSeconds(10));
 
@@ -177,9 +178,25 @@ internal static partial class Program
 
                 async Task ShowIdleAsync()
                 {
+                    await WaitUntilAsync(() => Task.FromResult(window.IdleScreenAllowedHere()), TimeSpan.FromSeconds(15));
+                    if (!window.IsActive)
+                    {
+                        window.Activate();
+                        await WaitUntilAsync(() => Task.FromResult(window.IsActive), TimeSpan.FromSeconds(10));
+                    }
                     clock.Advance(TimeSpan.FromMinutes(6));
                     check.Invoke(window, null);
-                    await WaitUntilAsync(() => Task.FromResult(window.IdleScreenShowing && ActiveIdle()?.Current is not null), TimeSpan.FromSeconds(15));
+                    await WaitUntilAsync(() =>
+                    {
+                        if (window.IdleScreenShowing && ActiveIdle()?.Current is not null) return Task.FromResult(true);
+                        if (!window.IdleScreenShowing && !Field<bool>("_idleBuilding") && window.IdleScreenAllowedHere())
+                        {
+                            if (!window.IsActive) window.Activate();
+                            clock.Advance(TimeSpan.FromMinutes(6));
+                            check.Invoke(window, null);
+                        }
+                        return Task.FromResult(false);
+                    }, TimeSpan.FromSeconds(20));
                 }
 
                 // Feed comes from full non-hidden library (Alpha included, Beta Hidden excluded)

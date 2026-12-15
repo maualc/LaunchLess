@@ -330,6 +330,7 @@ internal sealed partial class OffersWindow : Window
     internal int TotalFilteredCount => _filteredMatches.Length;
     internal int TotalPages => _filteredMatches.Length == 0 ? 1 : (int)Math.Ceiling(_filteredMatches.Length / (double)_pageSize);
     internal int CurrentPageItemCount => _currentPageRows.Length;
+    internal OfferRow? SelectedOfferRow => _selectedRow;
 
     internal void SetPageSize(int pageSize)
     {

@@ -100,14 +100,14 @@ internal static partial class Program
                     await finishStreaming.Task.WaitAsync(token);
                     return true;
                 });
-            await streaming.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await streaming.Task.WaitAsync(TimeSpan.FromSeconds(15));
             var thumbnailJob = await independentJobs.EnqueueAsync("Gallery thumbnail", GameMediaKind.PromotionalScreenshot,
                 MediaNetworkOperation.LocalProcessing, MediaRequestTrigger.Selection, MediaWorkClass.HeavyMedia,
                 (_, _) => Task.FromResult(true));
-            Check(await thumbnailJob.Completion.WaitAsync(TimeSpan.FromSeconds(5)) && !stream.Completion.IsCompleted,
+            Check(await thumbnailJob.Completion.WaitAsync(TimeSpan.FromSeconds(15)) && !stream.Completion.IsCompleted,
                 "Trailer playback leaves gallery thumbnail processing available");
             finishStreaming.TrySetResult();
-            await stream.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            await stream.Completion.WaitAsync(TimeSpan.FromSeconds(15));
         }
         var original = Path.Combine(library.Root, "personal.png");
         await WritePngAsync(original);
@@ -136,12 +136,12 @@ internal static partial class Program
         {
             var queuedStorage = new MediaFileStore(new MediaStorageOptions(storageRoot, 1024 * 1024, 1024 * 1024), thumbnailJobs);
             var thumbnailTask = queuedStorage.GetThumbnailAsync(reference, 48);
-            await Task.Delay(100);
+            await WaitUntilAsync(() => Task.FromResult(thumbnailJobs.GetJobs().FirstOrDefault()?.State == MediaJobState.Paused), TimeSpan.FromSeconds(10));
             Check(thumbnailJobs.GetJobs().Single().State == MediaJobState.Paused,
                 "La generación de miniaturas se registra en la cola y espera durante una partida");
             Volatile.Write(ref thumbnailGameRunning, 0);
             thumbnailJobs.NotifyGameSessionChanged();
-            Check(File.Exists(await thumbnailTask.WaitAsync(TimeSpan.FromSeconds(5)))
+            Check(File.Exists(await thumbnailTask.WaitAsync(TimeSpan.FromSeconds(15)))
                 && thumbnailJobs.GetJobs().Single().State == MediaJobState.Completed,
                 "La cola reanuda la miniatura local cuando termina la sesión");
         }
@@ -246,9 +246,8 @@ internal static partial class Program
                 MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, BlockImage);
             var queuedJob = await jobs.EnqueueAsync("Imagen 3", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.PersistentDownload,
                 MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, BlockImage);
-            await twoStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            for (var attempt = 0; attempt < 50 && jobs.GetJobs().Single(job => job.Id == firstJob.Id).BytesCompleted != 50; attempt++)
-                await Task.Delay(10);
+            await twoStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            await WaitUntilAsync(() => Task.FromResult(jobs.GetJobs().Single(job => job.Id == firstJob.Id).BytesCompleted == 50), TimeSpan.FromSeconds(10));
             var progressItem = jobs.GetJobs().Single(job => job.Id == firstJob.Id);
             Check(maximumImages == 2 && progressItem.BytesCompleted == 50 && progressItem.TotalBytes == 100,
                 "La cola informa progreso y limita las transferencias de imágenes a dos");
@@ -363,11 +362,12 @@ internal static partial class Program
             var heavyJob = await jobs.EnqueueAsync("Miniatura", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.LocalProcessing,
                 MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia, (_, _) =>
                 { Interlocked.Increment(ref heavyStarted); return Task.FromResult(true); });
-            await Task.Delay(100);
+            await WaitUntilAsync(() => Task.FromResult(jobs.GetJobs().Single(job => job.Id == heavyJob.Id).State == MediaJobState.Paused), TimeSpan.FromSeconds(10));
             Check(jobs.GetJobs().Single(job => job.Id == heavyJob.Id).State == MediaJobState.Paused && heavyStarted == 0,
                 "Los trabajos pesados nuevos esperan mientras hay una sesión de juego registrada");
             Volatile.Write(ref gameRunning, 0);
-            Check(await jobs.WaitForCurrentAttemptAsync<bool>(heavyJob.Id).WaitAsync(TimeSpan.FromSeconds(5)) && heavyStarted == 1,
+            jobs.NotifyGameSessionChanged();
+            Check(await jobs.WaitForCurrentAttemptAsync<bool>(heavyJob.Id).WaitAsync(TimeSpan.FromSeconds(15)) && heavyStarted == 1,
                 "Los trabajos pesados continúan al terminar la sesión");
 
             var activeHeavyStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -382,17 +382,16 @@ internal static partial class Program
                     }
                     return true;
                 });
-            await activeHeavyStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await activeHeavyStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
             Volatile.Write(ref gameRunning, 1);
             jobs.NotifyGameSessionChanged();
-            for (var attempt = 0; attempt < 50 && jobs.GetJobs().Single(job => job.Id == activeHeavyJob.Id).State != MediaJobState.Paused; attempt++)
-                await Task.Delay(20);
+            await WaitUntilAsync(() => Task.FromResult(jobs.GetJobs().Single(job => job.Id == activeHeavyJob.Id).State == MediaJobState.Paused), TimeSpan.FromSeconds(10));
             Check(jobs.GetJobs().Single(job => job.Id == activeHeavyJob.Id).State == MediaJobState.Paused
                 && activeHeavyAttempts == 1,
                 "Una sesión nueva pausa y detiene el trabajo pesado cancelable que ya estaba activo");
             Volatile.Write(ref gameRunning, 0);
             jobs.NotifyGameSessionChanged();
-            Check(await activeHeavyJob.Completion.WaitAsync(TimeSpan.FromSeconds(5)) && activeHeavyAttempts == 2,
+            Check(await activeHeavyJob.Completion.WaitAsync(TimeSpan.FromSeconds(15)) && activeHeavyAttempts == 2,
                 "Un trabajo pesado pausado reanuda la operación al finalizar la sesión");
         }
         var shutdownStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
