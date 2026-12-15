@@ -276,6 +276,39 @@ internal static class LinuxProcfs
         return null;
     }
 
+    public static string? TryFindScopeCgroupDirectory(string scopeUnit, string? ownCgroup = null, string cgroupMount = "/sys/fs/cgroup")
+    {
+        if (string.IsNullOrWhiteSpace(scopeUnit)) return null;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(ownCgroup))
+            {
+                var parent = Path.GetDirectoryName(ownCgroup.TrimEnd('/'));
+                if (!string.IsNullOrWhiteSpace(parent))
+                {
+                    var sibling = Path.Combine(parent, scopeUnit);
+                    if (!string.Equals(sibling, ownCgroup, StringComparison.Ordinal) && Directory.Exists(sibling))
+                        return sibling;
+                }
+            }
+            var uid = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { } runtime
+                && runtime.StartsWith("/run/user/", StringComparison.Ordinal)
+                ? runtime["/run/user/".Length..].Trim('/')
+                : null;
+            if (!string.IsNullOrWhiteSpace(uid) && uid.All(char.IsAsciiDigit))
+            {
+                var userService = Path.Combine(cgroupMount, "user.slice", $"user-{uid}.slice", $"user@{uid}.service");
+                foreach (var candidate in new[] { Path.Combine(userService, "app.slice", scopeUnit), Path.Combine(userService, scopeUnit) })
+                {
+                    if (!string.Equals(candidate, ownCgroup, StringComparison.Ordinal) && Directory.Exists(candidate))
+                        return candidate;
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
     public static IReadOnlyList<LinuxProcessIdentity> ReadCgroupProcesses(string cgroupDirectory)
     {
         var procsFile = Path.Combine(cgroupDirectory, "cgroup.procs");

@@ -26,13 +26,16 @@ public sealed class LinuxGameSession : IAsyncDisposable
     private readonly string? _steamInstallDirectory;
     private readonly bool _isolated;
     private readonly string? _runtimeDirectory;
-    private readonly string? _cgroupDirectory;
+    private readonly string? _scopeUnit;
+    private readonly string? _ownCgroup;
+    private string? _cgroupDirectory;
     private Process? _guard;
     private bool _cgroupFrozen;
     private int _disposing;
+    private static int _systemdUserScopeSupport = -1; // -1 unknown, 0 unsupported, 1 supported
 
     private LinuxGameSession(Process process, bool isolated, LibraryStore store, long sessionId, GameCopy copy,
-        LinuxEmulatedLaunchContext? emulation, string? runtimeDirectory, string? cgroupDirectory)
+        LinuxEmulatedLaunchContext? emulation, string? runtimeDirectory, string? scopeUnit, string? ownCgroup, string? cgroupDirectory)
     {
         _process = process;
         _rootPid = process.Id;
@@ -41,6 +44,8 @@ public sealed class LinuxGameSession : IAsyncDisposable
         _rootSessionId = rootIdentity?.Session ?? process.Id;
         _isolated = isolated;
         _runtimeDirectory = runtimeDirectory;
+        _scopeUnit = scopeUnit;
+        _ownCgroup = ownCgroup;
         _cgroupDirectory = cgroupDirectory;
         GameId = copy.GameId;
         GameCopyId = copy.Id;
@@ -77,8 +82,10 @@ public sealed class LinuxGameSession : IAsyncDisposable
     public bool IsObservedSteamSession { get; }
     public Task<LinuxGameSessionResult> Completion { get; }
     internal Task LauncherExited { get; }
-    public bool CanPause => (_isolated || _cgroupDirectory is not null) && !Completion.IsCompleted;
+    public bool CanPause => (_isolated || ResolveScopeCgroupDirectory() is not null) && !Completion.IsCompleted;
     public bool IsPaused => _cgroupFrozen || Volatile.Read(ref _guard) is not null;
+    internal bool IsCgroupFrozen => _cgroupFrozen;
+    internal string? CgroupDirectory => ResolveScopeCgroupDirectory();
     public TimeSpan ElapsedPlayed { get { lock (_playClock) return _played.Elapsed; } }
     public LinuxEmulatedLaunchContext? Emulation { get; }
 
@@ -114,17 +121,20 @@ public sealed class LinuxGameSession : IAsyncDisposable
         var originalArgs = launch.ArgumentList.ToArray();
         var originalWorkDir = launch.WorkingDirectory;
         var scopeUnit = TryWrapSystemdScope(launch, copy.Id);
-        var isolated = scopeUnit is not null || IsolateProcess(launch);
+        var isolated = scopeUnit is null && IsolateProcess(launch);
+        var ownCgroup = scopeUnit is not null ? LinuxProcfs.TryFindCgroupDirectory(Environment.ProcessId) : null;
         var sessionId = await store.StartSessionAsync(copy.GameId, copy.Id, cancellationToken).ConfigureAwait(false);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             var process = Process.Start(launch) ?? throw new InvalidOperationException("The game did not start.");
-            var cgroupDir = scopeUnit is not null ? LinuxProcfs.TryFindCgroupDirectory(process.Id) : null;
-            LinuxEmulatedLaunchContext? emuContext = string.Equals(copy.Store, "Emulador", StringComparison.OrdinalIgnoreCase)
-                ? new LinuxEmulatedLaunchContext(originalExe, originalArgs, originalWorkDir, copy.ExternalId, process.Id, isolated)
+            var cgroupDir = scopeUnit is not null
+                ? await WaitForScopeCgroupDirectoryAsync(process, scopeUnit, ownCgroup, cancellationToken).ConfigureAwait(false)
                 : null;
-            return new(process, isolated, store, sessionId, copy, emuContext, runtimeDirectory, cgroupDir);
+            LinuxEmulatedLaunchContext? emuContext = string.Equals(copy.Store, "Emulador", StringComparison.OrdinalIgnoreCase)
+                ? new LinuxEmulatedLaunchContext(originalExe, originalArgs, originalWorkDir, copy.ExternalId, process.Id, isolated || cgroupDir is not null)
+                : null;
+            return new(process, isolated, store, sessionId, copy, emuContext, runtimeDirectory, scopeUnit, ownCgroup, cgroupDir);
         }
         catch
         {
@@ -183,12 +193,8 @@ public sealed class LinuxGameSession : IAsyncDisposable
 
     internal static string? TryWrapSystemdScope(ProcessStartInfo launch, long copyId, bool forceDisable = false)
     {
-        if (forceDisable || File.Exists("/.flatpak-info")) return null;
+        if (forceDisable || !CanUseSystemdUserScope()) return null;
         const string systemdRun = "/usr/bin/systemd-run";
-        var xdgRuntime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-        if (!File.Exists(systemdRun) || string.IsNullOrWhiteSpace(xdgRuntime)
-            || !Directory.Exists(Path.Combine(xdgRuntime, "systemd")))
-            return null;
         var unit = $"launchless-game-{copyId}-{Guid.NewGuid().ToString("N")[..8]}.scope";
         var executable = launch.FileName;
         var arguments = launch.ArgumentList.ToArray();
@@ -202,6 +208,97 @@ public sealed class LinuxGameSession : IAsyncDisposable
         launch.ArgumentList.Add(executable);
         foreach (var argument in arguments) launch.ArgumentList.Add(argument);
         return unit;
+    }
+
+    private static bool CanUseSystemdUserScope()
+    {
+        var cached = Volatile.Read(ref _systemdUserScopeSupport);
+        if (cached >= 0) return cached == 1;
+        var supported = ProbeSystemdUserScope();
+        Volatile.Write(ref _systemdUserScopeSupport, supported ? 1 : 0);
+        return supported;
+    }
+
+    private static bool ProbeSystemdUserScope()
+    {
+        if (File.Exists("/.flatpak-info")) return false;
+        const string systemdRun = "/usr/bin/systemd-run";
+        const string trueBin = "/bin/true";
+        var xdgRuntime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+        if (!File.Exists(systemdRun) || !File.Exists(trueBin) || string.IsNullOrWhiteSpace(xdgRuntime)
+            || !Directory.Exists(Path.Combine(xdgRuntime, "systemd"))
+            || (!File.Exists(Path.Combine(xdgRuntime, "bus"))
+                && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS"))))
+            return false;
+        try
+        {
+            var probe = new ProcessStartInfo(systemdRun)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            probe.ArgumentList.Add("--user");
+            probe.ArgumentList.Add("--scope");
+            probe.ArgumentList.Add("--quiet");
+            probe.ArgumentList.Add("--");
+            probe.ArgumentList.Add(trueBin);
+            using var proc = Process.Start(probe);
+            if (proc is null) return false;
+            if (!proc.WaitForExit(2000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                return false;
+            }
+            return proc.ExitCode == 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<string?> WaitForScopeCgroupDirectoryAsync(Process process, string scopeUnit, string? ownCgroup, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            var candidate = FindScopeCgroupDirectory(process, scopeUnit, ownCgroup);
+            if (candidate is not null) return candidate;
+            bool exited;
+            try { exited = process.HasExited; }
+            catch (InvalidOperationException) { exited = true; }
+            if (exited) break;
+            await Task.Delay(10, ct).ConfigureAwait(false);
+        }
+        return FindScopeCgroupDirectory(process, scopeUnit, ownCgroup);
+    }
+
+    private static string? FindScopeCgroupDirectory(Process? process, string scopeUnit, string? ownCgroup)
+    {
+        if (process is not null)
+        {
+            try
+            {
+                if (!process.HasExited
+                    && LinuxProcfs.TryFindCgroupDirectory(process.Id) is { } procCgroup
+                    && !string.Equals(procCgroup, ownCgroup, StringComparison.Ordinal)
+                    && procCgroup.EndsWith(scopeUnit, StringComparison.Ordinal))
+                {
+                    return procCgroup;
+                }
+            }
+            catch (InvalidOperationException) { }
+        }
+        return LinuxProcfs.TryFindScopeCgroupDirectory(scopeUnit, ownCgroup);
+    }
+
+    private string? ResolveScopeCgroupDirectory()
+    {
+        if (_cgroupDirectory is not null) return _cgroupDirectory;
+        if (_scopeUnit is null) return null;
+        var found = FindScopeCgroupDirectory(_process, _scopeUnit, _ownCgroup);
+        if (found is not null) _cgroupDirectory = found;
+        return found;
     }
 
     private static bool IsolateProcess(ProcessStartInfo launch)
@@ -241,7 +338,7 @@ public sealed class LinuxGameSession : IAsyncDisposable
             if (LinuxSuspensionGuard.HasQuickResumeBlockingProcess(enriched, out var antiCheat))
                 throw new InvalidOperationException($"Quick Resume is blocked while anti-cheat ({antiCheat}) is running.");
 
-            if (_cgroupDirectory is not null && LinuxSuspensionGuard.TrySetCgroupFrozen(_cgroupDirectory, frozen: true))
+            if (ResolveScopeCgroupDirectory() is { } cgroupDir && LinuxSuspensionGuard.TrySetCgroupFrozen(cgroupDir, frozen: true))
             {
                 _cgroupFrozen = true;
                 PersistPausedState(group);
@@ -309,10 +406,12 @@ public sealed class LinuxGameSession : IAsyncDisposable
 
     private IReadOnlyList<LinuxProcessIdentity> EnumerateTrackedIdentities()
     {
-        if (_cgroupDirectory is not null)
+        if (ResolveScopeCgroupDirectory() is { } cgroupDir)
         {
-            var cgroupProcs = LinuxProcfs.ReadCgroupProcesses(_cgroupDirectory);
-            if (cgroupProcs.Count > 0) return cgroupProcs;
+            var cgroupProcs = LinuxProcfs.ReadCgroupProcesses(cgroupDir)
+                .Where(p => p.Id != Environment.ProcessId)
+                .ToArray();
+            if (cgroupProcs.Length > 0) return cgroupProcs;
         }
         if (IsObservedSteamSession)
         {
@@ -399,7 +498,7 @@ public sealed class LinuxGameSession : IAsyncDisposable
             try
             {
                 using var timer = new PeriodicTimer(PollInterval);
-                while (!process.HasExited || ((_isolated || _cgroupDirectory is not null) && EnumerateTrackedIdentities().Count > 0))
+                while (!process.HasExited || ((_isolated || ResolveScopeCgroupDirectory() is not null) && EnumerateTrackedIdentities().Count > 0))
                 {
                     if (elapsed.Elapsed >= nextCheckpoint)
                     {
