@@ -102,8 +102,10 @@ public sealed class LinuxPlatform : ILaunchLessPlatform, IShellIntegration, IDis
         var treeInfo = LinuxProcfs.EnumerateProcessTreeInfo(rootPid);
         if (LinuxSuspensionGuard.HasQuickResumeBlockingProcess(treeInfo))
             return Task.FromResult(false);
+        var ownCgroup = LinuxProcfs.TryFindCgroupDirectory(Environment.ProcessId);
         var cgroup = LinuxProcfs.TryFindCgroupDirectory(rootPid);
-        if (cgroup is not null && LinuxSuspensionGuard.TrySetCgroupFrozen(cgroup, true))
+        if (cgroup is not null && !string.Equals(cgroup, ownCgroup, StringComparison.Ordinal)
+            && LinuxSuspensionGuard.TrySetCgroupFrozen(cgroup, true))
             return Task.FromResult(true);
         var count = 0;
         foreach (var proc in LinuxProcfs.ReadProcessTree(rootPid))
@@ -117,8 +119,10 @@ public sealed class LinuxPlatform : ILaunchLessPlatform, IShellIntegration, IDis
 
     public Task<bool> ResumeAsync(int rootPid, CancellationToken ct = default)
     {
+        var ownCgroup = LinuxProcfs.TryFindCgroupDirectory(Environment.ProcessId);
         var cgroup = LinuxProcfs.TryFindCgroupDirectory(rootPid);
-        if (cgroup is not null && LinuxSuspensionGuard.TrySetCgroupFrozen(cgroup, false))
+        if (cgroup is not null && !string.Equals(cgroup, ownCgroup, StringComparison.Ordinal)
+            && LinuxSuspensionGuard.TrySetCgroupFrozen(cgroup, false))
             return Task.FromResult(true);
         var count = 0;
         foreach (var proc in LinuxProcfs.ReadProcessTree(rootPid))

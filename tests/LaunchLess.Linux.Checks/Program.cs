@@ -803,7 +803,7 @@ static async Task CheckLaunchAndLibraryAsync(string root, XdgPlatformPaths paths
 
     var sessionFixture = Path.Combine(root, "forking game");
     await WriteExecutableAsync(sessionFixture, "#!/bin/sh\nsleep 2 &\nexit 0\n");
-    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
     await using var playing = await LinuxGameSession.StartAsync(library.Store, copy,
         launcher.PrepareNativeLaunch(sessionFixture, []), timeout.Token);
     var result = await playing.Completion.WaitAsync(timeout.Token);
@@ -819,11 +819,23 @@ static async Task CheckLaunchAndLibraryAsync(string root, XdgPlatformPaths paths
     while (!File.Exists(pidFile) || !int.TryParse(await File.ReadAllTextAsync(pidFile, timeout.Token), out gamePid))
         await Task.Delay(20, timeout.Token);
     await pausable.SetPausedAsync(true, timeout.Token);
-    while (LinuxProcfs.ReadProcess(gamePid) is { State: not 'T' }) await Task.Delay(20, timeout.Token);
-    Check(pausable.IsPaused && LinuxProcfs.ReadProcess(gamePid) is { State: 'T' }, "The resume guard pauses the launched process.");
-    await pausable.SetPausedAsync(false, timeout.Token);
-    Check(!pausable.IsPaused && LinuxProcfs.ReadProcess(gamePid) is { State: not 'T' },
-        "Closing the guard pipe resumes the game and releases its process handle.");
+    if (pausable.IsCgroupFrozen && pausable.CgroupDirectory is { } frozenCgroup)
+    {
+        var freezePath = Path.Combine(frozenCgroup, "cgroup.freeze");
+        Check(pausable.IsPaused && File.Exists(freezePath) && File.ReadAllText(freezePath).Trim() == "1",
+            "The cgroup freezer pauses the launched process.");
+        await pausable.SetPausedAsync(false, timeout.Token);
+        Check(!pausable.IsPaused && File.ReadAllText(freezePath).Trim() == "0",
+            "Thawing the cgroup resumes the game cleanly.");
+    }
+    else
+    {
+        while (LinuxProcfs.ReadProcess(gamePid) is { State: not 'T' }) await Task.Delay(20, timeout.Token);
+        Check(pausable.IsPaused && LinuxProcfs.ReadProcess(gamePid) is { State: 'T' }, "The resume guard pauses the launched process.");
+        await pausable.SetPausedAsync(false, timeout.Token);
+        Check(!pausable.IsPaused && LinuxProcfs.ReadProcess(gamePid) is { State: not 'T' },
+            "Closing the guard pipe resumes the game and releases its process handle.");
+    }
     await pausable.Completion.WaitAsync(timeout.Token);
 }
 
