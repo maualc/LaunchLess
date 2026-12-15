@@ -222,6 +222,7 @@ internal static class Phase0ParityChecks
             RefreshToken = "ref",
             ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1)
         };
+        await new ProtectedEpicSessionStore(store, protector).SaveAsync(auth, ct).ConfigureAwait(false);
 
         var itemA = new EpicLibraryItem("ns", "cat-a", "AppA", "PUBLIC", "Game Alpha");
         var itemB = new EpicLibraryItem("ns", "cat-b", "AppB", "PUBLIC", "Game Beta");
@@ -262,7 +263,7 @@ internal static class Phase0ParityChecks
               exit 0
             fi
             exit 0
-            """, ct).ConfigureAwait(false);
+            """.ReplaceLineEndings("\n"), ct).ConfigureAwait(false);
         File.SetUnixFileMode(legendaryScript, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         await using var queue = new LinuxDownloadQueue(store, new StaticEpicSessionStore(auth), protector,
