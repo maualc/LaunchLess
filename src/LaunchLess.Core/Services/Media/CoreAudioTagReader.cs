@@ -96,13 +96,14 @@ public static partial class CoreAudioTagReader
     public static string GetFileNameTitle(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+        var normalized = path.Trim().Replace('\\', '/');
         try
         {
-            return Path.GetFileNameWithoutExtension(path.Trim());
+            return Path.GetFileNameWithoutExtension(normalized);
         }
         catch (ArgumentException)
         {
-            return path.Trim();
+            return normalized;
         }
     }
 
