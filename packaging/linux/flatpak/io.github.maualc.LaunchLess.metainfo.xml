@@ -24,6 +24,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.18.1" date="2026-12-15">
+      <description>
+        <p>Cross-platform Desktop and Console polish: platform icons and playtime labels on library cards, hover previews for covers and collapsed friends, custom friend profile pictures, sidebar category reordering, command palette covers, Featured Offers carousel improvements, Linux Console Home rail virtualization and backdrop caching, full storefront sign-ins and sync progress in Linux Connections, and reliable reopening of Linux Console mode.</p>
+      </description>
+    </release>
     <release version="0.18.0" date="2026-12-07">
       <description>
         <p>First full Linux release supporting Ubuntu 24.04+ LTS, Fedora 41/42+, and CachyOS with Avalonia UI, Steam/Epic/GOG/Amazon/itch.io/Emulation integration, umu-launcher + GE-Proton manager, PipeWire per-game mixer, Console Mode, Game Overlay, and Gamescope session.</p>

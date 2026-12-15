@@ -15,4 +15,6 @@ artifacts/
 *.log.previous
 logs/
 *.dmp
+AGENTS.md
+PLAN_1.0.0.md
 

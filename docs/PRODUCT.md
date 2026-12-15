@@ -1,7 +1,5 @@
 # Product
 
-<!-- impeccable:product-schema 1 -->
-
 ## Platform
 
 windows, linux
@@ -21,7 +19,7 @@ LaunchLess brings a player's PC games into one locally controlled library, lets 
 ## Capabilities and Constraints
 
 - Initial deliveries focus on a local library and then add verified storefront integrations by phase.
-- The storefront client remains responsible for installation, updates, authentication, and DRM where needed.
+- Integrated downloads are supported for Epic Games (`legendary`), GOG (`gogdl`), and Amazon Games (`nile`); for other storefronts, the official client remains responsible for installation, updates, authentication, and DRM where needed.
 - Storefronts and emulators may expose different amounts of ownership, playtime, and achievement data.
 - Equivalent editions can be grouped across stores; remasters and console versions remain separate by default.
 - Aggregated playtime sums each copy's authoritative store counter, or locally tracked sessions when no store counter exists, without counting the same sessions twice.

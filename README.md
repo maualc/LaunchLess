@@ -26,7 +26,8 @@
   <a href="#themes-wallpapers--avatars">Themes &amp; Wallpapers</a> ·
   <a href="#building-from-source">Building</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="docs/releases/">Release notes</a>
+  <a href="docs/releases/">Release notes</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 ## Install
@@ -215,11 +216,12 @@ The portable archive includes `launchless-gamescope-session`. Run it to start Co
 - [Architecture](docs/ARCHITECTURE.md) — application layers, SQLite schema, service boundaries, and build pipeline
 - [Design system](docs/DESIGN.md) — visual tokens, typography, spacing, and component rules
 - [Product overview](docs/PRODUCT.md) — product purpose, capabilities, and constraints
-- [Release notes](docs/releases/) — historical release notes by version
+- [Release notes](docs/releases/) — release notes by version (0.18.0+)
+- [Contributing](CONTRIBUTING.md) — how to report issues, suggest ideas, and contribute
 
 ## Development
 
-LaunchLess is developed primarily on the `development` branch as a local-first cross-platform Windows and Linux gaming library shared publicly for anyone who wants a fast launcher without mandatory cloud accounts. Bug reports and ideas are welcome via GitHub Issues; features ship once their behavior and provider boundaries are verified.
+LaunchLess is a personal project developed primarily on the `development` branch and shared publicly for anyone who wants a fast, local-first Windows and Linux game library without mandatory cloud accounts. It continues to receive updates and improvements little by little over time. Bug reports, ideas, and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 ## Credits
 
