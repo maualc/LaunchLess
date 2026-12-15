@@ -72,6 +72,8 @@ internal sealed class ConnectionsWindow : Window
     private string[] _renderedPlatformOrder = [];
     private bool _hasRetroAchievementsCard;
     private bool _busy;
+    private readonly ProgressBar _progress = new() { Height = 3, IsVisible = false };
+    private readonly StackPanel _feedback = new() { Spacing = 6, Margin = new Thickness(30, 8, 30, 14), IsVisible = false };
 
     public IReadOnlyList<string> PlatformCardOrder => _renderedPlatformOrder;
     public bool HasRetroAchievementsCard => _hasRetroAchievementsCard;
@@ -173,6 +175,7 @@ internal sealed class ConnectionsWindow : Window
         CancellationTokenSource? syncAllCts = null;
         syncAllAchBtn.Click += async (_, _) =>
         {
+            if (_busy) return;
             syncAllCts?.Dispose();
             syncAllCts = new CancellationTokenSource();
             cancelSyncBtn.IsEnabled = true;
@@ -287,7 +290,13 @@ internal sealed class ConnectionsWindow : Window
             TextWrapping = TextWrapping.Wrap
         };
 
-        Content = scroll;
+        _feedback.Children.Add(_progress);
+        _feedback.Children.Add(_statusText);
+        var layout = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        Grid.SetRow(_feedback, 1);
+        layout.Children.Add(scroll);
+        layout.Children.Add(_feedback);
+        Content = layout;
         Opened += async (_, _) => await RefreshAsync();
     }
 
@@ -657,8 +666,33 @@ internal sealed class ConnectionsWindow : Window
         }
 
         // Right column: Primary Sync/Connect button + Secondary Remove imports button (exact Windows same-width stack)
-        var primaryLabel = connected ? Loc.T("UiSync", "Sync") : Loc.T("UiConnect", "Connect");
-        var primaryBtn = TrackButton(primaryLabel, () => ExecutePrimaryProviderActionAsync(provider, connected, steamWebSession, steamHasApiKey, xboxSession, webSession), accent: true);
+        var canSync = connected && (provider.Id switch
+        {
+            "BattleNet" or "EA" or "Ubisoft" or "Rockstar" => webSession is not null,
+            "Steam" => steamWebSession is not null || steamHasApiKey,
+            "Xbox" => xboxSession is not null,
+            _ => true
+        });
+        var primaryLabel = canSync ? Loc.T("UiSync", "Sync") : Loc.T("UiConnect", "Connect");
+        var primaryBtn = new Button { Content = primaryLabel, Classes = { "accent" } };
+        primaryBtn.Click += async (_, _) => await RunSafeAsync(async () =>
+        {
+            var label = canSync ? Loc.T("UiSyncRunning", "Syncing...") : Loc.T("UiConnecting", "Connecting...");
+            primaryBtn.Content = label;
+            primaryBtn.IsEnabled = false;
+            _statusText.Text = $"{provider.Name} · {label}";
+            try
+            {
+                await ExecutePrimaryProviderActionAsync(provider, canSync, steamWebSession, steamHasApiKey, xboxSession, webSession);
+            }
+            finally
+            {
+                primaryBtn.IsEnabled = true;
+                primaryBtn.Content = primaryLabel;
+                if (_statusText.Text == $"{provider.Name} · {label}") _statusText.Text = "";
+            }
+        });
+        primaryBtn.Name = $"ConnectOrSync{provider.Id}";
         primaryBtn.Height = 34;
         primaryBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
         primaryBtn.HorizontalContentAlignment = HorizontalAlignment.Center;
@@ -867,8 +901,7 @@ internal sealed class ConnectionsWindow : Window
                     if (browser.CapturedSession)
                     {
                         _statusText.Text = "Steam connected. Syncing library, achievements, and friends…";
-                        try { await core.SteamIntegration.SyncConnectedLibraryAsync(); }
-                        catch (Exception ex) { AppDiagnosticsLog.Warning("ConnectionsWindow", "Initial Steam library sync after web sign-in failed.", ex); }
+                        await core.SteamIntegration.SyncConnectedLibraryAsync();
                         await core.NotifyAccountConnectedAsync("Steam");
                         _statusText.Text = "Steam connected and synced.";
                         await RefreshAsync();
@@ -935,6 +968,12 @@ internal sealed class ConnectionsWindow : Window
                 break;
 
             case "BattleNet" or "EA" or "Ubisoft" or "Rockstar":
+                if (connected && webSession is not null && OperatingSystem.IsLinux()
+                    && _coreServicesBox is AvaloniaCoreServices { CefRuntime.IsAvailable: true })
+                {
+                    await SyncProviderDomainAsync(provider.Id);
+                    break;
+                }
                 if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices wCore)
                 {
                     var browser = EmbeddedBrowserWindow.CreateStorefrontLogin(wCore, provider.Id);
@@ -1619,14 +1658,36 @@ internal sealed class ConnectionsWindow : Window
     {
         if (OperatingSystem.IsLinux() && _coreServicesBox is AvaloniaCoreServices core)
         {
-            _statusText.Text = $"Syncing {providerId} library, playtime, and artwork…";
-            await core.SyncCoordinator.SyncDomainAsync(CoreSyncDomain.Library, force: true, providerFilter: providerId);
-            if (core.AchievementSync.IsProviderAvailable(providerId))
+            var coordinator = core.SyncCoordinator;
+            CoreSyncCompletedEventArgs? library = null;
+            CoreSyncCompletedEventArgs? achievementFailure = null;
+            void Completed(CoreSyncCompletedEventArgs result)
             {
-                _statusText.Text = $"Syncing {providerId} achievements…";
-                await core.SyncCoordinator.SyncDomainAsync(CoreSyncDomain.Achievements, force: true, providerFilter: providerId);
+                if (!string.Equals(result.Provider, providerId, StringComparison.OrdinalIgnoreCase)) return;
+                if (result.Domain == CoreSyncDomain.Library) library = result;
+                if (result.Domain == CoreSyncDomain.Achievements && !result.Succeeded) achievementFailure = result;
             }
-            _statusText.Text = $"{providerId} sync completed.";
+
+            coordinator.SyncCompleted += Completed;
+            try
+            {
+                _statusText.Text = $"{providerId} · {Loc.T("UiSyncRunning", "Syncing...")}";
+                await coordinator.SyncDomainAsync(CoreSyncDomain.Library, force: true, providerFilter: providerId);
+                if (library?.Succeeded == true && core.AchievementSync.IsProviderAvailable(providerId))
+                {
+                    _statusText.Text = $"Syncing {providerId} achievements...";
+                    await coordinator.SyncDomainAsync(CoreSyncDomain.Achievements, force: true, providerFilter: providerId);
+                }
+            }
+            finally { coordinator.SyncCompleted -= Completed; }
+            _statusText.Text = library switch
+            {
+                null => $"{providerId} · {Loc.T("UiSyncSkipped", "Sync did not run. Check connection and account.")}",
+                { FailureCategory: CoreSyncFailureCategory.Authentication } => $"{providerId} · {Loc.T("UiSyncReconnect", "Sign in again.")}",
+                { Succeeded: false } => $"{providerId} · {Loc.T("UiSyncError", "Sync failed")} ({library.FailureCategory})",
+                _ => $"{providerId} · {Loc.T("UiSyncDone", "Sync complete")} ({library.ItemsProcessed})"
+                    + (achievementFailure is null ? "" : $" · Achievements: {achievementFailure.FailureCategory}")
+            };
             await RefreshAsync();
             if (_callbacks.OnLibraryChangedAsync is not null) await _callbacks.OnLibraryChangedAsync();
             return;
@@ -1651,13 +1712,23 @@ internal sealed class ConnectionsWindow : Window
     {
         if (_busy) return;
         _busy = true;
+        _statusText.Text = "";
+        _feedback.IsVisible = true;
+        _progress.IsVisible = _progress.IsIndeterminate = true;
+        _platformsHost.IsEnabled = _metadataHost.IsEnabled = _raHost.IsEnabled = false;
         try { await action(); }
         catch (Exception error)
         {
             AppDiagnosticsLog.Warning("Linux connections", error.Message);
             _statusText.Text = error.Message;
         }
-        finally { _busy = false; }
+        finally
+        {
+            _busy = false;
+            _platformsHost.IsEnabled = _metadataHost.IsEnabled = _raHost.IsEnabled = true;
+            _progress.IsVisible = _progress.IsIndeterminate = false;
+            _feedback.IsVisible = !string.IsNullOrWhiteSpace(_statusText.Text);
+        }
     }
 
     private CrossPlatformItchClient CreateItchClient() => new(_http, _store, _secrets!);

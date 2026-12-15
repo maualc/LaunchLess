@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -88,18 +89,25 @@ internal sealed class AppearanceWizardWindow : Window
     private ContentControl? _avatarPreviewHost;
     private WrapPanel? _userImagesPanel;
     private WrapPanel? _steamAvatarsPanel;
+    private Button? _steamStaticAccountAvatarTile;
     private WrapPanel? _steamFramesPanel;
     private WrapPanel? _xboxAvatarsPanel;
-    private CheckBox? _followSteamCheck;
 
     private AvaloniaConsoleBackdrop? _previewBackdrop;
     private TextBlock? _previewTitleText;
     private TextBlock? _previewSubtitleText;
     private Button? _previewPlayButton;
+    private TextBlock? _previewPlayText;
+    private TextBlock? _previewBackgroundLabel;
+    private StackPanel? _previewPaletteStrip;
+    private readonly List<Border> _previewMiniCards = [];
     private Button? _gameArtToggleButton;
     private WrapPanel? _darkThemesPanel;
     private WrapPanel? _lightThemesPanel;
     private WrapPanel? _backgroundItemsPanel;
+    private readonly Dictionary<string, Button> _categoryButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Button> _shadingButtons = new(StringComparer.Ordinal);
+    private readonly List<(Button Button, Border Frame, Border CheckBadge, TextBlock Caption, string Style, string? ImagePath, AvaloniaConsoleBackdrop? LiveThumb)> _backgroundTiles = [];
     private string _activeBackgroundCategory = "included";
     private readonly DispatcherTimer _previewDebounceTimer = new();
     private Action? _pendingDebouncedPreview;
@@ -180,10 +188,10 @@ internal sealed class AppearanceWizardWindow : Window
             : profile is null
                 ? LocalizationService.Translate("Crear perfil")
                 : LocalizationService.TranslateKey("ProfileEditorTitle");
-        Width = 980;
-        Height = 680;
-        MinWidth = 780;
-        MinHeight = 560;
+        Width = 1080;
+        Height = 720;
+        MinWidth = 820;
+        MinHeight = 580;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         _previewDebounceTimer.Tick += (_, _) =>
@@ -325,6 +333,18 @@ internal sealed class AppearanceWizardWindow : Window
 
         switch (action)
         {
+            case GamepadNavigationAction.Up:
+                MoveWizardFocus(NavigationDirection.Up);
+                break;
+            case GamepadNavigationAction.Down:
+                MoveWizardFocus(NavigationDirection.Down);
+                break;
+            case GamepadNavigationAction.Left:
+                MoveWizardFocus(NavigationDirection.Left);
+                break;
+            case GamepadNavigationAction.Right:
+                MoveWizardFocus(NavigationDirection.Right);
+                break;
             case GamepadNavigationAction.Back:
                 GoBackOrCancel();
                 break;
@@ -344,6 +364,80 @@ internal sealed class AppearanceWizardWindow : Window
                 else
                     _ = AdvanceOrSaveAsync();
                 break;
+        }
+    }
+
+    private void MoveWizardFocus(NavigationDirection direction)
+    {
+        var candidates = new List<Control>();
+        CollectFocusableControls(_root, candidates);
+        if (candidates.Count == 0) return;
+
+        var focused = FocusManager?.GetFocusedElement() as Control;
+        if (focused is null || !candidates.Contains(focused))
+        {
+            candidates[0].Focus();
+            candidates[0].BringIntoView();
+            return;
+        }
+
+        var origin = focused.TranslatePoint(new Point(focused.Bounds.Width / 2, focused.Bounds.Height / 2), _root);
+        if (origin is null) return;
+
+        Control? best = null;
+        var bestScore = double.MaxValue;
+        foreach (var cand in candidates)
+        {
+            if (ReferenceEquals(cand, focused)) continue;
+            var pt = cand.TranslatePoint(new Point(cand.Bounds.Width / 2, cand.Bounds.Height / 2), _root);
+            if (pt is null) continue;
+            var dx = pt.Value.X - origin.Value.X;
+            var dy = pt.Value.Y - origin.Value.Y;
+            var primary = direction switch
+            {
+                NavigationDirection.Up => -dy,
+                NavigationDirection.Down => dy,
+                NavigationDirection.Left => -dx,
+                NavigationDirection.Right => dx,
+                _ => 0
+            };
+            if (primary <= 4) continue;
+            var secondary = direction is NavigationDirection.Up or NavigationDirection.Down ? Math.Abs(dx) : Math.Abs(dy);
+            var score = primary + secondary * 2.5;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = cand;
+            }
+        }
+
+        if (best is not null)
+        {
+            best.Focus();
+            best.BringIntoView();
+        }
+    }
+
+    private static void CollectFocusableControls(Control? root, List<Control> results)
+    {
+        if (root is null || !root.IsVisible || !root.IsEnabled) return;
+        if ((root is Button || root is TextBox) && root.Focusable && root.Bounds.Width > 0 && root.Bounds.Height > 0)
+        {
+            results.Add(root);
+            return;
+        }
+        if (root is Panel panel)
+        {
+            foreach (var child in panel.Children)
+                CollectFocusableControls(child, results);
+        }
+        else if (root is ContentControl { Content: Control content })
+        {
+            CollectFocusableControls(content, results);
+        }
+        else if (root is Decorator { Child: Control child })
+        {
+            CollectFocusableControls(child, results);
         }
     }
 
@@ -370,6 +464,7 @@ internal sealed class AppearanceWizardWindow : Window
         _backgroundStyle = ConsoleBackgroundCatalogCore.NormalizeStyle(style);
         _backgroundImage = imagePath ?? "";
         _steamVideo = steamVideo ?? "";
+        UpdateBackgroundSelectionState();
         if (immediate)
         {
             _previewDebounceTimer.Stop();
@@ -384,6 +479,7 @@ internal sealed class AppearanceWizardWindow : Window
     internal void SelectShading(string shading)
     {
         _shading = ConsoleBackgroundCatalogCore.NormalizeShading(shading);
+        UpdateShadingSelectionState();
         ApplyLiveLook();
     }
 
@@ -518,6 +614,19 @@ internal sealed class AppearanceWizardWindow : Window
             _previewPlayButton.Background = AvaloniaAppearanceService.Brush(palette, "PlayBrush");
             _previewPlayButton.Foreground = AvaloniaAppearanceService.Brush(palette, "PlayTextBrush");
         }
+        if (_previewPlayText is not null)
+            _previewPlayText.Foreground = AvaloniaAppearanceService.Brush(palette, "PlayTextBrush");
+        if (_previewBackgroundLabel is not null)
+        {
+            _previewBackgroundLabel.Text = CurrentBackgroundDisplayName();
+            _previewBackgroundLabel.Foreground = AvaloniaAppearanceService.Brush(palette, "MutedBrush");
+        }
+        RefreshPreviewPaletteStrip(palette);
+        RefreshPreviewMiniCards(palette);
+        RefreshLiveBackgroundThumbnails(palette);
+        UpdateBackgroundSelectionState();
+        UpdateCategoryTabStates();
+        UpdateShadingSelectionState();
         _onLivePreview?.Invoke(palette, _backgroundStyle, string.IsNullOrWhiteSpace(_backgroundImage) ? null : _backgroundImage, _shading, string.IsNullOrWhiteSpace(_steamVideo) ? null : _steamVideo);
     }
 
@@ -624,29 +733,9 @@ internal sealed class AppearanceWizardWindow : Window
         };
         left.Children.Add(_nameBox);
 
-        var keyboardBtn = new Button { Content = "Keyboard" };
-        keyboardBtn.Click += (_, _) =>
-        {
-            _virtualKeyboard.IsVisible = true;
-            _virtualKeyboard.Open(_nameBox.Text ?? "", LocalizationService.TranslateKey("StartupProfileName"), 32);
-        };
-        left.Children.Add(keyboardBtn);
-
         var pickLocalBtn = new Button { Content = LocalizationService.TranslateKey("ProfileEditorChoosePicture") };
         pickLocalBtn.Click += async (_, _) => await PickLocalAvatarAsync();
         left.Children.Add(pickLocalBtn);
-
-        _followSteamCheck = new CheckBox
-        {
-            Content = LocalizationService.TranslateKey("ConsoleFollowSteamAvatarLabel"),
-            IsChecked = _followSteamAvatar
-        };
-        _followSteamCheck.IsCheckedChanged += (_, _) =>
-        {
-            _followSteamAvatar = _followSteamCheck.IsChecked == true;
-            if (_followSteamAvatar) _ = RefreshSteamFollowImmediatelyAsync();
-        };
-        left.Children.Add(_followSteamCheck);
         grid.Children.Add(left);
 
         // Right column: scrollable avatar galleries
@@ -658,7 +747,56 @@ internal sealed class AppearanceWizardWindow : Window
         RebuildUserAvatarGallery(palette);
         rightStack.Children.Add(_userImagesPanel);
 
-        // 2. Built-in avatars (all 18 bundled avatars across all 3 styles, matching Windows Profile Editor)
+        // 2. Steam account / animated avatars
+        rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleSteamAvatarsTitle"), palette));
+        _steamAvatarsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        _steamStaticAccountAvatarTile = null;
+        rightStack.Children.Add(_steamAvatarsPanel);
+
+        // 3. Steam avatar frames (class 14)
+        rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleSteamAvatarFramesTitle"), palette));
+        _steamFramesPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        var noFrameIcon = new global::Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M12,3 A9,9 0 1 0 12,21 A9,9 0 1 0 12,3 M5.64,5.64 L18.36,18.36"),
+            Width = 24,
+            Height = 24,
+            Margin = new Thickness(0),
+            Stretch = Stretch.Uniform,
+            Stroke = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B3B3B3"),
+            StrokeThickness = 2,
+            StrokeLineCap = PenLineCap.Round,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var noFrame = new Button
+        {
+            Width = 66,
+            Height = 66,
+            MinWidth = 66,
+            MinHeight = 66,
+            Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(33),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Content = noFrameIcon
+        };
+        ToolTip.SetTip(noFrame, LocalizationService.TranslateKey("ConsoleSteamAvatarFrameNone"));
+        noFrame.Click += (_, _) =>
+        {
+            _selectedAvatarFramePath = null;
+            _avatarFrameChanged = true;
+            RefreshAvatarPreview(CurrentResolvedPalette());
+        };
+        _steamFramesPanel.Children.Add(noFrame);
+        rightStack.Children.Add(_steamFramesPanel);
+
+        // 4. Xbox gamerpics
+        rightStack.Children.Add(SectionLabel("Xbox", palette));
+        _xboxAvatarsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        rightStack.Children.Add(_xboxAvatarsPanel);
+
+        // 5. Built-in avatars (last section)
         rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleBuiltInAvatarsTitle"), palette));
         var builtInPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
         foreach (var style in AvaloniaAvatarHelper.BuiltInAvatarStyles)
@@ -678,36 +816,12 @@ internal sealed class AppearanceWizardWindow : Window
                     _pendingAvatarCrop = null;
                     _selectedUserAvatarHash = null;
                     _followSteamAvatar = false;
-                    if (_followSteamCheck is not null) _followSteamCheck.IsChecked = false;
                     RefreshAvatarPreview(CurrentResolvedPalette());
                 });
                 builtInPanel.Children.Add(btn);
             }
         }
         rightStack.Children.Add(builtInPanel);
-
-        // 3. Steam account / animated avatars
-        rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleSteamAvatarsTitle"), palette));
-        _steamAvatarsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
-        rightStack.Children.Add(_steamAvatarsPanel);
-
-        // 4. Steam avatar frames (class 14)
-        rightStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleSteamAvatarFramesTitle"), palette));
-        _steamFramesPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
-        var noFrame = new Button { Content = LocalizationService.TranslateKey("ConsoleSteamAvatarFrameNone") };
-        noFrame.Click += (_, _) =>
-        {
-            _selectedAvatarFramePath = null;
-            _avatarFrameChanged = true;
-            RefreshAvatarPreview(CurrentResolvedPalette());
-        };
-        _steamFramesPanel.Children.Add(noFrame);
-        rightStack.Children.Add(_steamFramesPanel);
-
-        // 5. Xbox gamerpics
-        rightStack.Children.Add(SectionLabel("Xbox", palette));
-        _xboxAvatarsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
-        rightStack.Children.Add(_xboxAvatarsPanel);
 
         var rightScroll = new ScrollViewer { Content = rightStack };
         Grid.SetColumn(rightScroll, 1);
@@ -749,9 +863,8 @@ internal sealed class AppearanceWizardWindow : Window
                 _pendingAvatarCrop = null;
                 _selectedUserAvatarHash = entry.Hash;
                 _followSteamAvatar = false;
-                if (_followSteamCheck is not null) _followSteamCheck.IsChecked = false;
                 RefreshAvatarPreview(CurrentResolvedPalette());
-            });
+            }, entry.IsAnimated ? entry.FullPath : null);
             var deleteBtn = new Button
             {
                 Content = "✕",
@@ -857,7 +970,6 @@ internal sealed class AppearanceWizardWindow : Window
             _pendingAnimatedGifPath = null;
         }
         _followSteamAvatar = false;
-        if (_followSteamCheck is not null) _followSteamCheck.IsChecked = false;
         RebuildUserAvatarGallery(CurrentResolvedPalette());
         RefreshAvatarPreview(CurrentResolvedPalette());
     }
@@ -905,13 +1017,16 @@ internal sealed class AppearanceWizardWindow : Window
                 {
                     Dispatcher.UIThread.Post(() =>
                     {
-                        _steamAvatarsPanel?.Children.Insert(0, CreateAvatarTile(LocalizationService.TranslateKey("ConsoleSteamAccountAvatar"), bmp, () =>
+                        if (_steamAvatarsPanel is null) return;
+                        var tile = CreateAvatarTile(LocalizationService.TranslateKey("ConsoleSteamAccountAvatar"), bmp, () =>
                         {
                             _pendingStillAvatarBytes = File.ReadAllBytes(cachedAvatar);
                             _pendingAnimatedGifPath = null;
                             _pendingAvatarCrop = null;
                             RefreshAvatarPreview(CurrentResolvedPalette());
-                        }));
+                        });
+                        _steamStaticAccountAvatarTile = tile;
+                        _steamAvatarsPanel.Children.Insert(0, tile);
                     });
                 }
             }
@@ -949,13 +1064,22 @@ internal sealed class AppearanceWizardWindow : Window
                     var bmp = AvaloniaAvatarHelper.LoadFileBitmap(path, 96);
                     if (path is not null && bmp is not null)
                     {
-                        Dispatcher.UIThread.Post(() => _steamAvatarsPanel?.Children.Insert(0, CreateAvatarTile(eqAnim.Title, bmp, () =>
+                        Dispatcher.UIThread.Post(() =>
                         {
-                            _pendingAnimatedGifPath = path;
-                            _pendingStillAvatarBytes = null;
-                            _pendingAvatarCrop = null;
-                            RefreshAvatarPreview(CurrentResolvedPalette());
-                        })));
+                            if (_steamAvatarsPanel is null) return;
+                            if (_steamStaticAccountAvatarTile is { } oldStatic)
+                            {
+                                _steamAvatarsPanel.Children.Remove(oldStatic);
+                                _steamStaticAccountAvatarTile = null;
+                            }
+                            _steamAvatarsPanel.Children.Insert(0, CreateAvatarTile(eqAnim.Title, bmp, () =>
+                            {
+                                _pendingAnimatedGifPath = path;
+                                _pendingStillAvatarBytes = null;
+                                _pendingAvatarCrop = null;
+                                RefreshAvatarPreview(CurrentResolvedPalette());
+                            }, animatedGifPath: path));
+                        });
                     }
                 }
                 if (equipped?.AvatarFrame is { } eqFrame && seenFrames.Add($"{eqFrame.AppId}:{eqFrame.DefinitionId}"))
@@ -1092,13 +1216,18 @@ internal sealed class AppearanceWizardWindow : Window
             _pendingAnimatedGifPath);
     }
 
-    private Button CreateAvatarTile(string label, Bitmap? bitmap, Action onClick)
+    private Button CreateAvatarTile(string label, Bitmap? bitmap, Action onClick, string? animatedGifPath = null)
     {
         var ellipse = new Ellipse { Width = 54, Height = 54 };
-        if (bitmap is not null)
-            ellipse.Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
-        else
-            ellipse.Fill = AvaloniaAppearanceService.Brush(CurrentResolvedPalette(), "RaisedBrush");
+        var animatedAttached = !string.IsNullOrWhiteSpace(animatedGifPath)
+            && AvaloniaAnimatedGif.Attach(ellipse, animatedGifPath, maxSize: 96);
+        if (!animatedAttached)
+        {
+            if (bitmap is not null)
+                ellipse.Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill };
+            else
+                ellipse.Fill = AvaloniaAppearanceService.Brush(CurrentResolvedPalette(), "RaisedBrush");
+        }
 
         var btn = new Button
         {
@@ -1118,11 +1247,11 @@ internal sealed class AppearanceWizardWindow : Window
     {
         var grid = new Grid
         {
-            RowDefinitions = new RowDefinitions("190,*"),
+            RowDefinitions = new RowDefinitions("204,*"),
             RowSpacing = 14
         };
 
-        // Top: Live Home preview card with adaptive scrim + GameArt toggle
+        // Top: Live Console Home preview card with adaptive scrim, mini tiles, palette strip + GameArt toggle
         var previewBorder = new Border
         {
             CornerRadius = new CornerRadius(12),
@@ -1134,11 +1263,31 @@ internal sealed class AppearanceWizardWindow : Window
         _previewBackdrop = new AvaloniaConsoleBackdrop();
         previewLayers.Children.Add(_previewBackdrop);
 
+        // Subtle left-to-right readability scrim over the live backdrop
+        var previewScrim = new Border
+        {
+            IsHitTestVisible = false,
+            Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(Color.FromArgb(145, 0, 0, 0), 0),
+                    new GradientStop(Color.FromArgb(55, 0, 0, 0), 0.55),
+                    new GradientStop(Color.FromArgb(20, 0, 0, 0), 1)
+                ]
+            }
+        };
+        previewLayers.Children.Add(previewScrim);
+
         var previewOverlay = new Grid
         {
             Margin = new Thickness(22, 16),
-            ColumnDefinitions = new ColumnDefinitions("*,Auto")
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            RowDefinitions = new RowDefinitions("*,Auto")
         };
+
         var textCol = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         _previewSubtitleText = new TextBlock
         {
@@ -1153,51 +1302,120 @@ internal sealed class AppearanceWizardWindow : Window
             FontWeight = FontWeight.SemiBold,
             Foreground = AvaloniaAppearanceService.Brush(palette, "TextBrush")
         };
+        _previewPlayText = new TextBlock
+        {
+            Text = LocalizationService.Translate("Jugar"),
+            FontSize = 13.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = AvaloniaAppearanceService.Brush(palette, "PlayTextBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         _previewPlayButton = new Button
         {
-            Content = LocalizationService.Translate("Jugar"),
-            MinWidth = 100,
+            Content = _previewPlayText,
+            MinWidth = 104,
+            Height = 34,
+            Padding = new Thickness(16, 4),
+            CornerRadius = new CornerRadius(6),
             HorizontalAlignment = HorizontalAlignment.Left,
             Background = AvaloniaAppearanceService.Brush(palette, "PlayBrush"),
-            Foreground = AvaloniaAppearanceService.Brush(palette, "PlayTextBrush")
+            Foreground = AvaloniaAppearanceService.Brush(palette, "PlayTextBrush"),
+            IsHitTestVisible = false,
+            Focusable = false
         };
         textCol.Children.Add(_previewSubtitleText);
         textCol.Children.Add(_previewTitleText);
         textCol.Children.Add(_previewPlayButton);
         previewOverlay.Children.Add(textCol);
 
-        _gameArtToggleButton = new Button { VerticalAlignment = VerticalAlignment.Top };
+        // Right column of preview: GameArt toggle at top + mini Console shelf mockup at bottom
+        var rightPreviewCol = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        _gameArtToggleButton = new Button { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right };
         _gameArtToggleButton.Click += (_, _) => ToggleGameArtPreview();
         UpdateGameArtToggleLabel();
-        Grid.SetColumn(_gameArtToggleButton, 1);
-        previewOverlay.Children.Add(_gameArtToggleButton);
+        rightPreviewCol.Children.Add(_gameArtToggleButton);
+
+        _previewMiniCards.Clear();
+        var miniShelf = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 10, 0, 0),
+            IsHitTestVisible = false
+        };
+        for (var i = 0; i < 4; i++)
+        {
+            var isFocusedCard = i == 0;
+            var card = new Border
+            {
+                Width = isFocusedCard ? 54 : 46,
+                Height = isFocusedCard ? 74 : 64,
+                CornerRadius = new CornerRadius(5),
+                BorderThickness = new Thickness(isFocusedCard ? 2 : 1),
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Opacity = isFocusedCard ? 0.96 : 0.72
+            };
+            _previewMiniCards.Add(card);
+            miniShelf.Children.Add(card);
+        }
+        Grid.SetRow(miniShelf, 1);
+        rightPreviewCol.Children.Add(miniShelf);
+        Grid.SetColumn(rightPreviewCol, 1);
+        previewOverlay.Children.Add(rightPreviewCol);
+
+        // Bottom metadata bar inside preview: active palette swatch strip + active background name
+        var metaRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0), IsHitTestVisible = false };
+        _previewBackgroundLabel = new TextBlock
+        {
+            Text = CurrentBackgroundDisplayName(),
+            FontSize = 11.5,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = AvaloniaAppearanceService.Brush(palette, "MutedBrush")
+        };
+        DockPanel.SetDock(_previewBackgroundLabel, Dock.Right);
+        metaRow.Children.Add(_previewBackgroundLabel);
+
+        _previewPaletteStrip = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        metaRow.Children.Add(_previewPaletteStrip);
+        Grid.SetRow(metaRow, 1);
+        Grid.SetColumnSpan(metaRow, 2);
+        previewOverlay.Children.Add(metaRow);
 
         previewLayers.Children.Add(previewOverlay);
         previewBorder.Child = previewLayers;
         grid.Children.Add(previewBorder);
 
-        // Bottom: 2-column selector (Left = Themes Dark/Light/Custom, Right = Categorized Backgrounds + Shading)
+        // Bottom: 2-column selector (Left = Themes Dark/Light/Custom, Right = Categorized Visual Backgrounds + Shading)
         var columns = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("48*,52*"),
+            ColumnDefinitions = new ColumnDefinitions("44*,56*"),
             ColumnSpacing = 18
         };
 
-        var themesStack = new StackPanel { Spacing = 10 };
+        var themesStack = new StackPanel { Spacing = 10, Margin = new Thickness(0, 0, 6, 8) };
         themesStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleThemesDarkSection"), palette));
-        _darkThemesPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        _darkThemesPanel = new WrapPanel { ItemSpacing = 6, LineSpacing = 8 };
         themesStack.Children.Add(_darkThemesPanel);
 
         themesStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleThemesLightSection"), palette));
-        _lightThemesPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        _lightThemesPanel = new WrapPanel { ItemSpacing = 6, LineSpacing = 8 };
         themesStack.Children.Add(_lightThemesPanel);
 
         RebuildThemeGrids();
-        columns.Children.Add(new ScrollViewer { Content = themesStack });
+        columns.Children.Add(new ScrollViewer { Content = themesStack, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
 
-        var bgStack = new StackPanel { Spacing = 10 };
+        var bgStack = new StackPanel { Spacing = 10, Margin = new Thickness(0, 0, 6, 8) };
         bgStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleSettingsBackground"), palette));
 
+        _categoryButtons.Clear();
         var tabs = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
         tabs.Children.Add(CategoryTab("included", LocalizationService.TranslateKey("ConsoleBackgroundCategoryIncluded")));
         tabs.Children.Add(CategoryTab("motifs", LocalizationService.TranslateKey("ConsoleBackgroundCategoryGenerated")));
@@ -1205,11 +1423,12 @@ internal sealed class AppearanceWizardWindow : Window
         tabs.Children.Add(CategoryTab("steam", LocalizationService.TranslateKey("ConsoleBackgroundCategorySteam")));
         bgStack.Children.Add(tabs);
 
-        _backgroundItemsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        _backgroundItemsPanel = new WrapPanel { ItemSpacing = 8, LineSpacing = 10 };
         bgStack.Children.Add(_backgroundItemsPanel);
 
         // Shading intensity selector
         bgStack.Children.Add(SectionLabel(LocalizationService.TranslateKey("ConsoleBackgroundShadingTitle"), palette));
+        _shadingButtons.Clear();
         var shadingRow = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
         foreach (var (key, label) in new[]
         {
@@ -1220,14 +1439,17 @@ internal sealed class AppearanceWizardWindow : Window
         })
         {
             var captured = key;
-            var btn = new Button { Content = label };
+            var btn = new Button { Content = label, Padding = new Thickness(12, 6), CornerRadius = new CornerRadius(6) };
             btn.Click += (_, _) => SelectShading(captured);
+            _shadingButtons[captured] = btn;
             shadingRow.Children.Add(btn);
         }
         bgStack.Children.Add(shadingRow);
 
         RebuildBackgroundCategory();
-        var bgScroll = new ScrollViewer { Content = bgStack };
+        UpdateCategoryTabStates();
+        UpdateShadingSelectionState();
+        var bgScroll = new ScrollViewer { Content = bgStack, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         Grid.SetColumn(bgScroll, 1);
         columns.Children.Add(bgScroll);
 
@@ -1235,6 +1457,80 @@ internal sealed class AppearanceWizardWindow : Window
         grid.Children.Add(columns);
         return grid;
     }
+
+    private void RefreshPreviewPaletteStrip(ResolvedAppearancePalette palette)
+    {
+        if (_previewPaletteStrip is null) return;
+        _previewPaletteStrip.Children.Clear();
+        var surface = AppearancePaletteCore.SurfaceColors(_surface, _userPalettes);
+        var accent = AppearancePaletteCore.AccentColor(_accent, _userPalettes);
+        foreach (var hex in new[] { surface[0], surface[2], surface[3], surface[5], accent })
+        {
+            _previewPaletteStrip.Children.Add(new Border
+            {
+                Width = 14,
+                Height = 14,
+                CornerRadius = new CornerRadius(3),
+                Background = new SolidColorBrush(AvaloniaAppearanceService.ParseColor(hex, "#282828")),
+                BorderBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush"),
+                BorderThickness = new Thickness(1)
+            });
+        }
+        var activeThemeName = AppearanceThemeCatalog.All.FirstOrDefault(t => string.Equals(t.Key, _surface, StringComparison.Ordinal))?.Name
+            ?? _userPalettes.FirstOrDefault(u => string.Equals(u.Key, _surface, StringComparison.Ordinal))?.Name
+            ?? LocalizationService.Translate("Oscuro");
+        _previewPaletteStrip.Children.Add(new TextBlock
+        {
+            Text = activeThemeName,
+            FontSize = 11.5,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = AvaloniaAppearanceService.Brush(palette, "TextBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 0, 0)
+        });
+    }
+
+    private void RefreshPreviewMiniCards(ResolvedAppearancePalette palette)
+    {
+        var accent = AvaloniaAppearanceService.Brush(palette, "AccentBrush");
+        var line = AvaloniaAppearanceService.Brush(palette, "LineBrush");
+        var surface = AvaloniaAppearanceService.Brush(palette, "SurfaceBrush");
+        var raised = AvaloniaAppearanceService.Brush(palette, "RaisedBrush");
+        for (var i = 0; i < _previewMiniCards.Count; i++)
+        {
+            var card = _previewMiniCards[i];
+            card.Background = i == 0 ? raised : surface;
+            card.BorderBrush = i == 0 ? accent : line;
+        }
+    }
+
+    private void RefreshLiveBackgroundThumbnails(ResolvedAppearancePalette palette)
+    {
+        foreach (var tile in _backgroundTiles)
+        {
+            tile.LiveThumb?.ConfigureSync(palette, tile.Style, null, "none");
+        }
+    }
+
+    private string CurrentBackgroundDisplayName()
+    {
+        if (!string.IsNullOrWhiteSpace(_backgroundImage))
+            return Path.GetFileName(_backgroundImage);
+        return BackgroundDisplayLabel(_backgroundStyle);
+    }
+
+    private static string BackgroundDisplayLabel(string style) => style switch
+    {
+        ConsoleBackgroundCatalogCore.ThemeDefaultStyle => LocalizationService.TranslateKey("ConsoleBackgroundFollowTheme"),
+        "black-stars" => LocalizationService.Translate("Estrellas"),
+        "black-waves" => LocalizationService.Translate("Ondas oscuras"),
+        "blue-waves" => LocalizationService.Translate("Ondas azules"),
+        "pink-waves" => LocalizationService.Translate("Ondas rosas"),
+        "red-waves" => LocalizationService.Translate("Ondas rojas"),
+        _ when ConsoleBackgroundCatalogCore.IsWallpaperStyle(style) => ConsoleBackgroundCatalogCore.WallpaperName(style),
+        _ when ConsoleBackgroundCatalogCore.IsGeneratedMotif(style) => LocalizationService.TranslateKey(ConsoleBackgroundCatalogCore.MotifResourceKey(style)),
+        _ => style
+    };
 
     private void UpdateGameArtToggleLabel()
     {
@@ -1273,21 +1569,47 @@ internal sealed class AppearanceWizardWindow : Window
             _lightThemesPanel.Children.Add(CreateThemeTile(user.Key, user.Key, user.Name, user.Surface, user.Accent));
         }
 
-        // "Personalizado" tile at the end
+        // "Personalizado" tile at the end — matches Windows swatch card dimensions
+        var palette = CurrentResolvedPalette();
+        var customFace = new Border
+        {
+            Width = 124,
+            Height = 42,
+            CornerRadius = new CornerRadius(6),
+            Background = AvaloniaAppearanceService.Brush(palette, "RaisedBrush"),
+            BorderBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush"),
+            BorderThickness = new Thickness(1),
+            Child = new TextBlock
+            {
+                Text = "+",
+                FontSize = 20,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = AvaloniaAppearanceService.Brush(palette, "TextBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        var customCaption = new TextBlock
+        {
+            Text = LocalizationService.TranslateKey("ConsoleThemeCustomTile"),
+            FontSize = 11.5,
+            Foreground = AvaloniaAppearanceService.Brush(palette, "TextBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 124,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+        var customContent = new StackPanel();
+        customContent.Children.Add(customFace);
+        customContent.Children.Add(customCaption);
         var customBtn = new Button
         {
-            Width = 104,
-            Height = 64,
-            Content = new StackPanel
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Children =
-                {
-                    new TextBlock { Text = "+", FontSize = 18, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center },
-                    new TextBlock { Text = LocalizationService.TranslateKey("ConsoleThemeCustomTile"), FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Center }
-                }
-            }
+            Padding = new Thickness(5),
+            CornerRadius = new CornerRadius(8),
+            Background = Brushes.Transparent,
+            BorderBrush = Brushes.Transparent,
+            BorderThickness = new Thickness(1),
+            Content = customContent
         };
         customBtn.Click += (_, _) => OpenCustomPaletteModal();
         _lightThemesPanel.Children.Add(customBtn);
@@ -1295,52 +1617,114 @@ internal sealed class AppearanceWizardWindow : Window
 
     private Button CreateThemeTile(string surfaceKey, string accentKey, string name, string[] surface, string accent)
     {
+        var palette = CurrentResolvedPalette();
         var canvasColor = AvaloniaAppearanceService.ParseColor(surface[0], "#101010");
         var surfaceColor = AvaloniaAppearanceService.ParseColor(surface[2], "#1D1D1D");
+        var raisedColor = AvaloniaAppearanceService.ParseColor(surface[3], "#282828");
+        var lineColor = AvaloniaAppearanceService.ParseColor(surface[4], "#454545");
         var textColor = AvaloniaAppearanceService.ParseColor(surface[5], "#F2F2F2");
         var accentColor = AvaloniaAppearanceService.ParseColor(accent, "#78B7FF");
         var selected = string.Equals(_surface, surfaceKey, StringComparison.Ordinal)
             && string.Equals(_accent, accentKey, StringComparison.Ordinal);
 
-        var gradientBg = new LinearGradientBrush
+        // Windows DesktopPaletteTile / ControllerWindow.ProfileAppearance.cs 3-stripe swatch card:
+        // 3 equal vertical stripes (Canvas, Surface, Raised) + left veil + crisp "Aa" + right accent dot.
+        var stripes = new Grid
         {
-            StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
-            EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
-            GradientStops =
-            [
-                new GradientStop(canvasColor, 0),
-                new GradientStop(surfaceColor, 0.72),
-                new GradientStop(Color.FromArgb(220, accentColor.R, accentColor.G, accentColor.B), 1)
-            ]
+            Width = 124,
+            Height = 42,
+            ColumnDefinitions = new ColumnDefinitions("*,*,*")
         };
+        var stripeColors = new[] { canvasColor, surfaceColor, raisedColor };
+        for (var col = 0; col < 3; col++)
+        {
+            var stripe = new Border { Background = new SolidColorBrush(stripeColors[col]) };
+            Grid.SetColumn(stripe, col);
+            stripes.Children.Add(stripe);
+        }
 
-        var inner = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        inner.Children.Add(new TextBlock
+        var textVeil = new Border
+        {
+            IsHitTestVisible = false,
+            Background = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
+                GradientStops =
+                [
+                    new GradientStop(canvasColor, 0),
+                    new GradientStop(Color.FromArgb(0, canvasColor.R, canvasColor.G, canvasColor.B), 0.72)
+                ]
+            }
+        };
+        Grid.SetColumnSpan(textVeil, 2);
+        stripes.Children.Add(textVeil);
+
+        var sample = new TextBlock
         {
             Text = "Aa",
-            FontSize = 20,
-            FontWeight = FontWeight.Bold,
-            Foreground = new SolidColorBrush(textColor)
-        });
-        inner.Children.Add(new TextBlock
+            FontSize = 16,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = new SolidColorBrush(textColor),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(9, 0, 0, 0)
+        };
+        Grid.SetColumnSpan(sample, 2);
+        stripes.Children.Add(sample);
+
+        var accentDot = new Ellipse
+        {
+            Width = 14,
+            Height = 14,
+            Fill = new SolidColorBrush(accentColor),
+            Stroke = new SolidColorBrush(Color.FromArgb(140, canvasColor.R, canvasColor.G, canvasColor.B)),
+            StrokeThickness = 1,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        Grid.SetColumn(accentDot, 2);
+        stripes.Children.Add(accentDot);
+
+        var face = new Border
+        {
+            Width = 124,
+            Height = 42,
+            CornerRadius = new CornerRadius(6),
+            ClipToBounds = true,
+            BorderBrush = selected
+                ? AvaloniaAppearanceService.Brush(palette, "AccentBrush")
+                : new SolidColorBrush(lineColor),
+            BorderThickness = new Thickness(selected ? 2.5 : 1),
+            Child = stripes
+        };
+
+        var caption = new TextBlock
         {
             Text = name,
-            FontSize = 10.5,
+            FontSize = 11.5,
+            FontWeight = selected ? FontWeight.SemiBold : FontWeight.Normal,
+            Foreground = AvaloniaAppearanceService.Brush(palette, "TextBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Foreground = new SolidColorBrush(textColor)
-        });
+            MaxWidth = 124,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+
+        var stack = new StackPanel();
+        stack.Children.Add(face);
+        stack.Children.Add(caption);
 
         var btn = new Button
         {
-            Width = 104,
-            Height = 64,
-            Padding = new Thickness(8, 5),
-            Background = gradientBg,
-            BorderBrush = new SolidColorBrush(selected ? accentColor : AvaloniaAppearanceService.ParseColor(surface[4], "#454545")),
-            BorderThickness = new Thickness(selected ? 2.5 : 1),
+            Padding = new Thickness(5),
             CornerRadius = new CornerRadius(8),
-            Content = inner
+            Background = selected ? AvaloniaAppearanceService.Brush(palette, "SelectedBrush") : Brushes.Transparent,
+            BorderBrush = selected ? AvaloniaAppearanceService.Brush(palette, "AccentBrush") : Brushes.Transparent,
+            BorderThickness = new Thickness(1),
+            Content = stack
         };
+        ToolTip.SetTip(btn, name);
         btn.GotFocus += (_, _) => SelectTheme(surfaceKey, accentKey, immediate: false);
         btn.Click += (_, _) =>
         {
@@ -1413,19 +1797,79 @@ internal sealed class AppearanceWizardWindow : Window
 
     private Button CategoryTab(string id, string label)
     {
-        var btn = new Button { Content = label };
+        var btn = new Button
+        {
+            Content = label,
+            Padding = new Thickness(12, 6),
+            CornerRadius = new CornerRadius(6)
+        };
         btn.Click += (_, _) =>
         {
             _activeBackgroundCategory = id;
+            UpdateCategoryTabStates();
             RebuildBackgroundCategory();
         };
+        _categoryButtons[id] = btn;
         return btn;
+    }
+
+    private void UpdateCategoryTabStates()
+    {
+        var palette = CurrentResolvedPalette();
+        var accent = AvaloniaAppearanceService.Brush(palette, "AccentBrush");
+        var line = AvaloniaAppearanceService.Brush(palette, "LineBrush");
+        foreach (var (id, btn) in _categoryButtons)
+        {
+            var active = string.Equals(_activeBackgroundCategory, id, StringComparison.Ordinal);
+            btn.Classes.Set("accent", active);
+            btn.BorderBrush = active ? accent : line;
+            btn.BorderThickness = new Thickness(active ? 2 : 1);
+        }
+    }
+
+    private void UpdateShadingSelectionState()
+    {
+        var palette = CurrentResolvedPalette();
+        var accent = AvaloniaAppearanceService.Brush(palette, "AccentBrush");
+        var line = AvaloniaAppearanceService.Brush(palette, "LineBrush");
+        foreach (var (key, btn) in _shadingButtons)
+        {
+            var active = string.Equals(_shading, key, StringComparison.Ordinal);
+            btn.Classes.Set("accent", active);
+            btn.BorderBrush = active ? accent : line;
+            btn.BorderThickness = new Thickness(active ? 2 : 1);
+        }
+    }
+
+    private void UpdateBackgroundSelectionState()
+    {
+        var palette = CurrentResolvedPalette();
+        var accent = AvaloniaAppearanceService.Brush(palette, "AccentBrush");
+        var line = AvaloniaAppearanceService.Brush(palette, "LineBrush");
+        var selectedBg = AvaloniaAppearanceService.Brush(palette, "SelectedBrush");
+        var textBrush = AvaloniaAppearanceService.Brush(palette, "TextBrush");
+        var hasCustomImg = !string.IsNullOrWhiteSpace(_backgroundImage);
+
+        foreach (var tile in _backgroundTiles)
+        {
+            var isSelected = !string.IsNullOrWhiteSpace(tile.ImagePath)
+                ? hasCustomImg && string.Equals(_backgroundImage, tile.ImagePath, StringComparison.OrdinalIgnoreCase)
+                : !hasCustomImg && string.Equals(_backgroundStyle, tile.Style, StringComparison.OrdinalIgnoreCase);
+
+            tile.Frame.BorderBrush = isSelected ? accent : line;
+            tile.Frame.BorderThickness = new Thickness(isSelected ? 2.5 : 1);
+            tile.CheckBadge.IsVisible = isSelected;
+            tile.Caption.FontWeight = isSelected ? FontWeight.SemiBold : FontWeight.Normal;
+            tile.Caption.Foreground = textBrush;
+            tile.Button.Background = isSelected ? selectedBg : Brushes.Transparent;
+        }
     }
 
     private void RebuildBackgroundCategory()
     {
         if (_backgroundItemsPanel is null) return;
         _backgroundItemsPanel.Children.Clear();
+        _backgroundTiles.Clear();
 
         switch (_activeBackgroundCategory)
         {
@@ -1440,6 +1884,7 @@ internal sealed class AppearanceWizardWindow : Window
                 break;
 
             case "personal":
+                var actionsBar = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Width = 520, Margin = new Thickness(0, 0, 0, 4) };
                 var chooseFolder = new Button { Content = LocalizationService.TranslateKey("ConsolePersonalBackgroundsChangeFolder") };
                 chooseFolder.Click += async (_, _) =>
                 {
@@ -1465,8 +1910,9 @@ internal sealed class AppearanceWizardWindow : Window
                     if (!string.IsNullOrWhiteSpace(file))
                         SelectBackground(ConsoleBackgroundCatalogCore.DefaultStyle, file, null, immediate: true);
                 };
-                _backgroundItemsPanel.Children.Add(chooseFolder);
-                _backgroundItemsPanel.Children.Add(chooseFile);
+                actionsBar.Children.Add(chooseFolder);
+                actionsBar.Children.Add(chooseFile);
+                _backgroundItemsPanel.Children.Add(actionsBar);
                 _ = PopulatePersonalBackgroundsAsync();
                 break;
 
@@ -1476,10 +1922,10 @@ internal sealed class AppearanceWizardWindow : Window
 
             default: // included
                 _backgroundItemsPanel.Children.Add(CreateBackgroundTile(
-                    LocalizationService.TranslateKey("ConsoleBackgroundFollowTheme"),
+                    BackgroundDisplayLabel(ConsoleBackgroundCatalogCore.ThemeDefaultStyle),
                     ConsoleBackgroundCatalogCore.ThemeDefaultStyle, null, null));
                 foreach (var style in new[] { "black-stars", "black-waves", "blue-waves", "pink-waves", "red-waves" })
-                    _backgroundItemsPanel.Children.Add(CreateBackgroundTile(style, style, null, null));
+                    _backgroundItemsPanel.Children.Add(CreateBackgroundTile(BackgroundDisplayLabel(style), style, null, null));
                 foreach (var wp in ConsoleBackgroundCatalogCore.FeaturedWallpapers.Concat(
                     ConsoleBackgroundCatalogCore.AllWallpapers.Except(ConsoleBackgroundCatalogCore.FeaturedWallpapers).Take(18)))
                 {
@@ -1488,6 +1934,7 @@ internal sealed class AppearanceWizardWindow : Window
                 }
                 break;
         }
+        UpdateBackgroundSelectionState();
     }
 
     private async Task PopulatePersonalBackgroundsAsync()
@@ -1498,6 +1945,7 @@ internal sealed class AppearanceWizardWindow : Window
             if (_activeBackgroundCategory != "personal" || _backgroundItemsPanel is null) return;
             foreach (var item in items.Take(48))
                 _backgroundItemsPanel.Children.Add(CreateBackgroundTile(item.DisplayName, ConsoleBackgroundCatalogCore.DefaultStyle, item.FullPath, null));
+            UpdateBackgroundSelectionState();
         });
     }
 
@@ -1571,10 +2019,10 @@ internal sealed class AppearanceWizardWindow : Window
                 var allowVideo = policy.Trailers.NetworkMode != MediaNetworkMode.Off && policy.Trailers.AllowPersistentDownloads;
                 var capturedBg = bg;
                 var capturedJpg = jpg;
-                Dispatcher.UIThread.Post(() =>
+                await Dispatcher.UIThread.InvokeAsync(() =>
                 {
-                    if (_activeBackgroundCategory != "steam" || _backgroundItemsPanel is null) return;
-                    var btn = CreateBackgroundTile(capturedBg.Title, ConsoleBackgroundCatalogCore.DefaultStyle, capturedJpg, null);
+                    if (ct.IsCancellationRequested || _activeBackgroundCategory != "steam" || _backgroundItemsPanel is null) return;
+                    var btn = CreateBackgroundTile(capturedBg.Title, ConsoleBackgroundCatalogCore.DefaultStyle, capturedJpg, null, hasVideo: capturedBg.HasVideo);
                     btn.Click += async (_, _) =>
                     {
                         string? videoPath = null;
@@ -1583,22 +2031,146 @@ internal sealed class AppearanceWizardWindow : Window
                         SelectBackground(ConsoleBackgroundCatalogCore.DefaultStyle, capturedJpg, videoPath, immediate: true);
                     };
                     _backgroundItemsPanel.Children.Add(btn);
+                    UpdateBackgroundSelectionState();
                 });
             }
         }
         catch (Exception error) when (error is not OperationCanceledException) { }
     }
 
-    private Button CreateBackgroundTile(string label, string style, string? imagePath, string? steamVideo)
+    private Button CreateBackgroundTile(string label, string style, string? imagePath, string? steamVideo, bool hasVideo = false)
     {
+        var palette = CurrentResolvedPalette();
+        const double thumbW = 148;
+        const double thumbH = 84;
+
+        var thumbLayers = new Grid { Width = thumbW, Height = thumbH };
+        AvaloniaConsoleBackdrop? liveThumb = null;
+
+        if (!string.IsNullOrWhiteSpace(imagePath))
+        {
+            var img = new Image { Width = thumbW, Height = thumbH, Stretch = Stretch.UniformToFill };
+            thumbLayers.Children.Add(img);
+            var ct = _lifetime.Token;
+            var pathCopy = imagePath;
+            _ = Task.Run(async () =>
+            {
+                var bmp = await AvaloniaConsoleBackdrop.LoadThumbnailAsync(pathCopy, 280, ct);
+                if (bmp is null || ct.IsCancellationRequested) return;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ct.IsCancellationRequested) img.Source = bmp;
+                });
+            }, ct);
+        }
+        else if (ConsoleBackgroundCatalogCore.IsWallpaperStyle(style))
+        {
+            var img = new Image { Width = thumbW, Height = thumbH, Stretch = Stretch.UniformToFill };
+            thumbLayers.Children.Add(img);
+            var ct = _lifetime.Token;
+            var styleCopy = style;
+            _ = Task.Run(async () =>
+            {
+                var bmp = await AvaloniaConsoleBackdrop.LoadWallpaperAsync(styleCopy, 280, ct);
+                if (bmp is null || ct.IsCancellationRequested) return;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!ct.IsCancellationRequested) img.Source = bmp;
+                });
+            }, ct);
+        }
+        else
+        {
+            liveThumb = new AvaloniaConsoleBackdrop { Width = thumbW, Height = thumbH, IsHitTestVisible = false };
+            liveThumb.ConfigureSync(palette, style, null, "none");
+            thumbLayers.Children.Add(liveThumb);
+        }
+
+        var checkBadge = new Border
+        {
+            Width = 20,
+            Height = 20,
+            CornerRadius = new CornerRadius(10),
+            Background = AvaloniaAppearanceService.Brush(palette, "AccentBrush"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 5, 5, 0),
+            IsVisible = false,
+            IsHitTestVisible = false,
+            Child = new TextBlock
+            {
+                Text = "✓",
+                FontSize = 11,
+                FontWeight = FontWeight.Bold,
+                Foreground = AvaloniaAppearanceService.Brush(palette, "AccentTextBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        thumbLayers.Children.Add(checkBadge);
+
+        if (hasVideo)
+        {
+            thumbLayers.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(5, 1),
+                Background = new SolidColorBrush(Color.FromArgb(190, 0, 0, 0)),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 5, 5),
+                IsHitTestVisible = false,
+                Child = new TextBlock
+                {
+                    Text = "▶",
+                    FontSize = 9.5,
+                    Foreground = Brushes.White
+                }
+            });
+        }
+
+        var frame = new Border
+        {
+            Width = thumbW,
+            Height = thumbH,
+            CornerRadius = new CornerRadius(8),
+            ClipToBounds = true,
+            Background = AvaloniaAppearanceService.Brush(palette, "RaisedBrush"),
+            BorderBrush = AvaloniaAppearanceService.Brush(palette, "LineBrush"),
+            BorderThickness = new Thickness(1),
+            Child = thumbLayers
+        };
+
+        var shortLabel = label.IndexOf(" · ", StringComparison.Ordinal) is > 0 and var sep
+            ? label[(sep + 3)..]
+            : label;
+        var caption = new TextBlock
+        {
+            Text = shortLabel,
+            FontSize = 11.5,
+            Foreground = AvaloniaAppearanceService.Brush(palette, "TextBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = thumbW,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+
+        var stack = new StackPanel();
+        stack.Children.Add(frame);
+        stack.Children.Add(caption);
+
         var btn = new Button
         {
-            Content = label,
-            Padding = new Thickness(12, 8),
-            CornerRadius = new CornerRadius(8)
+            Content = stack,
+            Padding = new Thickness(4),
+            CornerRadius = new CornerRadius(10),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0)
         };
+        ToolTip.SetTip(btn, label);
         btn.GotFocus += (_, _) => SelectBackground(style, imagePath, steamVideo, immediate: false);
         btn.Click += (_, _) => SelectBackground(style, imagePath, steamVideo, immediate: true);
+        _backgroundTiles.Add((btn, frame, checkBadge, caption, style, imagePath, liveThumb));
         return btn;
     }
 

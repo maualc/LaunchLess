@@ -118,6 +118,14 @@ public sealed class FriendProviderLogoConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+public sealed class StoreLabelConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is string store ? Models.GameCopy.StoreLabel(store) : string.Empty;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>The colour of a friend's state: green playing, blue online, amber away, red busy; nothing otherwise.</summary>
 public sealed class FriendAvailabilityBrushConverter : IValueConverter
 {

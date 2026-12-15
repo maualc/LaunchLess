@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -13,6 +14,23 @@ using LaunchLess.Desktop.Models;
 using LaunchLess.Desktop.Services;
 
 namespace LaunchLess.App.Avalonia;
+
+internal static class SidebarCategoryOrder
+{
+    public static List<string>? Reorder(
+        IReadOnlyList<string> currentKeys,
+        string sourceKey,
+        string targetKey,
+        bool after)
+    {
+        if (string.Equals(sourceKey, targetKey, StringComparison.Ordinal)) return null;
+        var keys = currentKeys.ToList();
+        if (!keys.Contains(sourceKey) || !keys.Contains(targetKey)) return null;
+        keys.Remove(sourceKey);
+        keys.Insert(keys.IndexOf(targetKey) + (after ? 1 : 0), sourceKey);
+        return keys.SequenceEqual(currentKeys, StringComparer.Ordinal) ? null : keys;
+    }
+}
 
 public sealed partial class LibraryWindow
 {
@@ -93,7 +111,7 @@ public sealed partial class LibraryWindow
 
     private void SetLibraryHomeMode(bool isHome)
     {
-        if (isHome) ClearEmbeddedSection();
+        ClearEmbeddedSection();
         _showingGameDetail = !isHome;
         if (this.FindControl<Grid>("LibraryHomePanel") is { } home)
             home.IsVisible = isHome;
@@ -117,6 +135,7 @@ public sealed partial class LibraryWindow
 
     private void EmbedSectionWindow(string sectionKey, Window sourceWindow, Action? onActivate = null, Action? onCleanup = null)
     {
+        CloseGameHoverPreview();
         CloseDesktopPopovers();
         ClearEmbeddedSection();
 
@@ -156,6 +175,17 @@ public sealed partial class LibraryWindow
 
     private void OpenGameDetailView(LibraryEntry entry)
     {
+        CloseGameHoverPreview();
+        if (!_gamesView.Items.Contains(entry))
+        {
+            _activeFilter = null;
+            _quickFilter = _sidebarFilter = "all";
+            Control<TextBox>("SearchBox").Text = "";
+            Control<Button>("FiltersButton").Content = Loc.T("UiFilters", "Filters");
+            SyncHeaderCombosFromState();
+            UpdateQuickFilterPillsUi();
+            FilterGames();
+        }
         _gamesView.SelectedItem = entry;
         UpdateSelection();
         SetLibraryHomeMode(false);
@@ -169,22 +199,35 @@ public sealed partial class LibraryWindow
         SetLibraryHomeMode(true);
     }
 
-    private void OpenRepositoryClicked(object? sender, RoutedEventArgs e)
+    private async void OpenRepositoryClicked(object? sender, RoutedEventArgs e)
     {
-        _ = OpenBrowserAsync(ProductIdentity.RepositoryUrl);
+        try
+        {
+            if (_platform is not null)
+                await _platform.OpenPathOrUriAsync(ProductIdentity.RepositoryUrl, _closing.Token);
+            else
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ProductIdentity.RepositoryUrl) { UseShellExecute = true });
+        }
+        catch { }
     }
+
+    private long? _friendDetailPersonId;
 
     private void CloseDesktopPopovers()
     {
         if (this.FindControl<Grid>("DesktopMoreOverlay") is { } more) more.IsVisible = false;
         if (this.FindControl<Grid>("AudioPopupOverlay") is { } audio) audio.IsVisible = false;
         if (this.FindControl<Grid>("FriendDetailPopupOverlay") is { } friend) friend.IsVisible = false;
+        _friendDetailPersonId = null;
     }
 
     private void FriendDetailBackdropPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.Source == sender && this.FindControl<Grid>("FriendDetailPopupOverlay") is { } overlay)
+        {
             overlay.IsVisible = false;
+            _friendDetailPersonId = null;
+        }
     }
 
     private void DesktopMoreToggleClicked(object? sender, RoutedEventArgs e)
@@ -364,6 +407,7 @@ public sealed partial class LibraryWindow
 
     private void DesktopFriendsToggleClicked(object? sender, RoutedEventArgs e)
     {
+        CloseFriendHoverPreview();
         _friendsExpanded = !_friendsExpanded;
         if (this.FindControl<Border>("DesktopFriendsPanel") is { } panel)
             panel.Width = _friendsExpanded ? 300 : 60;
@@ -608,28 +652,24 @@ public sealed partial class LibraryWindow
             FontSize = 12,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
-        var storeNames = entry.Game is { SourceCopies.Count: > 0 } gStores
-            ? gStores.SourceCopies.Where(c => !c.IsRetired).Select(c => c.DisplayLabel).ToArray()
-            : [entry.Source];
-        var storeRow = StorefrontIconView.CreateStoreStrip(storeNames, iconSize: 13, tint: mutedBrush, spacing: 5);
-        storeRow.Margin = new Thickness(0, 2, 0, 1);
-        metaPanel.Children.Add(storeRow);
-        var playtimeLabel = FormatWindowsPlaytime(entry.Game);
-        if (!string.IsNullOrWhiteSpace(playtimeLabel))
+        var metadataRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 2, 0, 0) };
+        metadataRow.Children.Add(StorefrontIconView.CreateStoreStrip(entry.StoreIds, iconSize: 14, tint: mutedBrush, spacing: 5));
+        var playtime = new TextBlock
         {
-            metaPanel.Children.Add(new TextBlock
-            {
-                Text = playtimeLabel,
-                Foreground = mutedBrush,
-                FontSize = 11,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            });
-        }
+            Text = entry.PlaytimeLabel,
+            Foreground = mutedBrush,
+            FontSize = 11,
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Grid.SetColumn(playtime, 1);
+        metadataRow.Children.Add(playtime);
+        metaPanel.Children.Add(metadataRow);
         root.Children.Add(metaPanel);
 
         var captured = entry;
-        root.PointerEntered += (_, _) => ShowHoverPreview(captured);
-        root.PointerExited += (_, _) => HideHoverPreview();
+        root.PointerEntered += (_, _) => OnGameCoverPointerEntered(root, captured);
+        root.PointerExited += (_, _) => OnGameCoverPointerExited(root);
         root.PointerPressed += (_, args) =>
         {
             if (args.GetCurrentPoint(root).Properties.IsLeftButtonPressed)
@@ -680,13 +720,144 @@ public sealed partial class LibraryWindow
         }
     }
 
+    private sealed record SidebarCategorySlot(string Key, StackPanel Section, Border HeaderBorder);
+
+    private readonly List<SidebarCategorySlot> _sidebarCategorySlots = [];
+    private List<string> _sidebarCategoryOrder = [];
+    private bool _sidebarCategoryOrderLoaded;
+    private bool _savingSidebarCategoryOrder;
+    private string? _categoryDragSourceKey;
+    private Border? _categoryDragSourceBorder;
+    private Point _categoryDragStart;
+    private bool _categoryDragActive;
+    private bool _suppressCategoryHeaderClick;
+    private string? _categoryDropTargetKey;
+    private bool _categoryDropAfter;
+    private Border? _categoryDropTargetBorder;
+
+    private void LoadSidebarCategoryOrder(string? value)
+    {
+        if (_sidebarCategoryOrderLoaded) return;
+        _sidebarCategoryOrderLoaded = true;
+        try { _sidebarCategoryOrder = JsonSerializer.Deserialize<List<string>>(value ?? "[]") ?? []; }
+        catch (JsonException) { _sidebarCategoryOrder = []; }
+    }
+
+    internal async Task MoveSidebarCategoryAsync(string sourceKey, string targetKey, bool after)
+    {
+        if (_savingSidebarCategoryOrder || _closed || _session is not { } session) return;
+        var currentKeys = _sidebarCategorySlots.Select(slot => slot.Key).ToList();
+        var updated = SidebarCategoryOrder.Reorder(currentKeys, sourceKey, targetKey, after);
+        if (updated is null) return;
+
+        _savingSidebarCategoryOrder = true;
+        try
+        {
+            await session.Store.SetPreferenceAsync("library.sidebarOrder", JsonSerializer.Serialize(updated), _closing.Token);
+            if (_closed) return;
+            _sidebarCategoryOrder = updated;
+            RebuildSidebarGamesTree();
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex)
+        {
+            if (!_closed) RecordError("Reorder category", ex);
+        }
+        finally
+        {
+            _savingSidebarCategoryOrder = false;
+        }
+    }
+
+    private void CancelSidebarCategoryDrag()
+    {
+        if (_categoryDragSourceBorder is { } sourceBorder)
+        {
+            sourceBorder.Opacity = 1;
+            sourceBorder.Cursor = null;
+        }
+        ClearSidebarCategoryDropIndicator();
+        _categoryDragSourceKey = null;
+        _categoryDragSourceBorder = null;
+        _categoryDragActive = false;
+        _categoryDropTargetKey = null;
+        _categoryDropAfter = false;
+    }
+
+    private void ClearSidebarCategoryDropIndicator()
+    {
+        if (_categoryDropTargetBorder is { } targetBorder)
+        {
+            targetBorder.BorderBrush = Brushes.Transparent;
+            targetBorder.BorderThickness = new Thickness(0, 1, 0, 1);
+            _categoryDropTargetBorder = null;
+        }
+    }
+
+    private void UpdateSidebarCategoryDropTarget(double pointerY)
+    {
+        ClearSidebarCategoryDropIndicator();
+        _categoryDropTargetKey = null;
+        _categoryDropAfter = false;
+
+        if (_sidebarCategorySlots.Count == 0 || _categoryDragSourceKey is null) return;
+
+        SidebarCategorySlot? target = null;
+        var after = false;
+
+        if (pointerY < _sidebarCategorySlots[0].Section.Bounds.Top)
+        {
+            target = _sidebarCategorySlots[0];
+            after = false;
+        }
+        else if (pointerY > _sidebarCategorySlots[^1].Section.Bounds.Bottom)
+        {
+            target = _sidebarCategorySlots[^1];
+            after = true;
+        }
+        else
+        {
+            for (var i = 0; i < _sidebarCategorySlots.Count; i++)
+            {
+                var slot = _sidebarCategorySlots[i];
+                var sectionTop = slot.Section.Bounds.Top;
+                var sectionBottom = slot.Section.Bounds.Bottom;
+                var nextTop = i + 1 < _sidebarCategorySlots.Count
+                    ? _sidebarCategorySlots[i + 1].Section.Bounds.Top
+                    : double.PositiveInfinity;
+
+                if (pointerY >= sectionTop && pointerY < nextTop)
+                {
+                    target = slot;
+                    var headerTop = sectionTop + slot.HeaderBorder.Bounds.Top;
+                    var headerHeight = slot.HeaderBorder.Bounds.Height;
+                    after = pointerY <= headerTop + headerHeight
+                        ? pointerY >= headerTop + headerHeight / 2.0
+                        : true;
+                    break;
+                }
+            }
+        }
+
+        if (target is null || string.Equals(target.Key, _categoryDragSourceKey, StringComparison.Ordinal)) return;
+
+        _categoryDropTargetKey = target.Key;
+        _categoryDropAfter = after;
+        _categoryDropTargetBorder = target.HeaderBorder;
+        target.HeaderBorder.BorderBrush = AvaloniaAppearanceService.Brush(
+            AvaloniaAppearanceService.Current, "AccentBrush", "#E6E6E6");
+        target.HeaderBorder.BorderThickness = new Thickness(0, after ? 0 : 2, 0, after ? 2 : 0);
+    }
+
     private void RebuildSidebarGamesTree()
     {
         if (this.FindControl<StackPanel>("SidebarGamesHost") is not { } host) return;
+        CancelSidebarCategoryDrag();
         _sidebarLoadCts?.Cancel();
         _sidebarLoadCts?.Dispose();
         _sidebarLoadCts = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
         _sidebarCoverSlots.Clear();
+        _sidebarCategorySlots.Clear();
         host.Children.Clear();
 
         var favorites = _entries.Where(e => e.Game?.IsFavorite == true)
@@ -696,10 +867,11 @@ public sealed partial class LibraryWindow
             .OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
 
+        var categories = new List<(string Key, string Name, LibraryEntry[] Items, SidebarCollection? Collection)>();
         if (favorites.Length > 0)
-            host.Children.Add(BuildSidebarCategoryExpander("favorites", Loc.T("UiFavorites", "Favorites"), favorites, true));
+            categories.Add(("favorites", Loc.T("UiFavorites", "Favorites"), favorites, null));
 
-        host.Children.Add(BuildSidebarCategoryExpander("all", Loc.T("UiAll", "All"), allSorted, true));
+        categories.Add(("all", Loc.T("UiAll", "All"), allSorted, null));
 
         foreach (var col in _sidebarCollections)
         {
@@ -710,8 +882,14 @@ public sealed partial class LibraryWindow
                 .Where(e => e.GameId is { } gid && memberIds.Contains(gid))
                 .OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase)
                 .ToArray();
-            host.Children.Add(BuildSidebarCategoryExpander($"collection:{col.Id}", col.Name, colEntries, true, col));
+            categories.Add(($"collection:{col.Id}", col.Name, colEntries, col));
         }
+
+        var ordered = categories
+            .OrderBy(cat => _sidebarCategoryOrder.IndexOf(cat.Key) is var index && index >= 0 ? index : int.MaxValue);
+
+        foreach (var cat in ordered)
+            host.Children.Add(BuildSidebarCategoryExpander(cat.Key, cat.Name, cat.Items, true, cat.Collection));
 
         EnsureVisibleSidebarCoversLoaded();
         Dispatcher.UIThread.Post(EnsureVisibleSidebarCoversLoaded, DispatcherPriority.Loaded);
@@ -785,10 +963,18 @@ public sealed partial class LibraryWindow
             Classes = { "nav" },
             MinHeight = 30,
             Padding = new Thickness(5, 4),
-            Margin = new Thickness(0, 6, 0, 2),
+            Margin = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Content = headerGrid
+        };
+
+        var headerBorder = new Border
+        {
+            BorderThickness = new Thickness(0, 1, 0, 1),
+            BorderBrush = Brushes.Transparent,
+            Margin = new Thickness(0, 6, 0, 2),
+            Child = headerBtn
         };
 
         if (customCollection is { } col)
@@ -800,6 +986,91 @@ public sealed partial class LibraryWindow
             };
         }
 
+        headerBorder.AddHandler(InputElement.PointerPressedEvent, (_, args) =>
+        {
+            if (!args.GetCurrentPoint(headerBorder).Properties.IsLeftButtonPressed) return;
+            if (this.FindControl<StackPanel>("SidebarGamesHost") is not { } host) return;
+            _categoryDragSourceKey = categoryKey;
+            _categoryDragSourceBorder = headerBorder;
+            _categoryDragStart = args.GetPosition(host);
+            _categoryDragActive = false;
+            _suppressCategoryHeaderClick = false;
+        }, RoutingStrategies.Tunnel);
+
+        headerBorder.AddHandler(InputElement.PointerMovedEvent, (_, args) =>
+        {
+            if (!string.Equals(_categoryDragSourceKey, categoryKey, StringComparison.Ordinal)
+                || !ReferenceEquals(_categoryDragSourceBorder, headerBorder))
+                return;
+            if (this.FindControl<StackPanel>("SidebarGamesHost") is not { } host) return;
+            if (!args.GetCurrentPoint(host).Properties.IsLeftButtonPressed)
+            {
+                CancelSidebarCategoryDrag();
+                return;
+            }
+
+            var pos = args.GetPosition(host);
+            if (!_categoryDragActive)
+            {
+                var delta = pos - _categoryDragStart;
+                if (Math.Abs(delta.X) < 6 && Math.Abs(delta.Y) < 6) return;
+                _categoryDragActive = true;
+                _suppressCategoryHeaderClick = true;
+                headerBorder.Opacity = 0.55;
+                headerBorder.Cursor = new Cursor(StandardCursorType.DragMove);
+                args.Pointer.Capture(headerBorder);
+            }
+
+            args.Handled = true;
+            if (this.FindControl<ScrollViewer>("SidebarGamesScroll") is { } scroll)
+            {
+                var scrollPos = args.GetPosition(scroll);
+                var maxOffset = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
+                if (scrollPos.Y < 24 && scroll.Offset.Y > 0)
+                    scroll.Offset = new Vector(scroll.Offset.X, Math.Max(0, scroll.Offset.Y - 14));
+                else if (scrollPos.Y > scroll.Bounds.Height - 24 && scroll.Offset.Y < maxOffset)
+                    scroll.Offset = new Vector(scroll.Offset.X, Math.Min(maxOffset, scroll.Offset.Y + 14));
+            }
+            UpdateSidebarCategoryDropTarget(args.GetPosition(host).Y);
+        }, RoutingStrategies.Tunnel);
+
+        headerBorder.AddHandler(InputElement.PointerReleasedEvent, (_, args) =>
+        {
+            if (!string.Equals(_categoryDragSourceKey, categoryKey, StringComparison.Ordinal)
+                || !ReferenceEquals(_categoryDragSourceBorder, headerBorder))
+                return;
+
+            if (_categoryDragActive)
+            {
+                var sourceKey = _categoryDragSourceKey;
+                var targetKey = _categoryDropTargetKey;
+                var after = _categoryDropAfter;
+                CancelSidebarCategoryDrag();
+                args.Pointer.Capture(null);
+                args.Handled = true;
+                Dispatcher.UIThread.Post(() => _suppressCategoryHeaderClick = false);
+                if (sourceKey is not null && targetKey is not null
+                    && !string.Equals(sourceKey, targetKey, StringComparison.Ordinal))
+                {
+                    _ = MoveSidebarCategoryAsync(sourceKey, targetKey, after);
+                }
+            }
+            else
+            {
+                _categoryDragSourceKey = null;
+                _categoryDragSourceBorder = null;
+            }
+        }, RoutingStrategies.Tunnel);
+
+        headerBorder.PointerCaptureLost += (_, _) =>
+        {
+            if (_categoryDragActive && ReferenceEquals(_categoryDragSourceBorder, headerBorder))
+            {
+                CancelSidebarCategoryDrag();
+                Dispatcher.UIThread.Post(() => _suppressCategoryHeaderClick = false);
+            }
+        };
+
         var list = new StackPanel
         {
             Spacing = 1,
@@ -809,6 +1080,11 @@ public sealed partial class LibraryWindow
 
         headerBtn.Click += (_, _) =>
         {
+            if (_suppressCategoryHeaderClick)
+            {
+                _suppressCategoryHeaderClick = false;
+                return;
+            }
             var nowExpanded = !list.IsVisible;
             list.IsVisible = nowExpanded;
             chevron.RenderTransform = new RotateTransform(nowExpanded ? 90 : 0);
@@ -882,7 +1158,6 @@ public sealed partial class LibraryWindow
                 Content = rowGrid
             };
             if (selectedKey == captured.Key) btn.Classes.Add("selected");
-            ToolTip.SetTip(btn, captured.Title);
             btn.Click += (_, _) => OpenGameDetailView(captured);
             btn.ContextRequested += (_, args) =>
             {
@@ -894,11 +1169,13 @@ public sealed partial class LibraryWindow
             list.Children.Add(btn);
         }
 
-        return new StackPanel
+        var section = new StackPanel
         {
             Spacing = 0,
-            Children = { headerBtn, list }
+            Children = { headerBorder, list }
         };
+        _sidebarCategorySlots.Add(new SidebarCategorySlot(categoryKey, section, headerBorder));
+        return section;
     }
 
     private void OpenSidebarCategoryContextMenu(Control anchor, SidebarCollection collection)
@@ -1133,13 +1410,27 @@ public sealed partial class LibraryWindow
         }
     }
 
+    private DispatcherTimer? _friendsRailDebounceTimer;
+    private string? _lastFriendsRailSignature;
+
     private void OnDesktopFriendsChanged(object? sender, EventArgs e)
     {
         if (_closed) return;
         global::Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (!_closed) RefreshDesktopFriendsRail();
+            if (_closed) return;
+            _friendsRailDebounceTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+            _friendsRailDebounceTimer.Stop();
+            _friendsRailDebounceTimer.Tick -= OnFriendsRailDebounceTick;
+            _friendsRailDebounceTimer.Tick += OnFriendsRailDebounceTick;
+            _friendsRailDebounceTimer.Start();
         });
+    }
+
+    private void OnFriendsRailDebounceTick(object? sender, EventArgs e)
+    {
+        _friendsRailDebounceTimer?.Stop();
+        if (!_closed) RefreshDesktopFriendsRail();
     }
 
     private void DesktopFriendsRefreshClicked(object? sender, RoutedEventArgs e)
@@ -1148,9 +1439,9 @@ public sealed partial class LibraryWindow
             _ = core.Friends.RefreshAsync(lists: true);
     }
 
-    private void DesktopFriendsSearchChanged(object? sender, TextChangedEventArgs e) => RefreshDesktopFriendsRail();
+    private void DesktopFriendsSearchChanged(object? sender, TextChangedEventArgs e) => RefreshDesktopFriendsRail(force: true);
 
-    private void RefreshDesktopFriendsRail()
+    private void RefreshDesktopFriendsRail(bool force = false)
     {
         if (_closed) return;
         var core = _coreServices;
@@ -1162,6 +1453,23 @@ public sealed partial class LibraryWindow
         if (collapsedList is null || expandedList is null) return;
 
         var allFriends = core?.Friends.Friends.ToArray() ?? [];
+        if (allFriends.Length == 0 && core?.Friends.IsRefreshing == true && collapsedList.Children.Count > 0)
+            return;
+        var query = this.FindControl<TextBox>("DesktopFriendsSearchBox")?.Text?.Trim() ?? "";
+
+        var sigBuilder = new System.Text.StringBuilder(allFriends.Length * 48 + 32);
+        sigBuilder.Append(query).Append('|').Append(allFriends.Length);
+        foreach (var f in allFriends)
+        {
+            sigBuilder.Append(';').Append(f.PersonId).Append('|').Append(f.Name).Append('|')
+                .Append((int)f.Availability).Append('|').Append(f.GameTitle ?? "").Append('|')
+                .Append(f.AvatarPath ?? "");
+        }
+        var signature = sigBuilder.ToString();
+        if (!force && string.Equals(signature, _lastFriendsRailSignature, StringComparison.Ordinal))
+            return;
+        _lastFriendsRailSignature = signature;
+
         var playing = allFriends.Where(f => f.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Playing).ToArray();
         var online = allFriends.Where(f => f.Availability is LaunchLess.Desktop.Models.Friends.FriendAvailability.Online
             or LaunchLess.Desktop.Models.Friends.FriendAvailability.Away
@@ -1213,19 +1521,21 @@ public sealed partial class LibraryWindow
                 Opacity = isOffline ? 0.62 : 1.0,
                 Content = avatar
             };
-            ToolTip.SetTip(btn, string.IsNullOrWhiteSpace(friend.GameTitle)
-                ? $"{friend.Name} ({friend.Availability})"
-                : $"{friend.Name} — Playing {friend.GameTitle}");
-            btn.Click += (_, _) => OpenFriendDetailPopup(captured);
+            btn.PointerEntered += (_, _) => OnCollapsedFriendPointerEntered(btn, captured);
+            btn.PointerExited += (_, _) => OnCollapsedFriendPointerExited(btn);
+            btn.Click += (_, _) =>
+            {
+                CloseFriendHoverPreview();
+                OpenFriendDetailPopup(captured, btn);
+            };
             collapsedList.Children.Add(btn);
         }
 
         // Populate expanded friend rows with Windows collapsible Expander sections
         expandedList.Children.Clear();
-        var query = this.FindControl<TextBox>("DesktopFriendsSearchBox")?.Text?.Trim() ?? "";
         var filtered = allFriends
             .Where(f => string.IsNullOrEmpty(query)
-                || f.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || f.Matches(query)
                 || (!string.IsNullOrWhiteSpace(f.GameTitle) && f.GameTitle.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
 
@@ -1317,6 +1627,17 @@ public sealed partial class LibraryWindow
                     Foreground = isPlaying ? WindowsParityIcons.FriendPlayingBrush : mutedBrush,
                     TextTrimming = TextTrimming.CharacterEllipsis
                 });
+                if (!string.IsNullOrWhiteSpace(friend.OtherNames))
+                {
+                    info.Children.Add(new TextBlock
+                    {
+                        Text = friend.OtherNames,
+                        FontSize = 11,
+                        Foreground = mutedBrush,
+                        Opacity = 0.8,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                }
 
                 var rowGrid = new Grid
                 {
@@ -1338,7 +1659,7 @@ public sealed partial class LibraryWindow
                 };
                 rowCard.PointerEntered += (_, _) => rowCard[!Border.BackgroundProperty] = this.GetResourceObservable("HoverBrush").ToBinding();
                 rowCard.PointerExited += (_, _) => rowCard.Background = Brushes.Transparent;
-                rowCard.PointerPressed += (_, _) => OpenFriendDetailPopup(captured);
+                rowCard.PointerPressed += (_, _) => OpenFriendDetailPopup(captured, rowCard);
                 itemsStack.Children.Add(rowCard);
             }
 
@@ -1437,7 +1758,18 @@ public sealed partial class LibraryWindow
         var img = new Image { Stretch = Stretch.UniformToFill };
         var avatarPath = friend.AvatarPath ?? friend.Accounts.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.AvatarPath))?.AvatarPath;
         if (!string.IsNullOrWhiteSpace(avatarPath))
-            AvaloniaArtworkCache.LoadIntoImage(img, [avatarPath], (int)(size * 2), ok => initials.IsVisible = !ok, _closing.Token);
+        {
+            var decodeWidth = (int)(size * 2);
+            if (AvaloniaArtworkCache.TryGetCachedBitmap([avatarPath], decodeWidth, out var cachedAvatar) && cachedAvatar is not null)
+            {
+                img.Source = cachedAvatar;
+                initials.IsVisible = false;
+            }
+            else
+            {
+                AvaloniaArtworkCache.LoadIntoImage(img, [avatarPath], decodeWidth, ok => initials.IsVisible = !ok, _closing.Token);
+            }
+        }
 
         var circle = new Border
         {
@@ -1475,15 +1807,24 @@ public sealed partial class LibraryWindow
         };
     }
 
-    private void OpenFriendDetailPopup(LaunchLess.Desktop.Models.Friends.FriendEntry friend)
+    private void OpenFriendDetailPopup(LaunchLess.Desktop.Models.Friends.FriendEntry friend, Control? anchor = null)
     {
+        CloseFriendHoverPreview();
         var overlay = this.FindControl<Grid>("FriendDetailPopupOverlay");
         var card = this.FindControl<Border>("FriendDetailPopupCard");
         var host = this.FindControl<StackPanel>("FriendDetailPopupHost");
         if (overlay is null || card is null || host is null) return;
 
+        if (overlay.IsVisible && _friendDetailPersonId == friend.PersonId)
+        {
+            overlay.IsVisible = false;
+            _friendDetailPersonId = null;
+            return;
+        }
+
         CloseDesktopPopovers();
-        card.Margin = new Thickness(0, 0, _friendsExpanded ? 308 : 68, 0);
+        _friendDetailPersonId = friend.PersonId;
+        var rightMargin = _friendsExpanded ? 308.0 : 68.0;
         host.Children.Clear();
 
         var palette = AvaloniaAppearanceService.Current;
@@ -1493,7 +1834,7 @@ public sealed partial class LibraryWindow
         var mutedBrush = AvaloniaAppearanceService.Brush(palette, "MutedBrush", "#B3B3B3");
         var accentBrush = AvaloniaAppearanceService.Brush(palette, "AccentBrush", "#E6E6E6");
 
-        // Header: 64x64 avatar + 18px SemiBold Name + Activity
+        // Header: 64x64 avatar + 18px SemiBold Name + OtherNames + Activity
         var avatar = BuildFriendAvatarControl(friend, size: 64, dotSize: 16, raisedBrush, lineBrush, sidebarBrush, accentBrush);
         var isPlaying = friend.Availability == LaunchLess.Desktop.Models.Friends.FriendAvailability.Playing;
         var activityLabel = !string.IsNullOrWhiteSpace(friend.GameTitle)
@@ -1503,19 +1844,26 @@ public sealed partial class LibraryWindow
         var headerInfo = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Spacing = 3,
-            Children =
-            {
-                new TextBlock { Text = friend.Name, FontSize = 18, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
-                new TextBlock
-                {
-                    Text = activityLabel,
-                    FontSize = 12.5,
-                    Foreground = isPlaying ? WindowsParityIcons.FriendPlayingBrush : mutedBrush,
-                    TextWrapping = TextWrapping.Wrap
-                }
-            }
+            Spacing = 3
         };
+        headerInfo.Children.Add(new TextBlock { Text = friend.Name, FontSize = 18, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+        if (!string.IsNullOrWhiteSpace(friend.OtherNames))
+        {
+            headerInfo.Children.Add(new TextBlock
+            {
+                Text = friend.OtherNames,
+                FontSize = 12,
+                Foreground = mutedBrush,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+        }
+        headerInfo.Children.Add(new TextBlock
+        {
+            Text = activityLabel,
+            FontSize = 12.5,
+            Foreground = isPlaying ? WindowsParityIcons.FriendPlayingBrush : mutedBrush,
+            TextWrapping = TextWrapping.Wrap
+        });
         var headerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12, Children = { avatar, headerInfo } };
         Grid.SetColumn(headerInfo, 1);
         host.Children.Add(headerGrid);
@@ -1528,7 +1876,7 @@ public sealed partial class LibraryWindow
             if (matchedGame is not null)
             {
                 var openGameBtn = new Button { Content = "Open game", Classes = { "accent" }, Padding = new Thickness(12, 6) };
-                openGameBtn.Click += (_, _) => { overlay.IsVisible = false; OpenGameDetailView(matchedGame); };
+                openGameBtn.Click += (_, _) => { overlay.IsVisible = false; _friendDetailPersonId = null; OpenGameDetailView(matchedGame); };
                 actionButtons.Children.Add(openGameBtn);
             }
         }
@@ -1541,6 +1889,7 @@ public sealed partial class LibraryWindow
             compareBtn.Click += async (_, _) =>
             {
                 overlay.IsVisible = false;
+                _friendDetailPersonId = null;
                 if (_session is not { } session || _closed) return;
                 var dialog = new SteamLibraryComparisonWindow(session.Store, _coreServices, capturedSteamId, capturedFriendName);
                 await ShowOwnedDialogAsync(dialog);
@@ -1579,7 +1928,7 @@ public sealed partial class LibraryWindow
                     };
                     ToolTip.SetTip(chatBtn, "Open Steam Chat");
                     var friendChatName = !string.IsNullOrWhiteSpace(acc.DisplayName) ? acc.DisplayName : friend.Name;
-                    chatBtn.Click += (_, _) => { overlay.IsVisible = false; _ = OpenSteamChatAsync(friendChatName); };
+                    chatBtn.Click += (_, _) => { overlay.IsVisible = false; _friendDetailPersonId = null; _ = OpenSteamChatAsync(friendChatName); };
                     accBtns.Children.Add(chatBtn);
                 }
                 if (acc.ProfileUri is { } profileUri)
@@ -1615,10 +1964,62 @@ public sealed partial class LibraryWindow
             host.Children.Add(accStack);
         }
 
-        // Bottom actions: Favorite toggle + Close
+        // Bottom actions: Nickname + Custom picture + Favorite toggle
+        var nicknameBtn = new Button
+        {
+            Content = LocalizationService.TranslateKey(friend.HasNickname ? "FriendsChangeNickname" : "FriendsSetNickname"),
+            Padding = new Thickness(12, 6)
+        };
+        nicknameBtn.Click += async (_, _) =>
+        {
+            overlay.IsVisible = false;
+            _friendDetailPersonId = null;
+            if (_coreServices?.Friends is not { } fSvc || _closed) return;
+            var entered = await TextPromptDialog.ShowAsync(
+                this,
+                LocalizationService.TranslateKey("FriendsNicknameCaption"),
+                LocalizationService.FormatKey("FriendsNicknamePrompt", friend.PrimaryName),
+                friend.Nickname ?? "",
+                maxLength: 40);
+            if (entered is null || _closed) return;
+            await fSvc.SetNicknameAsync(friend.PersonId, entered, _closing.Token);
+            RefreshDesktopFriendsRail();
+        };
+
+        var avatarBtn = new Button
+        {
+            Content = LocalizationService.TranslateKey("FriendsSetAvatar"),
+            Padding = new Thickness(12, 6)
+        };
+        avatarBtn.Click += async (_, _) =>
+        {
+            overlay.IsVisible = false;
+            _friendDetailPersonId = null;
+            if (_session is not { } session || _coreServices?.Friends is not { } fSvc || _closed) return;
+            var picked = await FriendAvatarPickerWindow.ShowAsync(this, session.Store, friend);
+            if (picked is null || _closed) return;
+            if (picked.ResetToPlatform)
+            {
+                await fSvc.SetCustomAvatarAsync(friend.PersonId, null, _closing.Token);
+            }
+            else if (picked.SelectedBytes is { Length: > 0 } bytes)
+            {
+                var savedPath = await LaunchLess.Core.Services.Friends.FriendCustomAvatarStorage.SaveBytesAsync(
+                    session.Store, friend.PersonId, bytes, picked.Extension ?? ".png", friend.CustomAvatarPath, _closing.Token);
+                await fSvc.SetCustomAvatarAsync(friend.PersonId, savedPath, _closing.Token);
+            }
+            else if (!string.IsNullOrWhiteSpace(picked.SourceFilePath) && File.Exists(picked.SourceFilePath))
+            {
+                var savedPath = await LaunchLess.Core.Services.Friends.FriendCustomAvatarStorage.SaveFileAsync(
+                    session.Store, friend.PersonId, picked.SourceFilePath, friend.CustomAvatarPath, _closing.Token);
+                await fSvc.SetCustomAvatarAsync(friend.PersonId, savedPath, _closing.Token);
+            }
+            RefreshDesktopFriendsRail();
+        };
+
         var favBtn = new Button
         {
-            Content = friend.IsFavorite ? "★ Favorite" : "☆ Add favorite",
+            Content = LocalizationService.TranslateKey(friend.IsFavorite ? "FriendsRemoveFavorite" : "FriendsAddFavorite"),
             Padding = new Thickness(12, 6)
         };
         favBtn.Click += async (_, _) =>
@@ -1627,12 +2028,42 @@ public sealed partial class LibraryWindow
             {
                 await fSvc.SetFavoriteAsync(friend.PersonId, !friend.IsFavorite, _closing.Token);
                 overlay.IsVisible = false;
+                _friendDetailPersonId = null;
                 RefreshDesktopFriendsRail();
             }
         };
-        host.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { favBtn } });
+        host.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { nicknameBtn, avatarBtn, favBtn } });
 
         overlay.IsVisible = true;
+        PositionFriendDetailCard(overlay, card, anchor, rightMargin);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (overlay.IsVisible && _friendDetailPersonId == friend.PersonId)
+                PositionFriendDetailCard(overlay, card, anchor, rightMargin);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void PositionFriendDetailCard(Grid overlay, Border card, Control? anchor, double rightMargin)
+    {
+        const double edge = 8;
+        card.VerticalAlignment = VerticalAlignment.Top;
+        card.Measure(new Size(card.Width > 0 ? card.Width : 340, double.PositiveInfinity));
+        var cardHeight = card.Bounds.Height > 0 ? card.Bounds.Height : card.DesiredSize.Height;
+        if (cardHeight <= 0) cardHeight = 260;
+
+        var overlayHeight = overlay.Bounds.Height > 0 ? overlay.Bounds.Height : Bounds.Height;
+        var headerHeight = this.FindControl<Border>("LibraryHeader")?.Bounds.Height ?? 52;
+        var minTop = headerHeight + edge;
+        var maxTop = Math.Max(minTop, overlayHeight - cardHeight - edge);
+
+        double desiredTop;
+        if (anchor is not null && anchor.TranslatePoint(new Point(0, 0), overlay) is { } origin)
+            desiredTop = origin.Y;
+        else
+            desiredTop = minTop + Math.Max(0, (maxTop - minTop) / 2);
+
+        var clampedTop = Math.Clamp(desiredTop, minTop, maxTop);
+        card.Margin = new Thickness(0, clampedTop, rightMargin, 0);
     }
 
     private void EnsureVisibleGridCoversLoaded()
@@ -1864,17 +2295,5 @@ public sealed partial class LibraryWindow
         return parts.Length >= 2
             ? string.Concat(char.ToUpperInvariant(parts[0][0]), char.ToUpperInvariant(parts[1][0]))
             : title[..Math.Min(2, title.Length)].ToUpperInvariant();
-    }
-
-    private static string FormatWindowsPlaytime(Game? game)
-    {
-        if (game is null || game.PlaytimeSeconds <= 0) return "";
-        if (!string.IsNullOrWhiteSpace(game.PlaytimeLabel)) return game.PlaytimeLabel;
-        var totalMinutes = game.PlaytimeSeconds / 60;
-        var hours = totalMinutes / 60;
-        var mins = totalMinutes % 60;
-        if (hours > 0 && mins > 0) return $"{hours} h {mins} min";
-        if (hours > 0) return $"{hours} h";
-        return $"{Math.Max(1, mins)} min";
     }
 }

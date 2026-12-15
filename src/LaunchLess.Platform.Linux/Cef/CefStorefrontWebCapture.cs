@@ -146,7 +146,7 @@ public sealed class CefStorefrontWebCapture : IDisposable
             Provider: "EA",
             DisplayName: "EA",
             ProfileKey: "storefront-ea",
-            LoginUri: new Uri("https://www.ea.com/login"),
+            LoginUri: new Uri("https://myaccount.ea.com/cp-ui/aboutme/index"),
             StoreUri: new Uri("https://www.ea.com/games"),
             RefreshUri: new Uri("https://www.ea.com/"),
             ChatUri: null,
@@ -229,6 +229,26 @@ public sealed class CefStorefrontWebCapture : IDisposable
     /// <summary>Evaluates whether a navigation inside a storefront CEF session is allowed by <see cref="StoreNavigationPolicy"/>.</summary>
     public static StoreNavigationDecision EvaluateNavigation(string provider, Uri? destination) =>
         StoreNavigationPolicy.Classify(provider, destination);
+
+    public static bool CanCheckSignIn(string provider, string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || EvaluateNavigation(provider, uri) != StoreNavigationDecision.AllowOfficialPage)
+            return false;
+        var path = uri.AbsolutePath;
+        if (path.Contains("login", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("signin", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("challenge", StringComparison.OrdinalIgnoreCase)) return false;
+        return provider switch
+        {
+            "Steam" => uri.Host is "store.steampowered.com" or "steamcommunity.com",
+            "Ubisoft" => uri.Host == "connect.ubisoft.com" && path.StartsWith("/ready", StringComparison.OrdinalIgnoreCase),
+            "EA" => uri.Host is "myaccount.ea.com" or "www.ea.com",
+            "BattleNet" => uri.Host == "account.battle.net",
+            "Rockstar" => uri.Host is "socialclub.rockstargames.com" or "www.rockstargames.com" or "signin.rockstargames.com",
+            _ => false
+        };
+    }
 
     public static Func<Uri, bool> CreateNavigationFilter(string provider) =>
         uri => EvaluateNavigation(provider, uri) is StoreNavigationDecision.AllowOfficialPage

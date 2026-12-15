@@ -40,7 +40,7 @@ public sealed class StartupProfileWindow : Window
     private ProgressBar? _loadingBar;
     private Border? _profileBadge;
     private TextBlock? _profileBadgeName;
-    private TextBlock? _profileBadgeInitial;
+    private ContentControl? _profileBadgeAvatar;
     private RotateTransform? _spinnerRotate;
     private CheckBox? _chooseAtStartupBox;
     private StackPanel? _errorPanel;
@@ -82,7 +82,7 @@ public sealed class StartupProfileWindow : Window
 
         Title = "LaunchLess";
         CanResize = false;
-        WindowDecorations = WindowDecorations.BorderOnly;
+        WindowDecorations = WindowDecorations.None;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Width = 620;
         Height = 390;
@@ -313,15 +313,7 @@ public sealed class StartupProfileWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center
         };
 
-        _profileBadgeInitial = new TextBlock
-        {
-            Text = "L",
-            FontSize = 13,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = Brushes.White,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
+        _profileBadgeAvatar = new ContentControl { VerticalAlignment = VerticalAlignment.Center };
         _profileBadgeName = new TextBlock
         {
             Text = "",
@@ -344,18 +336,7 @@ public sealed class StartupProfileWindow : Window
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 8,
-                Children =
-                {
-                    new Border
-                    {
-                        Width = 24,
-                        Height = 24,
-                        CornerRadius = new CornerRadius(12),
-                        Background = accentBrush,
-                        Child = _profileBadgeInitial
-                    },
-                    _profileBadgeName
-                }
+                Children = { _profileBadgeAvatar, _profileBadgeName }
             }
         };
 
@@ -501,12 +482,10 @@ public sealed class StartupProfileWindow : Window
 
         try
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (_errorPanel is not null) _errorPanel.IsVisible = false;
-                if (_loadingLayer is not null) _loadingLayer.IsVisible = true;
-                if (_pickerLayer is not null) _pickerLayer.IsVisible = false;
-            });
+            if (_errorPanel is not null) _errorPanel.IsVisible = false;
+            if (_loadingLayer is not null) _loadingLayer.IsVisible = true;
+            if (_pickerLayer is not null) _pickerLayer.IsVisible = false;
+            if (_profileBadge is not null) _profileBadge.IsVisible = false;
 
             ReportProgress("Opening local profile…", 10);
 
@@ -545,11 +524,9 @@ public sealed class StartupProfileWindow : Window
             if (session.Store.Profiles is { } directory)
             {
                 var profiles = await directory.GetProfilesAsync(ct);
-                var activeId = await directory.GetActiveProfileIdAsync(ct);
-                var activeProfile = profiles.FirstOrDefault(p => p.Id == activeId) ?? profiles.FirstOrDefault();
-
                 if (ShouldShowProfilePicker(choosePref, profiles.Count))
                 {
+                    var activeId = await directory.GetActiveProfileIdAsync(ct);
                     var chosen = await PromptDynamicProfileAsync(profiles, activeId, ct);
                     if (ct.IsCancellationRequested)
                     {
@@ -566,17 +543,15 @@ public sealed class StartupProfileWindow : Window
                     }
                     if (chosen is not null && !string.Equals(chosen.Id, activeId, StringComparison.Ordinal))
                     {
-                        activeProfile = chosen;
                         await session.SwitchProfileAsync(chosen.Id, ct);
                         prefs = await session.Store.GetAllPreferencesAsync(ct);
                     }
                 }
-
-                if (activeProfile is not null)
-                    ShowProfileBadge(activeProfile.Name);
             }
 
+            await ShowProfileBadgeAsync(session.Store, ct);
             ReportProgress("Preparing library and services…", 28);
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Background, ct);
 
             destination = new LibraryWindow(_startupRequest, _disablePlugins, deferStartupLoad: true);
             await destination.PrepareForStartupAsync(session, paths, prefs, ReportProgress, ct);
@@ -640,15 +615,17 @@ public sealed class StartupProfileWindow : Window
         });
     }
 
-    private void ShowProfileBadge(string name)
+    private async Task ShowProfileBadgeAsync(LibraryStore store, CancellationToken ct)
     {
-        var trimmed = string.IsNullOrWhiteSpace(name) ? "Player" : name.Trim();
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (_profileBadgeName is not null) _profileBadgeName.Text = trimmed;
-            if (_profileBadgeInitial is not null) _profileBadgeInitial.Text = char.ToUpperInvariant(trimmed[0]).ToString();
-            if (_profileBadge is not null) _profileBadge.IsVisible = true;
-        });
+        if (_profileBadge is null || _profileBadgeName is null || _profileBadgeAvatar is null) return;
+        var profile = await store.GetActiveLocalProfileAsync(ct);
+        var framePath = await SteamAvatarSyncCore.GetAvatarFramePathAsync(store, profile.Id, ct);
+        ct.ThrowIfCancellationRequested();
+
+        _profileBadgeName.Text = profile.Name;
+        _profileBadgeAvatar.Content = AvaloniaAvatarHelper.BuildAvatarControl(
+            store.AppDataRoot, profile, framePath, 24, AvaloniaAppearanceService.Current);
+        _profileBadge.IsVisible = true;
     }
 
     private Task<LocalProfileInfo?> PromptDynamicProfileAsync(IReadOnlyList<LocalProfileInfo> profiles, string activeId, CancellationToken ct)

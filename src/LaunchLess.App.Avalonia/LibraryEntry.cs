@@ -10,4 +10,6 @@ internal sealed record LibraryEntry(string Key, string Title, string Source, Gam
 {
     public bool CanPlay => SteamDistribution.HasValue || LocalCopy is not null;
     public Game? Game { get; init; }
+    public IEnumerable<string> StoreIds => Game?.LibraryStoreIds ?? [Source];
+    public string PlaytimeLabel => Game?.LibraryPlaytimeLabel ?? Game.NoPlaytimeLabel;
 }

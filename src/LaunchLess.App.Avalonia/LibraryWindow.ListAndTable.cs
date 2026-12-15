@@ -256,17 +256,14 @@ public sealed partial class LibraryWindow
             Grid.SetColumn(titleStack, 1);
 
             // Col 2: Stores (crisp storefront icons with tooltips)
-            var listStores = game is { SourceCopies.Count: > 0 }
-                ? game.SourceCopies.Where(c => !c.IsRetired).Select(c => c.DisplayLabel).ToArray()
-                : new[] { captured.Source };
-            var storesControl = StorefrontIconView.CreateStoreStrip(listStores, iconSize: 16, tint: mutedBrush, spacing: 7);
+            var storesControl = StorefrontIconView.CreateStoreStrip(captured.StoreIds, iconSize: 16, tint: mutedBrush, spacing: 7);
             storesControl.Margin = new Thickness(8, 0, 14, 0);
             Grid.SetColumn(storesControl, 2);
 
             // Col 3: Playtime (bold)
             var playtimeText = new TextBlock
             {
-                Text = game?.PlaytimeLabel ?? "0 h",
+                Text = captured.PlaytimeLabel,
                 FontWeight = FontWeight.SemiBold,
                 FontSize = 12.5,
                 Foreground = textBrush,
@@ -560,7 +557,7 @@ public sealed partial class LibraryWindow
                     "stores" => BuildTableStoresCell(captured, mutedBrush),
                     "installed" => BuildTableTextCell(ResolveTableInstalledLabel(captured), textBrush),
                     "status" => BuildTableTextCell(game?.CompletionStatusLabel ?? Loc.T("CompletionStatusNone", "No status"), textBrush),
-                    "playtime" => BuildTableTextCell(game?.PlaytimeLabel ?? "0 h", textBrush, FontWeight.SemiBold),
+                    "playtime" => BuildTableTextCell(captured.PlaytimeLabel, textBrush, FontWeight.SemiBold),
                     "lastPlayed" => BuildTableTextCell(game?.LastPlayedShortLabel ?? "—", mutedBrush),
                     "hltb" => BuildTableTextCell(FormatTableHltb(captured), mutedBrush),
                     "tags" => BuildTableTextCell(string.IsNullOrWhiteSpace(game?.Tags) ? "—" : game.Tags, mutedBrush),
@@ -703,10 +700,7 @@ public sealed partial class LibraryWindow
 
     private static Control BuildTableStoresCell(LibraryEntry entry, IBrush mutedBrush)
     {
-        var stores = entry.Game is { SourceCopies.Count: > 0 } g
-            ? g.SourceCopies.Where(c => !c.IsRetired).Select(c => c.DisplayLabel).ToArray()
-            : new[] { entry.Source };
-        var strip = StorefrontIconView.CreateStoreStrip(stores, iconSize: 15, tint: mutedBrush, spacing: 6);
+        var strip = StorefrontIconView.CreateStoreStrip(entry.StoreIds, iconSize: 15, tint: mutedBrush, spacing: 6);
         strip.Margin = new Thickness(10, 0, 8, 0);
         return strip;
     }

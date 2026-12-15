@@ -29,6 +29,7 @@ public sealed class FriendEntry(long personId) : INotifyPropertyChanged
     private string _primaryName = "";
     private string _otherNames = "";
     private string? _avatarPath;
+    private string? _customAvatarPath;
     private FriendAvailability _availability;
     private string _activityText = "";
     private string? _gameTitle;
@@ -51,6 +52,9 @@ public sealed class FriendEntry(long personId) : INotifyPropertyChanged
     public bool HasNickname => !string.IsNullOrWhiteSpace(Nickname);
     public string Initials => InitialsOf(Name);
     public string? AvatarPath { get => _avatarPath; set => Set(ref _avatarPath, value); }
+    /// <summary>The custom local profile picture assigned in LaunchLess, or null when using the platform picture.</summary>
+    public string? CustomAvatarPath { get => _customAvatarPath; set { if (Set(ref _customAvatarPath, value)) Notify(nameof(HasCustomAvatar)); } }
+    public bool HasCustomAvatar => !string.IsNullOrWhiteSpace(CustomAvatarPath);
     public FriendAvailability Availability
     {
         get => _availability;

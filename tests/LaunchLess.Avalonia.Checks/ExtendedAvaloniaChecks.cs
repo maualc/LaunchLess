@@ -61,7 +61,7 @@ internal static class ExtendedAvaloniaChecks
             consoleShell.HandleGamepad(GamepadNavigationAction.NextTab);
             check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Library, "RB (NextTab) must advance Console section.");
             consoleShell.HandleGamepad(GamepadNavigationAction.NextTab);
-            check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.GamePage, "Second NextTab must reach GamePage.");
+            check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Trophies, "Second NextTab must reach Achievements (Trophies).");
             consoleShell.UpdateGlyphFamily(GamepadGlyphFamily.PlayStation);
             consoleShell.ShowGameLaunchScene("Celeste", "Preparing Proton…");
             check(consoleShell.IsLaunchSceneActive, "GameLaunchScene must become visible.");
@@ -74,9 +74,9 @@ internal static class ExtendedAvaloniaChecks
             consoleShell.ApplyAccessibility(new ConsoleAccessibilitySettings(1.15, HighContrast: true, ReducedMotion: true));
             check(consoleShell.Accessibility is { HighContrast: true, ReducedMotion: true }, "ConsoleShellWindow must apply ConsoleAccessibilitySettings.");
             consoleShell.HandleGamepad(GamepadNavigationAction.NextTab);
-            check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Trophies, "NextTab from GamePage must reach Trophies.");
-            for (var s = 0; s < 6; s++) consoleShell.HandleGamepad(GamepadNavigationAction.NextTab);
-            check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Settings, "NextTab must navigate cleanly through Offers, Downloads, Connections, Captures, Profile, and Settings.");
+            check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Offers, "NextTab from Trophies must reach Offers.");
+            for (var s = 0; s < 4; s++) consoleShell.HandleGamepad(GamepadNavigationAction.NextTab);
+            check(consoleShell.ActiveSection == ConsoleShellWindow.ConsoleSection.Browser, "NextTab must navigate cleanly through Stores, Downloads, Media (Captures), and Browser.");
             consoleShell.Close();
 
             // 4. GameOverlayWindow (tabs + gamepad navigation + close)

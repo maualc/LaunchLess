@@ -80,6 +80,8 @@ public sealed partial class LibraryWindow : Window
         InitializeBlock4NotificationHost();
         InitializeWindowsDesktopLayout();
         InitializeDesktopGameDetailsHooks();
+        InitializeGameHoverPreview();
+        InitializeFriendHoverPreview();
         InitializeSortAndGroupControls();
         InitializeInlineEditControls();
         SetConsoleMode(startupRequest.ConsoleMode == true);
@@ -166,8 +168,9 @@ public sealed partial class LibraryWindow : Window
     protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        _gamepad = SdlGamepadNavigation.TryOpen();
-        if (_gamepad is not null) _gamepadTimer.Start();
+        _gamepad ??= SdlGamepadNavigation.TryOpen();
+        if (_gamepad is not null && !_gamepadTimer.IsEnabled && _activeConsoleShell is null)
+            _gamepadTimer.Start();
 
         if (_startupPrepared)
         {
@@ -404,6 +407,7 @@ public sealed partial class LibraryWindow : Window
         e.Cancel = true;
         if (_finishingBeforeClose) return;
         _finishingBeforeClose = true;
+        ClearEmbeddedSection();
         if (_gameSession is { } playing) await StopTrackingAsync(playing);
         _gameSession = null;
         if (_platform is { } platform) await platform.GameOverlay.UnregisterGlobalShortcutsAsync();
@@ -418,6 +422,7 @@ public sealed partial class LibraryWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        ClearEmbeddedSection();
         _activeConsoleShell?.Close();
         _activeConsoleShell = null;
         DisposeAppearanceSurface();
@@ -427,8 +432,11 @@ public sealed partial class LibraryWindow : Window
         _inlineNotesDebounceTimer?.Stop();
         _steamArtworkTimer?.Stop();
         _playabilityRefreshTimer?.Stop();
+        _friendsRailDebounceTimer?.Stop();
         DisposeCoverLoadTokens();
         DisposeDesktopLocalMusic();
+        DisposeGameHoverPreview();
+        DisposeFriendHoverPreview();
         _detailLoadCts?.Cancel();
         _detailLoadCts?.Dispose();
         _detailLoadCts = null;
@@ -531,8 +539,10 @@ public sealed partial class LibraryWindow : Window
         _metadataSnapshots = await snapshotsTask;
         _hltbByGameId = await hltbTask;
 
+        var allPrefs = await allPrefsTask;
+        LoadSidebarCategoryOrder(allPrefs.TryGetValue("library.sidebarOrder", out var sidebarOrderJson) ? sidebarOrderJson : null);
         var prefCopyMap = new Dictionary<long, string>();
-        foreach (var kv in await allPrefsTask)
+        foreach (var kv in allPrefs)
         {
             if (kv.Key.StartsWith("game.preferredCopy.", StringComparison.Ordinal)
                 && long.TryParse(kv.Key["game.preferredCopy.".Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var gid)
@@ -658,6 +668,17 @@ public sealed partial class LibraryWindow : Window
         Classes.Set("console", enabled);
         ApplyAppearanceToLibraryWindow(AvaloniaAppearanceService.Current, _activeBackgroundStyle, _activeBackgroundImage, _activeBackgroundShading, _activeSteamBackgroundVideo);
         UpdateConsoleMusic();
+        WindowDecorations = enabled ? WindowDecorations.None : WindowDecorations.Full;
+        ExtendClientAreaToDecorationsHint = enabled;
+        ExtendClientAreaTitleBarHeightHint = enabled ? 0 : -1;
+        global::Avalonia.Controls.Chrome.WindowDrawnDecorations.SetTitleBarDecorations(
+            this,
+            enabled
+                ? global::Avalonia.Controls.Chrome.TitleBarDecorations.None
+                : global::Avalonia.Controls.Chrome.TitleBarDecorations.Title
+                  | global::Avalonia.Controls.Chrome.TitleBarDecorations.MinimizeButton
+                  | global::Avalonia.Controls.Chrome.TitleBarDecorations.MaximizeButton
+                  | global::Avalonia.Controls.Chrome.TitleBarDecorations.CloseButton);
         WindowState = enabled ? WindowState.FullScreen : WindowState.Normal;
         if (this.FindControl<TextBlock>("DesktopConsoleLabel") is { } consoleLabel)
             consoleLabel.Text = enabled ? Loc.T("UiDesktop", "DESKTOP MODE").ToUpperInvariant() : Loc.T("UiConsoleMode", "CONSOLE MODE").ToUpperInvariant();
@@ -1514,8 +1535,9 @@ public sealed partial class LibraryWindow : Window
         if (_session is not { } library || _downloads is not { } downloads) return;
         await RunLibraryOperationAsync(async () =>
         {
-            await ShowOwnedDialogAsync(new EpicConnectionWindow(library.Store, downloads.EpicConnection));
-            if (_coreServices is { } core) await core.NotifyAccountConnectedAsync("Epic", _closing.Token);
+            var dialog = new EpicConnectionWindow(library.Store, downloads.EpicConnection);
+            await ShowOwnedDialogAsync(dialog);
+            if (dialog.Connected && !_closed && _coreServices is { } core) await core.NotifyAccountConnectedAsync("Epic", _closing.Token);
             if (!_closed) await RefreshLibraryAsync();
         });
     }
@@ -1715,7 +1737,7 @@ public sealed partial class LibraryWindow : Window
 
     private T Control<T>(string name) where T : Control => this.FindControl<T>(name)!;
 
-    private async void RefreshClicked(object? sender, RoutedEventArgs e) => await RunLibraryOperationAsync(RefreshLibraryAsync);
+    private async void RefreshClicked(object? sender, RoutedEventArgs e) => await TriggerManualSyncAsync();
     private void SearchChanged(object? sender, TextChangedEventArgs e) { if (_gamesView is not null) FilterGames(); }
     private void SelectionChanged(object? sender, SelectionChangedEventArgs e) { if (_gamesView is not null) UpdateSelection(); }
     private void ModeClicked(object? sender, RoutedEventArgs e)

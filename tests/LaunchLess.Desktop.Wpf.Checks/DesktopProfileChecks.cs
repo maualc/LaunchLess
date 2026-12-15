@@ -44,7 +44,7 @@ internal static partial class Program
             var avatarFullPath = Path.Combine(store.AppDataRoot, avatarRelative.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(avatarFullPath)!);
             File.Copy(avatarPath, avatarFullPath, overwrite: true);
-            await profiles.UpdateProfileIdentityAsync(activeProfile.Id, "Alvaro", avatarRelative);
+            await profiles.UpdateProfileIdentityAsync(activeProfile.Id, "PlayerOne", avatarRelative);
             await store.SetPreferenceAsync("sync.enabled", "false");
             await store.SetPreferenceAsync("offers.autoRefresh", "false");
             await store.SetPreferenceAsync("desktop.surfacePalette", "espresso");
@@ -117,8 +117,8 @@ internal static partial class Program
             }
 
             // Seed real verified achievements via LibraryStore's official snapshot APIs
-            var steamAccount = new AchievementAccount("Steam", "76561198000000042", "Alvaro");
-            var epicAccount = new AchievementAccount("Epic", "epic-alvaro-042", "Alvaro");
+            var steamAccount = new AchievementAccount("Steam", "76561198000000042", "PlayerOne");
+            var epicAccount = new AchievementAccount("Epic", "epic-player-042", "PlayerOne");
             await store.EnsureAchievementAccountAsync(steamAccount);
             await store.EnsureAchievementAccountAsync(epicAccount);
 
@@ -200,7 +200,7 @@ internal static partial class Program
                 await Task.Delay(700);
                 window.UpdateLayout();
 
-                Check(vm.ActiveProfileName == "Alvaro", "Profile tab binds the active profile display name");
+                Check(vm.ActiveProfileName == "PlayerOne", "Profile tab binds the active profile display name");
                 var headerAvatar = (Grid)window.FindName("DesktopProfileIcon");
                 Check(headerAvatar.Children.OfType<Image>().Any() && VisualTreeHelper.GetClip(headerAvatar) is null,
                     "The desktop header shows the full avatar inside the profile button.");
@@ -268,7 +268,7 @@ internal static partial class Program
                 new GifFrame(0, 0, 0, 16, 16, 5, 1),
                 new GifFrame(1, 0, 0, 16, 16, 5, 1),
                 new GifFrame(2, 0, 0, 16, 16, 5, 1)));
-            await profiles.UpdateProfileIdentityAsync(activeProfile.Id, "Alvaro", gifRelative);
+            await profiles.UpdateProfileIdentityAsync(activeProfile.Id, "PlayerOne", gifRelative);
             LocalProfileAvatarStorage.DeleteOtherFormat(store.AppDataRoot, activeProfile, gifRelative);
 
             static async Task<bool> WaitBrushAdvanceAsync(ImageBrush brush)

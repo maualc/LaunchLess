@@ -317,7 +317,12 @@ public sealed partial class ConsoleShellWindow
 
         // Right/Main Games Grid
         var platinumBmp = GetPlatinumTrophyBitmap();
-        var gamesGrid = new UniformGrid { Columns = _trophiesPageIndex == 0 ? 2 : 3 };
+        var gamesGrid = new UniformGrid
+        {
+            Columns = _trophiesPageIndex == 0 ? 2 : 3,
+            Rows = 4,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
         foreach (var (game, summary) in pageGames)
         {
             var captured = game;
@@ -368,11 +373,12 @@ public sealed partial class ConsoleShellWindow
             var gameCard = new Border
             {
                 Margin = new Thickness(6),
+                MinHeight = 172,
                 Background = ConsoleThemeHelper.SurfaceBrush,
                 BorderBrush = ConsoleThemeHelper.LineBrush,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(0),
-                Padding = new Thickness(12, 10),
+                Padding = new Thickness(14, 12),
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Child = cardContent
             };
@@ -555,6 +561,25 @@ public sealed partial class ConsoleShellWindow
             _trophyFocusIndex = 0;
         }
         UpdateTrophiesFocusVisuals();
+
+        // Prefetch adjacent trophy pages' game covers in the background so page flips are instant.
+        if (totalPages > 1)
+        {
+            var upcoming = new List<Game>(laterPageCount * 2);
+            if (_trophiesPageIndex + 1 < totalPages)
+            {
+                var nextSkip = _trophiesPageIndex == 0 ? page0Count : page0Count + _trophiesPageIndex * laterPageCount;
+                upcoming.AddRange(sortedGames.Skip(nextSkip).Take(laterPageCount).Select(x => x.Game));
+            }
+            if (_trophiesPageIndex > 0)
+            {
+                var prevSkip = _trophiesPageIndex == 1 ? 0 : page0Count + (_trophiesPageIndex - 2) * laterPageCount;
+                var prevTake = _trophiesPageIndex == 1 ? page0Count : laterPageCount;
+                upcoming.AddRange(sortedGames.Skip(prevSkip).Take(prevTake).Select(x => x.Game));
+            }
+            if (upcoming.Count > 0)
+                _libraryPrefetcher.ScheduleCovers(upcoming, AvaloniaArtworkCache.ConsoleCoverDecodeWidth, allowNetwork: true, delayMs: 180);
+        }
 
         return new ScrollViewer
         {
@@ -1033,6 +1058,11 @@ public sealed partial class ConsoleShellWindow
                     }
 
                     var storeLabel = activeCopy?.DisplayLabel ?? game.PrimaryStoreLabel;
+                    var lockedStatusBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#8A8E98"));
+                    var gradeTextBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#D0D2DA"));
+                    var iconBgBrush = AvaloniaAppearanceService.GetCachedBrush(Color.FromArgb(140, 22, 24, 30));
+                    var lockedTitleBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#B4B8C2"));
+                    var descBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#E2E4EC"));
                     foreach (var a in filtered)
                     {
                         var captured = a;
@@ -1043,15 +1073,13 @@ public sealed partial class ConsoleShellWindow
                         var fallbackIcon = ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconTrophy, 24, gradeBrush, 1.6);
                         var iconImg = new Image { Stretch = Stretch.UniformToFill, Opacity = captured.IsUnlocked ? 1.0 : 0.42 };
                         var iconSources = BuildAchievementIconSources(captured.IconUrl);
-                        if (iconSources.Length > 0)
-                            AvaloniaArtworkCache.LoadIntoImage(iconImg, iconSources, 96, ok => { if (ok) fallbackIcon.IsVisible = false; }, _lifetime.Token);
 
                         var statusRow = new WrapPanel { ItemSpacing = 12, LineSpacing = 2, Margin = new Thickness(0, 3, 0, 0) };
                         statusRow.Children.Add(new TextBlock
                         {
                             Text = captured.IsUnlocked ? LocalizationService.Translate("Conseguido") : LocalizationService.Translate("Bloqueado"),
                             FontSize = 13.5,
-                            Foreground = captured.IsUnlocked ? ConsoleThemeHelper.MutedBrush : new SolidColorBrush(Color.Parse("#8A8E98"))
+                            Foreground = captured.IsUnlocked ? ConsoleThemeHelper.MutedBrush : lockedStatusBrush
                         });
                         if (captured.IsUnlocked && captured.UnlockedAtUtc is { } unlockedAt)
                         {
@@ -1089,7 +1117,7 @@ public sealed partial class ConsoleShellWindow
                             {
                                 Text = gradeSummary,
                                 FontSize = 14,
-                                Foreground = new SolidColorBrush(Color.Parse("#D0D2DA")),
+                                Foreground = gradeTextBrush,
                                 VerticalAlignment = VerticalAlignment.Center
                             });
                         }
@@ -1106,7 +1134,7 @@ public sealed partial class ConsoleShellWindow
                                     Height = 48,
                                     CornerRadius = new CornerRadius(3),
                                     ClipToBounds = true,
-                                    Background = new SolidColorBrush(Color.FromArgb(140, 22, 24, 30)),
+                                    Background = iconBgBrush,
                                     VerticalAlignment = VerticalAlignment.Center,
                                     Child = new Grid { Children = { fallbackIcon, iconImg } }
                                 },
@@ -1121,7 +1149,7 @@ public sealed partial class ConsoleShellWindow
                                             Text = captured.Name,
                                             FontSize = 19,
                                             FontWeight = FontWeight.SemiBold,
-                                            Foreground = captured.IsUnlocked ? Brushes.White : new SolidColorBrush(Color.Parse("#B4B8C2")),
+                                            Foreground = captured.IsUnlocked ? Brushes.White : lockedTitleBrush,
                                             TextWrapping = TextWrapping.Wrap
                                         },
                                         statusRow
@@ -1132,7 +1160,7 @@ public sealed partial class ConsoleShellWindow
                                     [Grid.ColumnProperty] = 2,
                                     Text = captured.Description ?? "",
                                     FontSize = 15.5,
-                                    Foreground = new SolidColorBrush(Color.Parse("#E2E4EC")),
+                                    Foreground = descBrush,
                                     TextWrapping = TextWrapping.Wrap,
                                     VerticalAlignment = VerticalAlignment.Center
                                 },
@@ -1143,12 +1171,22 @@ public sealed partial class ConsoleShellWindow
                         var rowSurface = new Border
                         {
                             Background = Brushes.Transparent,
-                            BorderBrush = new SolidColorBrush(Color.FromArgb(38, 255, 255, 255)),
+                            BorderBrush = ConsoleRowFocusTintBrush,
                             BorderThickness = new Thickness(0, 0, 0, 1),
                             Padding = new Thickness(6, 12),
                             Cursor = new Cursor(StandardCursorType.Hand),
                             Child = rowGrid
                         };
+                        if (iconSources.Length > 0)
+                        {
+                            ConsoleViewportMediaLoader.AttachLazyImage(
+                                iconImg,
+                                rowSurface,
+                                iconSources,
+                                decodeWidth: 96,
+                                onLoaded: ok => fallbackIcon.IsVisible = !ok,
+                                lifetimeToken: _lifetime.Token);
+                        }
                         var rowIdx = _perGameAchRows.Count;
                         Action openRow = () => ShowAchievementDetailOverlay(game.Title, captured, storeLabel);
                         rowSurface.PointerEntered += (_, _) => { _perGameAchRowIndex = rowIdx; UpdatePerGameAchFocusVisuals(); };
@@ -1838,26 +1876,65 @@ public sealed partial class ConsoleShellWindow
 
     // ==================== 5. MEDIA / CAPTURES (Windows 16:9 Grid + Filter Chips + Circular Play Badge + Lightbox Gallery) ====================
 
-    private Control BuildCapturesView()
+    private (string Path, string Name, bool IsVideo, DateTime Modified)[]? _cachedCapturesSnapshot;
+    private long _cachedCapturesTicks;
+    private bool _capturesScanInFlight;
+
+    private void StartCapturesScanAsync(bool forceRefresh)
     {
-        var allCaptures = new List<(string Path, string Name, bool IsVideo, DateTime Modified)>();
-        foreach (var folder in LinuxCaptureFolders.Discover(new LinuxSteamInstallation(_paths)))
+        if (_closed || _capturesScanInFlight) return;
+        if (!forceRefresh && _cachedCapturesSnapshot is not null && Environment.TickCount64 - _cachedCapturesTicks < 30_000)
+            return;
+
+        _capturesScanInFlight = true;
+        var ct = _lifetime.Token;
+        _ = Task.Run(() =>
         {
-            if (!Directory.Exists(folder)) continue;
+            var found = new List<(string Path, string Name, bool IsVideo, DateTime Modified)>();
             try
             {
-                foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.TopDirectoryOnly))
+                foreach (var folder in LinuxCaptureFolders.Discover(new LinuxSteamInstallation(_paths)))
                 {
-                    var ext = Path.GetExtension(file).ToLowerInvariant();
-                    var isImg = ext is ".png" or ".jpg" or ".jpeg" or ".webp";
-                    var isVid = ext is ".mp4" or ".mkv" or ".webm";
-                    if (!isImg && !isVid) continue;
-                    allCaptures.Add((file, Path.GetFileNameWithoutExtension(file), isVid, File.GetLastWriteTime(file)));
+                    if (ct.IsCancellationRequested) return;
+                    if (!Directory.Exists(folder)) continue;
+                    try
+                    {
+                        foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.TopDirectoryOnly))
+                        {
+                            if (ct.IsCancellationRequested) return;
+                            var ext = Path.GetExtension(file).ToLowerInvariant();
+                            var isImg = ext is ".png" or ".jpg" or ".jpeg" or ".webp";
+                            var isVid = ext is ".mp4" or ".mkv" or ".webm";
+                            if (!isImg && !isVid) continue;
+                            found.Add((file, Path.GetFileNameWithoutExtension(file), isVid, File.GetLastWriteTime(file)));
+                        }
+                    }
+                    catch { }
                 }
             }
             catch { }
-        }
-        var sorted = allCaptures.OrderByDescending(c => c.Modified).Take(80).ToArray();
+
+            var sorted = found.OrderByDescending(c => c.Modified).Take(80).ToArray();
+            Dispatcher.UIThread.Post(() =>
+            {
+                _capturesScanInFlight = false;
+                if (_closed || ct.IsCancellationRequested) return;
+                _cachedCapturesSnapshot = sorted;
+                _cachedCapturesTicks = Environment.TickCount64;
+                if (ActiveSection == ConsoleSection.Captures)
+                    RenderActiveSection();
+            });
+        }, ct);
+    }
+
+    private Control BuildCapturesView()
+    {
+        var hasFreshCache = _cachedCapturesSnapshot is not null
+            && Environment.TickCount64 - _cachedCapturesTicks < 30_000;
+        if (!hasFreshCache)
+            StartCapturesScanAsync(forceRefresh: false);
+
+        var sorted = _cachedCapturesSnapshot ?? [];
         var filtered = sorted.Where(c => _capturesTypeFilter switch
         {
             "images" => !c.IsVideo,
@@ -1881,16 +1958,26 @@ public sealed partial class ConsoleShellWindow
             }
         };
 
+        var clipBadgeBg = AvaloniaAppearanceService.GetCachedBrush(Color.FromArgb(155, 0, 0, 0));
+        var clipBadgeBorder = AvaloniaAppearanceService.GetCachedBrush(Color.FromArgb(100, 255, 255, 255));
+        var captionMetaBrush = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#CFCFD6"));
+        var shadeBrush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+            GradientStops = [new GradientStop(Color.FromArgb(0, 0, 0, 0), 0), new GradientStop(Color.FromArgb(220, 0, 0, 0), 1)]
+        };
+
         var grid = new WrapPanel { ItemSpacing = 16, LineSpacing = 16 };
         foreach (var item in filtered)
         {
             var captured = item;
             var surface = new Grid { Background = ConsoleThemeHelper.RaisedBrush };
+            Image? lazyImg = null;
             if (!captured.IsVideo)
             {
-                var img = new Image { Stretch = Stretch.UniformToFill };
-                AvaloniaArtworkCache.LoadIntoImage(img, [captured.Path], 420, null, _lifetime.Token);
-                surface.Children.Add(img);
+                lazyImg = new Image { Stretch = Stretch.UniformToFill };
+                surface.Children.Add(lazyImg);
             }
             else
             {
@@ -1900,8 +1987,8 @@ public sealed partial class ConsoleShellWindow
                     Width = 56,
                     Height = 56,
                     CornerRadius = new CornerRadius(28),
-                    Background = new SolidColorBrush(Color.FromArgb(155, 0, 0, 0)),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(100, 255, 255, 255)),
+                    Background = clipBadgeBg,
+                    BorderBrush = clipBadgeBorder,
                     BorderThickness = new Thickness(1.5),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -1914,12 +2001,7 @@ public sealed partial class ConsoleShellWindow
             {
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Height = 76,
-                Background = new LinearGradientBrush
-                {
-                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                    EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-                    GradientStops = [new GradientStop(Color.FromArgb(0, 0, 0, 0), 0), new GradientStop(Color.FromArgb(220, 0, 0, 0), 1)]
-                }
+                Background = shadeBrush
             });
             surface.Children.Add(new StackPanel
             {
@@ -1929,7 +2011,7 @@ public sealed partial class ConsoleShellWindow
                 Children =
                 {
                     new TextBlock { Text = captured.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis },
-                    new TextBlock { Text = captured.Modified.ToString("g", CultureInfo.CurrentCulture), FontSize = 12, Foreground = new SolidColorBrush(Color.Parse("#CFCFD6")) }
+                    new TextBlock { Text = captured.Modified.ToString("g", CultureInfo.CurrentCulture), FontSize = 12, Foreground = captionMetaBrush }
                 }
             });
 
@@ -1958,6 +2040,15 @@ public sealed partial class ConsoleShellWindow
                 Cursor = new Cursor(StandardCursorType.Hand),
                 Child = surface
             };
+            if (lazyImg is not null)
+            {
+                ConsoleViewportMediaLoader.AttachLazyImage(
+                    lazyImg,
+                    card,
+                    [captured.Path],
+                    decodeWidth: AvaloniaArtworkCache.ConsoleThumbnailDecodeWidth,
+                    lifetimeToken: _lifetime.Token);
+            }
             card.PointerEntered += (_, _) => ApplySpatialFocus(card);
             card.PointerPressed += (_, e) => { openCapture(); e.Handled = true; };
             grid.Children.Add(card);
@@ -1979,7 +2070,7 @@ public sealed partial class ConsoleShellWindow
                             new Border
                             {
                                 [DockPanel.DockProperty] = Dock.Right,
-                                Child = ConsoleThemeHelper.MakeConsoleButton("Rescan folders", RenderActiveSection, iconData: ConsoleThemeHelper.IconRefresh, minHeight: 46, fontSize: 15)
+                                Child = ConsoleThemeHelper.MakeConsoleButton("Rescan folders", () => StartCapturesScanAsync(forceRefresh: true), iconData: ConsoleThemeHelper.IconRefresh, minHeight: 46, fontSize: 15)
                             },
                             new StackPanel
                             {
@@ -1987,21 +2078,467 @@ public sealed partial class ConsoleShellWindow
                                 Children =
                                 {
                                     new TextBlock { Text = Loc.T("UiMedia", "Media"), FontSize = 36, FontWeight = FontWeight.Normal, Foreground = ConsoleThemeHelper.TextBrush },
-                                    new TextBlock { Text = $"{filtered.Length} captures in your Steam & local capture folders", FontSize = 16, Foreground = ConsoleThemeHelper.MutedBrush }
+                                    new TextBlock
+                                    {
+                                        Text = _cachedCapturesSnapshot is null && _capturesScanInFlight
+                                            ? "Scanning Steam & local capture folders…"
+                                            : $"{filtered.Length} captures in your Steam & local capture folders",
+                                        FontSize = 16,
+                                        Foreground = ConsoleThemeHelper.MutedBrush
+                                    }
                                 }
                             }
                         }
                     },
                     chips,
                     filtered.Length == 0
-                        ? ConsoleThemeHelper.MakeSectionSurface(new TextBlock { Text = "No screenshots or video clips found yet.", FontSize = 18, Foreground = ConsoleThemeHelper.MutedBrush })
+                        ? ConsoleThemeHelper.MakeSectionSurface(new TextBlock
+                        {
+                            Text = _cachedCapturesSnapshot is null && _capturesScanInFlight
+                                ? "Scanning capture folders in background…"
+                                : "No screenshots or video clips found yet.",
+                            FontSize = 18,
+                            Foreground = ConsoleThemeHelper.MutedBrush
+                        })
                         : grid
                 }
             }
         };
     }
 
-    // ==================== 6. CONNECTIONS (Windows Centered Single-Column Rows with Brand Logos & Health Pills) ====================
+    // ==================== 6. CONNECTIONS (Windows Centered Single-Column Rows + In-Console Options & Controller Auth Browser) ====================
+
+    private Border? _connectionOptionsOverlay;
+    private StackPanel? _connectionOptionsHost;
+    private Border? _connectionAuthOverlay;
+    private Grid? _connectionAuthWebHost;
+    private TextBlock? _connectionAuthTitle;
+    private TextBlock? _connectionAuthStatus;
+    private Button? _connectionAuthCaptureBtn;
+    private LinuxWebViewControl? _connectionAuthWebView;
+    private string? _connectionAuthProvider;
+    private bool _connectionAuthCapturing;
+
+    private Control BuildConsoleConnectionOptionsOverlay()
+    {
+        _connectionOptionsHost = new StackPanel { Spacing = 10 };
+        var card = new Border
+        {
+            Width = 460,
+            Background = ConsoleThemeHelper.SurfaceBrush,
+            BorderBrush = ConsoleThemeHelper.LineBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(24, 20),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = _connectionOptionsHost
+        };
+        _connectionOptionsOverlay = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(200, 8, 10, 14)),
+            IsVisible = false,
+            Child = card
+        };
+        _connectionOptionsOverlay.PointerPressed += (_, e) =>
+        {
+            if (ReferenceEquals(e.Source, _connectionOptionsOverlay))
+            {
+                CloseConsoleConnectionOptionsOverlay();
+                e.Handled = true;
+            }
+        };
+        return _connectionOptionsOverlay;
+    }
+
+    private void CloseConsoleConnectionOptionsOverlay()
+    {
+        if (_connectionOptionsOverlay is not null)
+            _connectionOptionsOverlay.IsVisible = false;
+    }
+
+    private void ShowConsoleConnectionOptionsOverlay(string provider, string label, string signInUrl, bool connected, int gameCount)
+    {
+        if (_connectionOptionsOverlay is null || _connectionOptionsHost is null) return;
+        _connectionOptionsHost.Children.Clear();
+        _connectionOptionsHost.Children.Add(new TextBlock
+        {
+            Text = label,
+            FontSize = 26,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ConsoleThemeHelper.TextBrush,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+
+        Button? firstBtn = null;
+        if (connected)
+        {
+            var syncBtn = ConsoleThemeHelper.MakeConsoleButton("Sync now", () =>
+            {
+                CloseConsoleConnectionOptionsOverlay();
+                _ = TriggerSyncProviderAsync(provider, label);
+            }, primary: true, iconData: ConsoleThemeHelper.IconRefresh, minHeight: 50, fontSize: 16);
+            firstBtn ??= syncBtn;
+            _connectionOptionsHost.Children.Add(syncBtn);
+        }
+
+        var signInBtn = ConsoleThemeHelper.MakeConsoleButton(connected ? "Change account" : "Sign in", () =>
+        {
+            CloseConsoleConnectionOptionsOverlay();
+            OpenConsoleConnectionAuthOverlay(provider, label, signInUrl);
+        }, primary: !connected, iconData: ConsoleThemeHelper.IconBrowser, minHeight: 50, fontSize: 16);
+        firstBtn ??= signInBtn;
+        _connectionOptionsHost.Children.Add(signInBtn);
+
+        if (connected)
+        {
+            var disconnectBtn = ConsoleThemeHelper.MakeConsoleButton("Disconnect", () =>
+            {
+                CloseConsoleConnectionOptionsOverlay();
+                _ = DisconnectConsoleProviderAsync(provider, label);
+            }, minHeight: 50, fontSize: 16);
+            _connectionOptionsHost.Children.Add(disconnectBtn);
+        }
+
+        if (gameCount > 0)
+        {
+            var removeBtn = ConsoleThemeHelper.MakeConsoleButton($"Remove {gameCount} imported game(s)", () =>
+            {
+                CloseConsoleConnectionOptionsOverlay();
+                _ = RemoveConsoleProviderGamesAsync(provider, label);
+            }, minHeight: 50, fontSize: 16);
+            _connectionOptionsHost.Children.Add(removeBtn);
+        }
+
+        var closeBtn = ConsoleThemeHelper.MakeConsoleButton(Loc.T("UiClose", "Close"), CloseConsoleConnectionOptionsOverlay, minHeight: 46, fontSize: 15);
+        _connectionOptionsHost.Children.Add(closeBtn);
+
+        _connectionOptionsOverlay.IsVisible = true;
+        Dispatcher.UIThread.Post(() => firstBtn?.Focus(), DispatcherPriority.Loaded);
+    }
+
+    private Control BuildConsoleConnectionAuthOverlay()
+    {
+        _connectionAuthTitle = new TextBlock
+        {
+            Text = "Sign in",
+            FontSize = 22,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ConsoleThemeHelper.TextBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _connectionAuthStatus = new TextBlock
+        {
+            Text = "Use the left stick to move the cursor, A to click, and Keyboard to type.",
+            FontSize = 13.5,
+            Foreground = ConsoleThemeHelper.MutedBrush,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        _connectionAuthCaptureBtn = ConsoleThemeHelper.MakeConsoleButton("Capture & Connect", () => _ = CaptureConsoleAuthSessionAsync(), primary: true, minHeight: 42, fontSize: 14);
+        var oskBtn = ConsoleThemeHelper.MakeConsoleButton("Keyboard", () =>
+        {
+            if (_connectionAuthWebView is not null)
+                OpenBrowserOskForWebView(_connectionAuthWebView);
+        }, iconData: ConsoleThemeHelper.IconKeyboard, minHeight: 42, fontSize: 14);
+        var closeBtn = ConsoleThemeHelper.MakeConsoleButton(Loc.T("UiClose", "Close"), CloseConsoleConnectionAuthOverlay, iconData: ConsoleThemeHelper.IconClose, minHeight: 42, fontSize: 14);
+
+        var header = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+            ColumnSpacing = 12,
+            Margin = new Thickness(0, 0, 0, 10),
+            Children =
+            {
+                new StackPanel
+                {
+                    Spacing = 2,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children = { _connectionAuthTitle, _connectionAuthStatus }
+                },
+                new StackPanel
+                {
+                    [Grid.ColumnProperty] = 1,
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 8,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Children = { _connectionAuthCaptureBtn, oskBtn, closeBtn }
+                }
+            }
+        };
+
+        _connectionAuthWebHost = new Grid { ClipToBounds = true };
+        var frame = new Border
+        {
+            Margin = new Thickness(32, 24),
+            Background = ConsoleThemeHelper.SurfaceBrush,
+            BorderBrush = ConsoleThemeHelper.LineBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(16),
+            Child = new Grid
+            {
+                RowDefinitions = new RowDefinitions("Auto,*"),
+                Children =
+                {
+                    header,
+                    new Border
+                    {
+                        [Grid.RowProperty] = 1,
+                        Background = ConsoleThemeHelper.CanvasBrush,
+                        BorderBrush = ConsoleThemeHelper.LineBrush,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(8),
+                        ClipToBounds = true,
+                        Child = _connectionAuthWebHost
+                    }
+                }
+            }
+        };
+
+        _connectionAuthOverlay = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(225, 6, 8, 12)),
+            IsVisible = false,
+            Child = frame
+        };
+        return _connectionAuthOverlay;
+    }
+
+    private void OpenConsoleConnectionAuthOverlay(string provider, string label, string signInUrl)
+    {
+        if (_coreServices is not { } core || _connectionAuthOverlay is null || _connectionAuthWebHost is null)
+        {
+            OpenUrlInEmbeddedBrowser(signInUrl);
+            return;
+        }
+
+        DisposeConsoleAuthWebView();
+        _connectionAuthProvider = provider;
+        _connectionAuthCapturing = false;
+
+        var profile = CefStorefrontWebCapture.FindProfile(provider);
+        var profileKey = profile?.ProfileKey ?? $"storefront-{provider.ToLowerInvariant()}";
+        var targetUrl = provider.Equals("GOG", StringComparison.OrdinalIgnoreCase)
+            ? LinuxDownloadQueue.GogLoginUri.AbsoluteUri
+            : profile?.LoginUri.AbsoluteUri ?? signInUrl;
+
+        Func<Uri, bool>? navFilter = CefStorefrontWebCapture.Supports(provider)
+            || provider.Equals("GOG", StringComparison.OrdinalIgnoreCase)
+            ? CefStorefrontWebCapture.CreateNavigationFilter(provider)
+            : null;
+
+        if (_connectionAuthTitle is not null) _connectionAuthTitle.Text = $"{label} Sign-In";
+        if (_connectionAuthStatus is not null)
+        {
+            _connectionAuthStatus.Text = provider.Equals("GOG", StringComparison.OrdinalIgnoreCase)
+                ? "Sign in to GOG below with your controller. LaunchLess connects automatically when sign-in completes."
+                : $"Sign in to {label} below with your controller, then press 'Capture & Connect'.";
+        }
+        if (_connectionAuthCaptureBtn is not null)
+        {
+            _connectionAuthCaptureBtn.IsVisible = CefStorefrontWebCapture.Supports(provider);
+            _connectionAuthCaptureBtn.IsEnabled = true;
+        }
+
+        var webView = new LinuxWebViewControl(core, profileKey, targetUrl, navFilter);
+        webView.NavigationStateChanged += (_, e) =>
+        {
+            if (_connectionAuthCapturing || _connectionAuthOverlay is not { IsVisible: true }) return;
+            if (string.Equals(_connectionAuthProvider, "GOG", StringComparison.OrdinalIgnoreCase)
+                && Uri.TryCreate(e.CurrentUrl, UriKind.Absolute, out var callbackUri)
+                && LaunchLess.Desktop.Services.Downloads.GogAuthorization.TryGetCode(callbackUri, out string _))
+            {
+                _ = CompleteConsoleGogOAuthAsync(callbackUri);
+            }
+        };
+
+        _connectionAuthWebView = webView;
+        _connectionAuthWebHost.Children.Clear();
+        _connectionAuthWebHost.Children.Add(webView);
+        _connectionAuthOverlay.IsVisible = true;
+        if (_gamepad is { ConnectedControllerCount: > 0 })
+            _virtualPointer.ShowCentered(Bounds.Size);
+    }
+
+    private void CloseConsoleConnectionAuthOverlay()
+    {
+        if (_connectionAuthOverlay is not null)
+            _connectionAuthOverlay.IsVisible = false;
+        DisposeConsoleAuthWebView();
+        _connectionAuthProvider = null;
+        _connectionAuthCapturing = false;
+        if (ActiveSection is not (ConsoleSection.Browser or ConsoleSection.Stores))
+            _virtualPointer.Hide();
+    }
+
+    private void DisposeConsoleAuthWebView()
+    {
+        if (_connectionAuthWebView is { } wv)
+        {
+            _connectionAuthWebView = null;
+            _connectionAuthWebHost?.Children.Clear();
+            _ = wv.DisposeAsync();
+        }
+    }
+
+    private async Task CompleteConsoleGogOAuthAsync(Uri callbackUri)
+    {
+        if (_connectionAuthCapturing || _coreServices is not { } core) return;
+        if (_downloads is null)
+        {
+            if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = "GOG download service is not ready yet.";
+            return;
+        }
+        _connectionAuthCapturing = true;
+        if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = "Connecting GOG account and syncing library…";
+        try
+        {
+            var report = await _downloads.ConnectGogAsync(callbackUri, _lifetime.Token);
+            await core.NotifyAccountConnectedAsync("GOG", _lifetime.Token);
+            _syncStatusText = $"GOG connected · {report.Total} game(s) ({report.Added} new).";
+            CloseConsoleConnectionAuthOverlay();
+            _connectionsProbed = false;
+            await ReloadLibraryAsync();
+            RenderActiveSection();
+        }
+        catch (Exception ex)
+        {
+            if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = $"GOG sign-in failed: {ex.Message}";
+            _connectionAuthCapturing = false;
+        }
+    }
+
+    private async Task CaptureConsoleAuthSessionAsync()
+    {
+        if (_connectionAuthCapturing || _coreServices is not { } core || _connectionAuthWebView?.Session is not { } session || string.IsNullOrWhiteSpace(_connectionAuthProvider))
+            return;
+        var provider = _connectionAuthProvider;
+        _connectionAuthCapturing = true;
+        if (_connectionAuthCaptureBtn is not null) _connectionAuthCaptureBtn.IsEnabled = false;
+        if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = $"Capturing {provider} session and importing library…";
+
+        try
+        {
+            if (provider.Equals("Steam", StringComparison.OrdinalIgnoreCase))
+            {
+                var steamSession = await core.StorefrontWebCapture.CaptureSteamWebSessionAsync(session, _lifetime.Token);
+                if (steamSession is null)
+                {
+                    if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = "No active Steam session found yet. Complete sign-in first.";
+                    return;
+                }
+                await core.SteamCredentials.SaveWebSessionAsync(steamSession, _lifetime.Token);
+                await core.NotifyAccountConnectedAsync("Steam", _lifetime.Token);
+                _syncStatusText = "Steam web session connected.";
+            }
+            else
+            {
+                var report = await core.StorefrontWebCapture.CaptureAndImportStorefrontAsync(
+                    provider,
+                    session,
+                    interactive: true,
+                    progress: null,
+                    _lifetime.Token);
+                await core.NotifyAccountConnectedAsync(provider, _lifetime.Token);
+                _syncStatusText = $"{provider} connected · {report.Total} game(s) ({report.Added} new).";
+            }
+
+            CloseConsoleConnectionAuthOverlay();
+            _connectionsProbed = false;
+            await ReloadLibraryAsync();
+            RenderActiveSection();
+        }
+        catch (Exception ex)
+        {
+            if (_connectionAuthStatus is not null) _connectionAuthStatus.Text = $"Capture failed: {ex.Message}";
+        }
+        finally
+        {
+            _connectionAuthCapturing = false;
+            if (_connectionAuthCaptureBtn is not null && _connectionAuthOverlay is { IsVisible: true })
+                _connectionAuthCaptureBtn.IsEnabled = true;
+        }
+    }
+
+    private async Task TriggerSyncProviderAsync(string provider, string label)
+    {
+        if (_coreServices is not { } core || _syncInProgress) return;
+        _syncInProgress = true;
+        _syncStatusText = $"Syncing {label}…";
+        RenderActiveSection();
+        try
+        {
+            await core.SyncCoordinator.SyncDomainAsync(CoreSyncDomain.Library, force: true, providerFilter: provider, _lifetime.Token);
+            _syncStatusText = $"{label} synced.";
+            _connectionsProbed = false;
+            await ReloadLibraryAsync();
+        }
+        catch (Exception ex) { _syncStatusText = $"{label} sync failed: {ex.Message}"; }
+        finally
+        {
+            _syncInProgress = false;
+            RenderActiveSection();
+        }
+    }
+
+    private async Task DisconnectConsoleProviderAsync(string provider, string label)
+    {
+        if (_coreServices is not { } core) return;
+        try
+        {
+            if (CefStorefrontWebCapture.Supports(provider))
+                await core.StorefrontWebCapture.DisconnectStorefrontAsync(provider, core.CefRuntime);
+            _syncStatusText = $"Disconnected {label}.";
+            _connectionsProbed = false;
+            RenderActiveSection();
+        }
+        catch (Exception ex) { _syncStatusText = $"Could not disconnect {label}: {ex.Message}"; RenderActiveSection(); }
+    }
+
+    private async Task RemoveConsoleProviderGamesAsync(string provider, string label)
+    {
+        try
+        {
+            var removed = await _store.RetireImportedProviderCopiesAsync(provider, _lifetime.Token);
+            _syncStatusText = $"Removed {removed} imported {label} game(s).";
+            _connectionsProbed = false;
+            await ReloadLibraryAsync();
+            RenderActiveSection();
+        }
+        catch (Exception ex) { _syncStatusText = $"Could not remove {label} games: {ex.Message}"; RenderActiveSection(); }
+    }
+
+    internal static bool MatchesConnectionStore(string? store, string providerKey)
+    {
+        if (string.IsNullOrWhiteSpace(store)) return false;
+        var s = store.Trim();
+        return providerKey.ToUpperInvariant() switch
+        {
+            "STEAM" => s.Equals("Steam", StringComparison.OrdinalIgnoreCase),
+            "EPIC" => s.Equals("Epic", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Epic Games", StringComparison.OrdinalIgnoreCase),
+            "GOG" => s.Equals("GOG", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("GOG.com", StringComparison.OrdinalIgnoreCase),
+            "AMAZON" => s.Equals("Amazon", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Amazon Games", StringComparison.OrdinalIgnoreCase),
+            "BATTLENET" => s.Equals("Battle.net", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("BattleNet", StringComparison.OrdinalIgnoreCase),
+            "XBOX" => s.Equals("Xbox", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Xbox Game Pass", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Microsoft Store", StringComparison.OrdinalIgnoreCase),
+            "EA" => s.Equals("EA", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("EA App", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Origin", StringComparison.OrdinalIgnoreCase),
+            "UBISOFT" => s.Equals("Ubisoft", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Ubisoft Connect", StringComparison.OrdinalIgnoreCase),
+            "ROCKSTAR" => s.Equals("Rockstar", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Rockstar Games", StringComparison.OrdinalIgnoreCase),
+            "ITCH" => s.Equals("itch.io", StringComparison.OrdinalIgnoreCase)
+                || s.Equals("Itch", StringComparison.OrdinalIgnoreCase),
+            _ => s.Equals(providerKey, StringComparison.OrdinalIgnoreCase)
+        };
+    }
 
     private Control BuildConnectionsView()
     {
@@ -2012,25 +2549,27 @@ public sealed partial class ConsoleShellWindow
         {
             ("Steam", "Steam", "https://steamcommunity.com/login/home/"),
             ("Epic", "Epic Games", "https://www.epicgames.com/id/login"),
-            ("GOG", "GOG", "https://www.gog.com/account"),
-            ("Xbox", "Xbox", "https://www.xbox.com/"),
-            ("Ubisoft", "Ubisoft Connect", "https://connect.ubisoft.com/"),
-            ("BattleNet", "Battle.net", "https://account.battle.net/"),
-            ("EA", "EA", "https://www.ea.com/"),
-            ("Itch", "itch.io", "https://itch.io/login"),
+            ("GOG", "GOG", LinuxDownloadQueue.GogLoginUri.AbsoluteUri),
             ("Amazon", "Amazon Games", "https://gaming.amazon.com/"),
-            ("Rockstar", "Rockstar Games", "https://socialclub.rockstargames.com/")
+            ("BattleNet", "Battle.net", "https://account.battle.net/"),
+            ("Xbox", "Xbox", "https://www.xbox.com/"),
+            ("EA", "EA", "https://myaccount.ea.com/cp-ui/aboutme/index"),
+            ("Ubisoft", "Ubisoft Connect", CefStorefrontWebCapture.FindProfile("Ubisoft")?.LoginUri.AbsoluteUri ?? "https://connect.ubisoft.com/"),
+            ("Rockstar", "Rockstar Games", "https://socialclub.rockstargames.com/"),
+            ("Itch", "itch.io", "https://itch.io/login")
         };
 
-        var rows = new StackPanel { Spacing = 10, MaxWidth = 1220, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var contentWidth = Math.Max(480, Math.Min(1280, (Bounds.Width > 0 ? Bounds.Width : 1280) - 104));
+        var rows = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Stretch };
         foreach (var (key, label, signInUrl) in platforms)
         {
             var ck = key;
+            var clabel = label;
             var curl = signInUrl;
-            var gameCount = _games.Count(g => g.SourceCopies.Any(c => !c.IsRetired && c.Store.Contains(ck, StringComparison.OrdinalIgnoreCase)));
+            var gameCount = _games.Count(g => g.SourceCopies.Any(c => !c.IsRetired && MatchesConnectionStore(c.Store, ck)));
             var connected = _connectionStatuses.TryGetValue(ck, out var statusText) && statusText.Contains("Connected", StringComparison.OrdinalIgnoreCase)
                 || gameCount > 0;
-            var pillText = connected ? "Connected" : "Not connected";
+            var pillText = connected ? "Connected" : "Not configured";
             var pillFg = connected ? ConsoleThemeHelper.AccentBrush : ConsoleThemeHelper.MutedBrush;
 
             var logoBox = new Border
@@ -2069,20 +2608,24 @@ public sealed partial class ConsoleShellWindow
                 }
             };
 
+            var primaryBtn = ConsoleThemeHelper.MakeConsoleButton(connected ? "Sync" : "Connect", () =>
+            {
+                if (connected) _ = TriggerSyncProviderAsync(ck, clabel);
+                else OpenConsoleConnectionAuthOverlay(ck, clabel, curl);
+            }, primary: connected, minHeight: 48, fontSize: 15);
+            primaryBtn.MinWidth = 140;
+
+            var optionsBtn = ConsoleThemeHelper.MakeConsoleButton("···", () =>
+                ShowConsoleConnectionOptionsOverlay(ck, clabel, curl, connected, gameCount), minHeight: 48, fontSize: 16);
+            optionsBtn.MinWidth = 54;
+            ToolTip.SetTip(optionsBtn, $"{clabel} options");
+
             var actions = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 8,
                 VerticalAlignment = VerticalAlignment.Center,
-                Children =
-                {
-                    ConsoleThemeHelper.MakeConsoleButton(connected ? "Sync" : "Sign in", () =>
-                    {
-                        if (connected) _ = TriggerSyncAllAsync();
-                        else OpenUrlInEmbeddedBrowser(curl);
-                    }, primary: connected, minHeight: 44, fontSize: 15),
-                    ConsoleThemeHelper.MakeConsoleButton("Options", () => OpenConnectionsRequested?.Invoke(), minHeight: 44, fontSize: 14)
-                }
+                Children = { primaryBtn, optionsBtn }
             };
 
             var rowGrid = new Grid
@@ -2130,7 +2673,11 @@ public sealed partial class ConsoleShellWindow
                 {
                     [Grid.ColumnProperty] = 2,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Child = ConsoleThemeHelper.MakeConsoleButton("Manage in Desktop", RequestExitToDesktop, minHeight: 44, fontSize: 15)
+                    Child = ConsoleThemeHelper.MakeConsoleButton("Open Consoles & Emulation", () =>
+                    {
+                        _libraryQuickFilter = "emulated";
+                        NavigateToSection(ConsoleSection.Library);
+                    }, minHeight: 48, fontSize: 15)
                 }
             }
         }, new Thickness(18, 14), cornerRadius: 10);
@@ -2142,7 +2689,7 @@ public sealed partial class ConsoleShellWindow
             {
                 Spacing = 16,
                 Margin = new Thickness(0, 4, 8, 32),
-                MaxWidth = 1220,
+                Width = contentWidth,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Children =
                 {
@@ -2211,7 +2758,16 @@ public sealed partial class ConsoleShellWindow
         var initials = string.Concat(displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(s => char.ToUpperInvariant(s[0])));
         if (string.IsNullOrEmpty(initials)) initials = "P";
 
-        // Left Identity Column (210px, right LineBrush divider — matches Windows ControllerWindow.Profile.cs!)
+        // Left Identity Column (220px, right LineBrush divider — matches Windows ControllerWindow.Profile.cs!)
+        var initialsText = new TextBlock
+        {
+            Text = initials,
+            FontSize = 36,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = ConsoleThemeHelper.AccentTextBrush,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         var avatarBox = new Border
         {
             Width = 104,
@@ -2220,14 +2776,49 @@ public sealed partial class ConsoleShellWindow
             ClipToBounds = true,
             Background = ConsoleThemeHelper.AccentBrush,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Child = new TextBlock { Text = initials, FontSize = 36, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.AccentTextBrush, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            Child = initialsText
         };
-        if (!string.IsNullOrWhiteSpace(activeProfile?.AvatarPath) && File.Exists(activeProfile.AvatarPath))
+        var resolvedAvatarPath = !string.IsNullOrWhiteSpace(activeProfile?.AvatarPath)
+            ? (Path.IsPathRooted(activeProfile.AvatarPath)
+                ? activeProfile.AvatarPath
+                : Path.Combine(_store.AppDataRoot, activeProfile.AvatarPath))
+            : null;
+        if (!string.IsNullOrWhiteSpace(resolvedAvatarPath) && File.Exists(resolvedAvatarPath))
         {
-            var aImg = new Image { Stretch = Stretch.UniformToFill };
-            AvaloniaArtworkCache.LoadIntoImage(aImg, [activeProfile.AvatarPath], 160, null, _lifetime.Token);
-            avatarBox.Child = aImg;
+            var crop = LaunchLess.Desktop.Presentation.AvatarCropMetadata.LoadSidecar(resolvedAvatarPath);
+            var gifEllipse = new global::Avalonia.Controls.Shapes.Ellipse { Width = 104, Height = 104 };
+            if (AvaloniaAnimatedGif.Attach(gifEllipse, resolvedAvatarPath, 180, crop))
+            {
+                avatarBox.Child = gifEllipse;
+            }
+            else
+            {
+                var aImg = new Image { Stretch = Stretch.UniformToFill };
+                AvaloniaArtworkCache.LoadIntoImage(aImg, [resolvedAvatarPath], 180, null, _lifetime.Token);
+                avatarBox.Child = aImg;
+            }
         }
+
+        var profileActions = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        profileActions.Children.Add(ConsoleThemeHelper.MakeConsoleButton(
+            Loc.T("ConsoleEditProfile", "Edit profile"),
+            () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: false),
+            primary: true,
+            iconData: ConsoleThemeHelper.IconEdit,
+            minHeight: 42,
+            fontSize: 14));
+        profileActions.Children.Add(ConsoleThemeHelper.MakeConsoleButton(
+            Loc.T("ConsoleWizardLookStep", "Look & theme"),
+            () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: true),
+            iconData: ConsoleThemeHelper.IconPalette,
+            minHeight: 42,
+            fontSize: 14));
+        profileActions.Children.Add(ConsoleThemeHelper.MakeConsoleButton(
+            Loc.T("ConsoleCreateProfile", "New profile"),
+            () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: false, createNew: true),
+            iconData: ConsoleThemeHelper.IconProfile,
+            minHeight: 40,
+            fontSize: 13.5));
 
         var profileSwitcher = new StackPanel { Spacing = 8, Margin = new Thickness(0, 12, 0, 0) };
         if (_profiles.Count > 1)
@@ -2246,7 +2837,7 @@ public sealed partial class ConsoleShellWindow
 
         var leftIdentity = new Border
         {
-            Width = 220,
+            Width = 228,
             BorderBrush = ConsoleThemeHelper.LineBrush,
             BorderThickness = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(0, 8, 22, 12),
@@ -2259,6 +2850,7 @@ public sealed partial class ConsoleShellWindow
                     avatarBox,
                     new TextBlock { Text = displayName, FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = ConsoleThemeHelper.TextBrush, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center },
                     new TextBlock { Text = $"{_games.Count} games in library", FontSize = 14, Foreground = ConsoleThemeHelper.MutedBrush, HorizontalAlignment = HorizontalAlignment.Center },
+                    profileActions,
                     profileSwitcher
                 }
             }
@@ -2670,38 +3262,31 @@ public sealed partial class ConsoleShellWindow
                 break;
 
             case "personalization":
-                var presets = new[] { "Dark", "Light", "Midnight", "Crimson", "Emerald" };
-                var curPreset = AvaloniaAppearanceService.Current.SurfaceKey;
+                var activeSurfaceKey = AvaloniaAppearanceService.Current.SurfaceKey;
+                var activeThemeName = AppearanceThemeCatalog.All
+                    .FirstOrDefault(t => string.Equals(t.Key, activeSurfaceKey, StringComparison.Ordinal))?.Name
+                    ?? activeSurfaceKey;
+                var activeBgName = !string.IsNullOrWhiteSpace(_backgroundLocalImage)
+                    ? Path.GetFileName(_backgroundLocalImage)
+                    : ConsoleBackgroundCatalogCore.IsWallpaperStyle(_backgroundStyle)
+                        ? ConsoleBackgroundCatalogCore.WallpaperName(_backgroundStyle)
+                        : ConsoleBackgroundCatalogCore.IsGeneratedMotif(_backgroundStyle)
+                            ? LocalizationService.TranslateKey(ConsoleBackgroundCatalogCore.MotifResourceKey(_backgroundStyle))
+                            : _backgroundStyle;
+
                 rows.Children.Add(ConsoleThemeHelper.MakeBigPictureSettingRow(
                     ConsoleThemeHelper.IconPalette,
-                    "Color theme",
-                    "Switch the active color palette across Console and Desktop.",
-                    ConsoleThemeHelper.MakeValueChevron(curPreset),
-                    async () =>
-                    {
-                        var idx = Array.FindIndex(presets, p => p.Equals(curPreset, StringComparison.OrdinalIgnoreCase));
-                        var next = presets[(idx + 1) % presets.Length];
-                        await _store.SetPreferenceAsync("appearance.theme", next, _lifetime.Token);
-                        await AvaloniaAppearanceService.LoadAsync(_store, _lifetime.Token);
-                        AvaloniaAppearanceService.ApplyToWindow(this, AvaloniaAppearanceService.Current);
-                        InvalidateHomeView();
-                        RenderActiveSection();
-                    }));
+                    Loc.T("ConsoleWizardLookStep", "Look & theme"),
+                    "Choose color palettes and wallpapers with live previews.",
+                    ConsoleThemeHelper.MakeValueChevron($"{activeThemeName} · {activeBgName}"),
+                    () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: true)));
 
-                var styles = new[] { ConsoleBackgroundCatalogCore.ThemeDefaultStyle, "aurora", "particles", "waves", "stars", "grid", "none" };
                 rows.Children.Add(ConsoleThemeHelper.MakeBigPictureSettingRow(
-                    ConsoleThemeHelper.IconMedia,
-                    "Console background motif",
-                    "Select the animated ambient backdrop behind Console screens.",
-                    ConsoleThemeHelper.MakeValueChevron(_backgroundStyle),
-                    async () =>
-                    {
-                        var idx = Array.FindIndex(styles, s => s.Equals(_backgroundStyle, StringComparison.OrdinalIgnoreCase));
-                        _backgroundStyle = styles[(idx + 1) % styles.Length];
-                        await _store.SetPreferenceAsync("controller.background.style", _backgroundStyle, _lifetime.Token);
-                        _consoleBackdrop.ConfigureSync(AvaloniaAppearanceService.Current, _backgroundStyle, _backgroundLocalImage, _backgroundShading);
-                        RenderActiveSection();
-                    }));
+                    ConsoleThemeHelper.IconEdit,
+                    Loc.T("ConsoleEditProfile", "Edit profile"),
+                    "Edit profile name, avatar, Steam frames, theme palette and background.",
+                    ConsoleThemeHelper.MakeIcon(ConsoleThemeHelper.IconForward, 20, ConsoleThemeHelper.MutedBrush),
+                    () => _ = OpenConsoleProfileEditorAsync(quickThemeOnly: false)));
                 break;
 
             case "audio":

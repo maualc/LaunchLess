@@ -328,14 +328,14 @@ internal static partial class Program
     private static void CheckDiagnosticsLogAndInteractiveNotifications()
     {
         AppDiagnosticsLog.Clear();
-        var raw = "Authorization: Bearer eyJhbGciOi.secret123 rm_v1 t=ubi-remember-secret Ubi_v1 t=ubi-ticket-secret api_key=MYSECRETKEY \"refresh_token\":\"ref-999\" C:\\Users\\AlvaroReal\\AppData\\Local\\LaunchLess";
+        var raw = "Authorization: Bearer eyJhbGciOi.secret123 rm_v1 t=ubi-remember-secret Ubi_v1 t=ubi-ticket-secret api_key=MYSECRETKEY \"refresh_token\":\"ref-999\" C:\\Users\\ExampleUser\\AppData\\Local\\LaunchLess";
         var sanitized = AppDiagnosticsLog.Sanitize(raw);
         Check(!sanitized.Contains("eyJhbGciOi", StringComparison.Ordinal)
             && !sanitized.Contains("ubi-remember-secret", StringComparison.Ordinal)
             && !sanitized.Contains("ubi-ticket-secret", StringComparison.Ordinal)
             && !sanitized.Contains("MYSECRETKEY", StringComparison.Ordinal)
             && !sanitized.Contains("ref-999", StringComparison.Ordinal)
-            && !sanitized.Contains("AlvaroReal", StringComparison.Ordinal)
+            && !sanitized.Contains("ExampleUser", StringComparison.Ordinal)
             && sanitized.Contains("[REDACTED]", StringComparison.Ordinal)
             && sanitized.Contains("<user>", StringComparison.Ordinal),
             "AppDiagnosticsLog redacta tokens, tickets de Ubisoft, claves API y nombres de usuario");
@@ -348,9 +348,9 @@ internal static partial class Program
             && !snapshot[^1].Message.Contains("secret_", StringComparison.Ordinal),
             "AppDiagnosticsLog mantiene un anillo acotado FIFO con entradas sanitizadas");
 
-        var report = AppDiagnosticsLog.ExportReport("0.15.7", @"C:\Users\AlvaroReal\AppData\Local\LaunchLess");
+        var report = AppDiagnosticsLog.ExportReport("0.15.7", @"C:\Users\ExampleUser\AppData\Local\LaunchLess");
         Check(report.Contains("AppVersion: 0.15.7", StringComparison.Ordinal)
-            && !report.Contains("AlvaroReal", StringComparison.Ordinal)
+            && !report.Contains("ExampleUser", StringComparison.Ordinal)
             && !report.Contains("secret_", StringComparison.Ordinal),
             "El informe de diagnóstico exportado incluye metadatos y nunca expone secretos ni rutas personales");
 

@@ -84,20 +84,19 @@ static async Task CheckConsoleAsync()
                 while (!activityButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
                 var offersButton = window.FindControl<Button>("OffersButton")!;
                 offersButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Window? offers;
-                while ((offers = window.OwnedWindows.FirstOrDefault(dialog => dialog.Title == "Offers and wishlist")) is null
+                OffersWindow? offers;
+                while ((offers = window.OwnedWindows.OfType<OffersWindow>().FirstOrDefault()) is null
                     && !timeout.IsCancellationRequested) await Task.Delay(20);
                 if (offers is null) throw new InvalidOperationException("The offers dialog did not open.");
-                await ((OffersWindow)offers).FinishPendingWorkAsync();
+                await offers.FinishPendingWorkAsync();
                 var offerFilter = offers.FindControl<ComboBox>("FilterBox")!;
                 for (var index = 0; index < 4; index++) window.HandleGamepad(GamepadNavigationAction.Right);
-                var offerList = offers.FindControl<ListBox>("OffersList")!;
-                while (offerList.ItemCount != 1 && !timeout.IsCancellationRequested) await Task.Delay(20);
-                Check(offerFilter.SelectedIndex == 4 && (offerList.SelectedItem as OfferRow)?.Title == "Wishlist fixture",
+                while (offers.CurrentPageItemCount != 1 && !timeout.IsCancellationRequested) await Task.Delay(20);
+                Check(offerFilter.SelectedIndex == 4 && offers.SelectedOfferRow?.Title == "Wishlist fixture",
                     "The controller can browse an existing wishlist without a network request.");
                 window.HandleGamepad(GamepadNavigationAction.QuickMenu);
-                await ((OffersWindow)offers).FinishPendingWorkAsync();
-                Check(offerList.ItemCount == 0, $"Removing a wishlist entry refreshes the list. {offers.FindControl<TextBlock>("OfferStatus")?.Text}");
+                await offers.FinishPendingWorkAsync();
+                Check(offers.CurrentPageItemCount == 0, $"Removing a wishlist entry refreshes the list. {offers.FindControl<TextBlock>("OfferStatus")?.Text}");
                 window.HandleGamepad(GamepadNavigationAction.Back);
                 while (!offersButton.IsEnabled && !timeout.IsCancellationRequested) await Task.Delay(20);
                 var pluginsButton = window.FindControl<Button>("PluginsButton")!;

@@ -187,7 +187,9 @@ public sealed partial class ConsoleShellWindow : Window
     private Bitmap? _heroBitmapA;
     private Bitmap? _heroBitmapB;
     private string? _lastHeroSource;
-    private Bitmap? _lightboxBitmap;
+    private CancellationTokenSource? _heroLoadCts;
+    private CancellationTokenSource? _lightboxLoadCts;
+    private readonly ConsoleBackgroundPrefetcher _libraryPrefetcher = new();
     private Action<string>? _virtualKeyboardCustomSubmit;
     private LinuxWebViewControl? _embeddedBrowserView;
     private LinuxWebViewControl? _storesWebView;
@@ -203,9 +205,12 @@ public sealed partial class ConsoleShellWindow : Window
     public event Action? OpenConnectionsRequested;
     public event Action? OpenSettingsRequested;
 #pragma warning restore CS0067
+    private AppearanceWizardWindow? _activeProfileWizard;
     public event Action<string>? SwitchProfileRequested;
+    public event Action? ProfileAppearanceChanged;
 
     public ConsoleSection ActiveSection => Sections[_activeSectionIndex];
+    internal bool IsClosed => _closed;
     public bool IsIdleActive => _idleScreen.IsVisible;
     public bool IsLaunchSceneActive => _launchScene.IsVisible;
     public ConsoleAccessibilitySettings Accessibility => _accessibility;
@@ -254,6 +259,18 @@ public sealed partial class ConsoleShellWindow : Window
         Height = 350;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowDecorations = WindowDecorations.None;
+        CanResize = false;
+        CanMinimize = false;
+        CanMaximize = false;
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaTitleBarHeightHint = 0;
+        global::Avalonia.Controls.Chrome.WindowDrawnDecorations.SetTitleBarDecorations(
+            this, global::Avalonia.Controls.Chrome.TitleBarDecorations.None);
+        if (Application.Current?.TryFindResource("ConsoleWindowDecorations", out var consoleDeco) == true
+            && consoleDeco is global::Avalonia.Styling.ControlTheme consoleDecoTheme)
+        {
+            WindowDecorationsTheme = consoleDecoTheme;
+        }
         AvaloniaAppearanceService.ApplyToWindow(this, AvaloniaAppearanceService.Current);
 
         // Layer 0: Theme-reactive AvaloniaConsoleBackdrop + aligned video backdrop
@@ -262,8 +279,8 @@ public sealed partial class ConsoleShellWindow : Window
         _videoBackdropScrim = new Border { IsVisible = false, IsHitTestVisible = false };
 
         // Layer 1: Dynamic hero crossfade behind Home Carousel & Game Page
-        _heroBackdropA = new Image { Stretch = Stretch.UniformToFill, Opacity = 0, IsHitTestVisible = false };
-        _heroBackdropB = new Image { Stretch = Stretch.UniformToFill, Opacity = 0, IsHitTestVisible = false };
+        _heroBackdropA = new Image { Stretch = Stretch.UniformToFill, Opacity = 0, IsVisible = false, IsHitTestVisible = false };
+        _heroBackdropB = new Image { Stretch = Stretch.UniformToFill, Opacity = 0, IsVisible = false, IsHitTestVisible = false };
         _trailerBackdrop = new VideoSurface { MuteAndLoop = false, FillViewport = true, Background = Brushes.Black, IsVisible = false, IsHitTestVisible = false, Opacity = 0.0 };
 
         // Dual Windows-matching scrim (sits ABOVE both hero image AND trailer video so foreground text/logos stay crisp)
@@ -741,6 +758,8 @@ public sealed partial class ConsoleShellWindow : Window
         root.Children.Add(shellGrid);
         root.Children.Add(_rareTrophyOverlay);
         root.Children.Add(_lightboxOverlay);
+        root.Children.Add(BuildConsoleConnectionOptionsOverlay());
+        root.Children.Add(BuildConsoleConnectionAuthOverlay());
         root.Children.Add(BuildConsoleGameOptionsOverlay());
         root.Children.Add(BuildConsoleLibraryFiltersOverlay());
         root.Children.Add(BuildConsoleQuickMenuOverlay());
@@ -817,9 +836,15 @@ public sealed partial class ConsoleShellWindow : Window
         _steamArtworkTimer?.Stop();
         _entryAnimationControl.Dispose();
         DisposeHomeAnimationSystem();
+        _libraryPrefetcher.Dispose();
+        try { _heroLoadCts?.Cancel(); _heroLoadCts?.Dispose(); } catch { }
+        _heroLoadCts = null;
+        try { _lightboxLoadCts?.Cancel(); _lightboxLoadCts?.Dispose(); } catch { }
+        _lightboxLoadCts = null;
 
         if (_downloads is not null)
             _downloads.Changed -= OnDownloadsChanged;
+        _friendsChangeDebounce?.Stop();
         if (_coreServices?.Friends is { } friends)
             friends.Changed -= OnFriendsChanged;
         if (_coreServices?.OffersCatalog is { } offersCatalog)
@@ -834,8 +859,11 @@ public sealed partial class ConsoleShellWindow : Window
         _gamepad?.Dispose();
         _gamepad = null;
         _uiSounds.Dispose();
-        _heroBitmapA?.Dispose();
-        _heroBitmapB?.Dispose();
+        // Hero bitmaps are shared cached instances owned by AvaloniaArtworkCache; never dispose them here.
+        _heroBackdropA.Source = null;
+        _heroBackdropB.Source = null;
+        _heroBitmapA = null;
+        _heroBitmapB = null;
         _platinumTrophyBitmap?.Dispose();
         _platinumTrophyBitmap = null;
         foreach (var bmp in _coverThumbCache.Values) bmp.Dispose();
@@ -887,6 +915,100 @@ public sealed partial class ConsoleShellWindow : Window
 
             await ApplyBackdropAsync(ct);
         }
+        catch { }
+    }
+
+    internal async Task OpenConsoleProfileEditorAsync(bool quickThemeOnly, bool createNew = false)
+    {
+        if (_closed || _activeProfileWizard is not null) return;
+        try
+        {
+            var ct = _lifetime.Token;
+            var activeProfile = createNew
+                ? null
+                : _profiles.FirstOrDefault(p => string.Equals(p.Id, _activeProfileId, StringComparison.Ordinal))
+                    ?? _profiles.FirstOrDefault();
+
+            string[] keys =
+            [
+                AppearancePaletteCore.SurfaceKey,
+                AppearancePaletteCore.AccentKey,
+                AppearancePaletteCore.UserPalettesKey,
+                ConsoleBackgroundCatalogCore.PreferenceKey,
+                ConsoleBackgroundCatalogCore.ImagePreferenceKey,
+                ConsoleBackgroundCatalogCore.ShadingPreferenceKey,
+                ConsoleBackgroundCatalogCore.SteamVideoPreferenceKey,
+                ConsoleBackgroundCatalogCore.GameArtPreferenceKey,
+                PersonalBackgroundScannerCore.FolderPreferenceKey,
+                SteamAvatarSyncCore.FollowSteamAvatarKey,
+                SteamAvatarSyncCore.AvatarFrameKey,
+                UserAvatarLibraryCore.SourceHashPreferenceKey
+            ];
+            var initialPrefs = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var key in keys)
+            {
+                var value = activeProfile is not null
+                    ? await _store.GetLocalProfilePreferenceAsync(activeProfile.Id, key, ct)
+                    : await _store.GetPreferenceAsync(key, ct);
+                if (value is not null) initialPrefs[key] = value;
+            }
+
+            var wizard = new AppearanceWizardWindow(
+                _store,
+                activeProfile,
+                quickThemeOnly,
+                initialPrefs,
+                steamId => _librarySession?.Steam.FindAccountAvatarCache(steamId),
+                (previewPalette, bgStyle, bgImage, bgShading, bgVideo) =>
+                {
+                    if (_closed) return;
+                    AvaloniaAppearanceService.ApplyToWindow(this, previewPalette);
+                    _ = _consoleBackdrop.ConfigureAsync(previewPalette, bgStyle, bgImage, bgShading, _lifetime.Token);
+                });
+
+            _activeProfileWizard = wizard;
+            _gamepadBaseline = true;
+            AppearanceWizardResult? result;
+            try
+            {
+                result = await wizard.ShowDialog<AppearanceWizardResult?>(this);
+            }
+            finally
+            {
+                _activeProfileWizard = null;
+                _gamepadBaseline = true;
+            }
+
+            if (_closed) return;
+
+            if (result is { Saved: true })
+            {
+                if (createNew && !string.IsNullOrWhiteSpace(result.ProfileId)
+                    && !string.Equals(result.ProfileId, _activeProfileId, StringComparison.Ordinal))
+                {
+                    SwitchProfileRequested?.Invoke(result.ProfileId);
+                }
+                else
+                {
+                    await AvaloniaAppearanceService.LoadAsync(_store, ct);
+                    await LoadShellPreferencesAndMediaAsync();
+                    if (_store.Profiles is { } directory)
+                    {
+                        _profiles = await directory.GetProfilesAsync(ct);
+                        _activeProfileId = await directory.GetActiveProfileIdAsync(ct);
+                    }
+                    InvalidateHomeView();
+                    RenderActiveSection();
+                    ProfileAppearanceChanged?.Invoke();
+                }
+            }
+            else
+            {
+                await AvaloniaAppearanceService.LoadAsync(_store, ct);
+                await ApplyBackdropAsync(ct);
+            }
+        }
+        catch (OperationCanceledException) { }
         catch { }
     }
 
@@ -966,19 +1088,37 @@ public sealed partial class ConsoleShellWindow : Window
         _idleScreen.ReducedMotion = settings.ReducedMotion;
     }
 
+    private static readonly TimeSpan GamepadActivePollInterval = TimeSpan.FromMilliseconds(16);
+    private static readonly TimeSpan GamepadIdlePollInterval = TimeSpan.FromMilliseconds(250);
+
     private void PollGamepad(object? sender, EventArgs e)
     {
-        if (!IsActive || _gamepad is null) return;
+        if ((!IsActive && _activeProfileWizard is not { IsActive: true }) || _gamepad is null) return;
         if (_gamepad.ActiveGlyphFamily != _glyphs.Family)
             UpdateGlyphFamily(_gamepad.ActiveGlyphFamily);
 
-        var inWebSection = ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores
+        if (_activeProfileWizard is { IsActive: true } wizard)
+        {
+            var wizardAction = _gamepad.Poll(_gamepadBaseline, suppressLeftStickNavigation: false);
+            _gamepadBaseline = false;
+            UpdateGamepadPollCadence();
+            if (wizardAction is { } wizardInput)
+            {
+                _lastInputAt = DateTime.UtcNow;
+                wizard.HandleGamepad(wizardInput);
+            }
+            return;
+        }
+
+        var inWebSection = (ActiveSection is ConsoleSection.Browser or ConsoleSection.Stores
+                || _connectionAuthOverlay is { IsVisible: true })
             && !IsConsoleLoading
-            && !_topHeaderFocused
+            && !(_topHeaderFocused && _connectionAuthOverlay is not { IsVisible: true })
             && !_entryBanner.IsVisible
             && !_idleScreen.IsVisible
             && _consoleQuickMenuOverlay is not { IsVisible: true }
             && _libraryFiltersOverlay is not { IsVisible: true }
+            && _connectionOptionsOverlay is not { IsVisible: true }
             && !_globalSearch.IsVisible
             && !_quickMusicOverlay.IsVisible
             && !_virtualKeyboard.IsVisible
@@ -998,7 +1138,7 @@ public sealed partial class ConsoleShellWindow : Window
             if (Math.Abs(rx) > 0.005f || Math.Abs(ry) > 0.005f)
                 _virtualPointer.TryScrollUnderPointer(this, (int)(-rx * 48), (int)(-ry * 48));
         }
-        else
+        else if (_gamepad.ConnectedControllerCount > 0)
         {
             var (rx, ry) = _gamepad.ReadRightStick();
             if (Math.Abs(rx) > 0.01f || Math.Abs(ry) > 0.01f)
@@ -1007,7 +1147,16 @@ public sealed partial class ConsoleShellWindow : Window
 
         var action = _gamepad.Poll(_gamepadBaseline, suppressLeftStickNavigation: inWebSection);
         _gamepadBaseline = false;
+        UpdateGamepadPollCadence();
         if (action is { } input) HandleGamepad(input);
+    }
+
+    private void UpdateGamepadPollCadence()
+    {
+        if (_gamepad is null) return;
+        var desired = _gamepad.ConnectedControllerCount > 0 ? GamepadActivePollInterval : GamepadIdlePollInterval;
+        if (_gamepadTimer.Interval != desired)
+            _gamepadTimer.Interval = desired;
     }
 
     public Task ReloadLibraryAsync() => ReloadLibraryAsync(prepareOnly: false);
@@ -1346,8 +1495,57 @@ public sealed partial class ConsoleShellWindow : Window
 
     public void TriggerIdleScreen(IReadOnlyList<string>? slidePaths = null)
     {
-        var slides = slidePaths ?? DiscoverIdleSlides();
-        _idleScreen.Activate(slides, BuildIdleStatusPillText());
+        _idleScreen.HighContrast = _accessibility.HighContrast;
+        _idleScreen.ReducedMotion = _accessibility.ReducedMotion;
+        if (slidePaths is not null)
+        {
+            _idleScreen.Activate(slidePaths, BuildIdleStatusPillText());
+            return;
+        }
+        var slides = BuildIdleSlides();
+        var gallery = _coreServices?.MediaGallery;
+        Func<ConsoleIdleSlide, CancellationToken, Task<string?>>? findLogo = gallery is null
+            ? null
+            : (slide, ct) => slide.Source is { } g ? gallery.FindTitleLogoAsync(g, ct) : Task.FromResult<string?>(null);
+        _idleScreen.Activate(slides, findLogo, _glyphs.Family);
+    }
+
+    private IReadOnlyList<ConsoleIdleSlide> BuildIdleSlides()
+    {
+        var shuffled = _games.Where(g => !g.IsHidden).ToArray();
+        Random.Shared.Shuffle(shuffled);
+        var slides = new List<ConsoleIdleSlide>();
+        var notPlayedLabel = LocalizationService.TranslateKey("IdleScreenNotPlayed");
+        if (notPlayedLabel == "IdleScreenNotPlayed") notPlayedLabel = "Not played yet";
+
+        foreach (var game in shuffled)
+        {
+            if (slides.Count >= 40) break;
+            var picture = ResolveHeroPath(game) ?? ResolveCoverPath(game);
+            if (string.IsNullOrWhiteSpace(picture) || !File.Exists(picture)) continue;
+
+            var logo = !string.IsNullOrWhiteSpace(game.LogoSource) && File.Exists(game.LogoSource)
+                ? game.LogoSource
+                : null;
+            var stores = game.SourceCopies
+                .Where(c => !c.IsRetired)
+                .Select(c => c.Store)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var label = game.PlaytimeLabel;
+            var playtime = game.PlaytimeSeconds == 0 && game.LastPlayedAtUtc is null && label == Game.FormatDuration(0)
+                ? notPlayedLabel
+                : label;
+            var lastPlayed = game.LastPlayedAtUtc?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+            slides.Add(new ConsoleIdleSlide(picture, logo, game.Title, stores, playtime, lastPlayed, game));
+        }
+
+        if (slides.Count == 0)
+        {
+            foreach (var path in DiscoverIdleSlides())
+                slides.Add(new ConsoleIdleSlide(path, null, "", [], "", null, null));
+        }
+        return slides;
     }
 
     private string? BuildIdleStatusPillText()
@@ -1402,8 +1600,14 @@ public sealed partial class ConsoleShellWindow : Window
         }
         if (_idleScreen.IsVisible)
         {
+            var slideGame = _idleScreen.Current?.Source;
             _idleScreen.Dismiss();
             _uiSounds.Play(UiSound.Ready);
+            if (slideGame is not null)
+            {
+                if (action == GamepadNavigationAction.Play) OpenGamePage(slideGame);
+                else if (action == GamepadNavigationAction.Search) InvokePlayGame(slideGame);
+            }
             return;
         }
         if (_consoleQuickMenuOverlay is { IsVisible: true })
@@ -1530,6 +1734,8 @@ public sealed partial class ConsoleShellWindow : Window
                 break;
             case GamepadNavigationAction.Back:
                 _uiSounds.Play(UiSound.Back);
+                if (_connectionOptionsOverlay is { IsVisible: true }) { CloseConsoleConnectionOptionsOverlay(); break; }
+                if (_connectionAuthOverlay is { IsVisible: true }) { CloseConsoleConnectionAuthOverlay(); break; }
                 if (_virtualPointer.IsVisible && ActiveSection is not (ConsoleSection.Browser or ConsoleSection.Stores)) { _virtualPointer.Hide(); break; }
                 if (ActiveSection == ConsoleSection.Browser && _embeddedBrowserView is { CanGoBack: true } bv) { bv.GoBack(); break; }
                 if (ActiveSection == ConsoleSection.Stores && _storesWebView is { CanGoBack: true } sv) { sv.GoBack(); break; }
@@ -2144,7 +2350,15 @@ public sealed partial class ConsoleShellWindow : Window
         var coverImg = new Image { Stretch = Stretch.UniformToFill };
         var coverCandidates = AvaloniaArtworkCache.GetCoverCandidates(game);
         if (coverCandidates.Count > 0)
-            AvaloniaArtworkCache.LoadIntoImage(coverImg, coverCandidates, 360, ok => { if (ok) coverFallback.IsVisible = false; }, _lifetime.Token);
+        {
+            ConsoleViewportMediaLoader.AttachLazyImage(
+                coverImg,
+                card,
+                coverCandidates,
+                decodeWidth: AvaloniaArtworkCache.ConsoleCoverDecodeWidth,
+                onLoaded: ok => coverFallback.IsVisible = !ok,
+                lifetimeToken: _lifetime.Token);
+        }
 
         var coverGrid = new Grid { Children = { coverFallback, coverImg } };
         if (IsGameInstalledLocally(game))
@@ -2217,25 +2431,29 @@ public sealed partial class ConsoleShellWindow : Window
         };
         var img = new Image { Stretch = Stretch.UniformToFill };
         var grid = new Grid { Children = { fallback, img } };
-
-        var candidates = AvaloniaArtworkCache.GetCoverCandidates(game);
-        if (candidates.Count > 0)
-        {
-            AvaloniaArtworkCache.LoadIntoImage(img, candidates, 320, loaded =>
-            {
-                if (loaded) fallback.IsVisible = false;
-            }, _lifetime.Token);
-        }
-
-        return new Border
+        var border = new Border
         {
             Width = width,
             Height = height,
             CornerRadius = new CornerRadius(3),
             ClipToBounds = true,
-            Background = new SolidColorBrush(Color.Parse("#1D1D1D")),
+            Background = AvaloniaAppearanceService.GetCachedBrush(Color.Parse("#1D1D1D")),
             Child = grid
         };
+
+        var candidates = AvaloniaArtworkCache.GetCoverCandidates(game);
+        if (candidates.Count > 0)
+        {
+            ConsoleViewportMediaLoader.AttachLazyImage(
+                img,
+                border,
+                candidates,
+                decodeWidth: AvaloniaArtworkCache.ConsoleCoverDecodeWidth,
+                onLoaded: loaded => fallback.IsVisible = !loaded,
+                lifetimeToken: _lifetime.Token);
+        }
+
+        return border;
     }
 
     private Bitmap? TryGetCachedBitmap(string path, int maxWidth)
@@ -2266,11 +2484,16 @@ public sealed partial class ConsoleShellWindow : Window
         if (string.Equals(_lastHeroSource, heroKey, StringComparison.Ordinal)) return;
         _lastHeroSource = heroKey;
 
+        try { _heroLoadCts?.Cancel(); _heroLoadCts?.Dispose(); } catch { }
+        _heroLoadCts = null;
+
         if (game is null)
         {
             _heroCrossfadeTimer.Stop();
             _heroBackdropA.Opacity = 0;
+            _heroBackdropA.IsVisible = false;
             _heroBackdropB.Opacity = 0;
+            _heroBackdropB.IsVisible = false;
             _heroScrim.IsVisible = false;
             return;
         }
@@ -2283,52 +2506,76 @@ public sealed partial class ConsoleShellWindow : Window
         {
             _heroCrossfadeTimer.Stop();
             _heroBackdropA.Opacity = 0;
+            _heroBackdropA.IsVisible = false;
             _heroBackdropB.Opacity = 0;
+            _heroBackdropB.IsVisible = false;
             _heroScrim.IsVisible = false;
             return;
         }
 
+        // Fast zero-I/O RAM hit: present prefetched/cached hero immediately without a thread-pool hop.
+        if (AvaloniaArtworkCache.TryGetCachedBitmap(candidates, AvaloniaArtworkCache.ConsoleHeroDecodeWidth, out var warmHero)
+            && warmHero is not null)
+        {
+            PresentDecodedHeroBackdrop(warmHero);
+            return;
+        }
+
         var expectedKey = heroKey;
+        _heroLoadCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var ct = _heroLoadCts.Token;
         _ = Task.Run(async () =>
         {
-            var decoded = await AvaloniaArtworkCache.LoadBitmapAsync(candidates, 1440, _lifetime.Token).ConfigureAwait(false);
-            if (_closed || decoded is null) return;
+            var decoded = await AvaloniaArtworkCache.LoadBitmapAsync(candidates, AvaloniaArtworkCache.ConsoleHeroDecodeWidth, ct, ArtworkLoadPriority.High).ConfigureAwait(false);
+            if (_closed || ct.IsCancellationRequested || decoded is null) return;
             Dispatcher.UIThread.Post(() =>
             {
-                if (_closed || !string.Equals(_lastHeroSource, expectedKey, StringComparison.Ordinal)) return;
-                _heroShowingA = !_heroShowingA;
-                if (_heroShowingA)
-                {
-                    _heroBitmapA = decoded;
-                    _heroBackdropA.Source = decoded;
-                }
-                else
-                {
-                    _heroBitmapB = decoded;
-                    _heroBackdropB.Source = decoded;
-                }
-
-                _heroScrim.IsVisible = true;
-                if (_homeTrailerPlaying)
-                {
-                    // Keep hero hidden behind active trailer; RestoreHeroBackdropAfterTrailer will reveal it when trailer finishes
-                    _heroBackdropA.Opacity = 0;
-                    _heroBackdropB.Opacity = 0;
-                    return;
-                }
-                if (_accessibility.ReducedMotion)
-                {
-                    _heroFadeProgress = 1.0;
-                    _heroBackdropA.Opacity = _heroShowingA ? 0.92 : 0;
-                    _heroBackdropB.Opacity = _heroShowingA ? 0 : 0.92;
-                }
-                else
-                {
-                    _heroFadeProgress = 0.0;
-                    _heroCrossfadeTimer.Start();
-                }
+                if (_closed || ct.IsCancellationRequested || !string.Equals(_lastHeroSource, expectedKey, StringComparison.Ordinal)) return;
+                PresentDecodedHeroBackdrop(decoded);
             });
-        }, _lifetime.Token);
+        }, ct);
+    }
+
+    private void PresentDecodedHeroBackdrop(Bitmap decoded)
+    {
+        _heroShowingA = !_heroShowingA;
+        if (_heroShowingA)
+        {
+            _heroBitmapA = decoded;
+            _heroBackdropA.Source = decoded;
+        }
+        else
+        {
+            _heroBitmapB = decoded;
+            _heroBackdropB.Source = decoded;
+        }
+
+        _heroScrim.IsVisible = true;
+        if (_homeTrailerPlaying)
+        {
+            // Keep hero hidden behind active trailer; RestoreHeroBackdropAfterTrailer will reveal it when trailer finishes
+            _heroBackdropA.Opacity = 0;
+            _heroBackdropA.IsVisible = false;
+            _heroBackdropB.Opacity = 0;
+            _heroBackdropB.IsVisible = false;
+            return;
+        }
+        if (_accessibility.ReducedMotion)
+        {
+            _heroCrossfadeTimer.Stop();
+            _heroFadeProgress = 1.0;
+            _heroBackdropA.IsVisible = _heroShowingA;
+            _heroBackdropA.Opacity = _heroShowingA ? 0.92 : 0;
+            _heroBackdropB.IsVisible = !_heroShowingA;
+            _heroBackdropB.Opacity = _heroShowingA ? 0 : 0.92;
+        }
+        else
+        {
+            _heroFadeProgress = 0.0;
+            _heroBackdropA.IsVisible = _heroBackdropA.Source is not null;
+            _heroBackdropB.IsVisible = _heroBackdropB.Source is not null;
+            _heroCrossfadeTimer.Start();
+        }
     }
 
     private void StepHeroCrossfade()
@@ -2346,7 +2593,11 @@ public sealed partial class ConsoleShellWindow : Window
             _heroBackdropA.Opacity = maxOpacity * (1.0 - _heroFadeProgress);
         }
         if (_heroFadeProgress >= 1.0)
+        {
             _heroCrossfadeTimer.Stop();
+            _heroBackdropA.IsVisible = _heroShowingA;
+            _heroBackdropB.IsVisible = !_heroShowingA;
+        }
     }
 
     private static Button BuildNavArrowButton(string glyph, Action onClick)
@@ -2875,38 +3126,52 @@ public sealed partial class ConsoleShellWindow : Window
     {
         if (string.IsNullOrWhiteSpace(iconUrl)) return [];
         var cached = _coreServices?.AchievementIcons.GetCachedPath(iconUrl);
-        return !string.IsNullOrWhiteSpace(cached) && File.Exists(cached)
+        // Avoid synchronous File.Exists() on the UI thread; AvaloniaArtworkCache skips missing local files off-thread.
+        return !string.IsNullOrWhiteSpace(cached)
             ? [cached, iconUrl]
             : [iconUrl];
     }
 
     private async Task LoadLightboxImageAsync(string source)
     {
+        try { _lightboxLoadCts?.Cancel(); _lightboxLoadCts?.Dispose(); } catch { }
+        _lightboxLoadCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var ct = _lightboxLoadCts.Token;
+
         try
         {
-            Bitmap? decoded = null;
-            if (File.Exists(source))
+            if (AvaloniaArtworkCache.TryGetCachedBitmap([source], 1920, out var warm) && warm is not null)
             {
-                await using var fs = File.OpenRead(source);
-                decoded = await Task.Run(() => new Bitmap(fs));
+                _lightboxImage.Source = warm;
             }
-            else if (Uri.TryCreate(source, UriKind.Absolute, out var uri))
+            else
             {
-                var bytes = await _remoteMediaHttp.GetByteArrayAsync(uri, _lifetime.Token);
-                using var ms = new MemoryStream(bytes);
-                decoded = new Bitmap(ms);
-            }
-            if (decoded is not null && !_closed && _lightboxOverlay.IsVisible)
-            {
-                Dispatcher.UIThread.Post(() =>
+                var decoded = await AvaloniaArtworkCache.LoadBitmapAsync([source], 1920, ct, ArtworkLoadPriority.High).ConfigureAwait(false);
+                if (decoded is not null && !_closed && !ct.IsCancellationRequested && _lightboxOverlay.IsVisible)
                 {
-                    var old = _lightboxBitmap;
-                    _lightboxBitmap = decoded;
-                    _lightboxImage.Source = decoded;
-                    old?.Dispose();
-                });
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!_closed && !ct.IsCancellationRequested && _lightboxOverlay.IsVisible)
+                            _lightboxImage.Source = decoded;
+                    });
+                }
+            }
+
+            // Prefetch adjacent gallery items at low priority so stepping left/right is instantaneous.
+            if (_lightboxGallery.Count > 1 && _lightboxGalleryIndex >= 0 && !ct.IsCancellationRequested)
+            {
+                var nextIdx = (_lightboxGalleryIndex + 1) % _lightboxGallery.Count;
+                var prevIdx = (_lightboxGalleryIndex - 1 + _lightboxGallery.Count) % _lightboxGallery.Count;
+                var neighbors = new List<(IReadOnlyList<string>, int, bool)>(2)
+                {
+                    ([_lightboxGallery[nextIdx].Source], 1920, false)
+                };
+                if (prevIdx != nextIdx)
+                    neighbors.Add(([_lightboxGallery[prevIdx].Source], 1920, false));
+                _ = AvaloniaArtworkCache.PreloadBatchAsync(neighbors, allowNetwork: !AvaloniaArtworkCache.LocalOnly, ct, ArtworkLoadPriority.Low);
             }
         }
+        catch (OperationCanceledException) { }
         catch { }
     }
 
@@ -2926,12 +3191,12 @@ public sealed partial class ConsoleShellWindow : Window
     private void CloseLightbox()
     {
         if (!_lightboxOverlay.IsVisible) return;
+        try { _lightboxLoadCts?.Cancel(); _lightboxLoadCts?.Dispose(); } catch { }
+        _lightboxLoadCts = null;
         _lightboxVideo.SetSource(null);
         _lightboxVideo.IsVisible = false;
         _lightboxImage.Source = null;
         _lightboxImage.IsVisible = false;
-        _lightboxBitmap?.Dispose();
-        _lightboxBitmap = null;
         _lightboxOverlay.IsVisible = false;
         ApplyConsoleMusic();
     }
@@ -2959,24 +3224,54 @@ public sealed partial class ConsoleShellWindow : Window
         catch { }
     }
 
+    private DispatcherTimer? _friendsChangeDebounce;
+    private string? _lastConsoleFriendsSignature;
+
     private void OnFriendsChanged(object? sender, EventArgs e)
     {
         Dispatcher.UIThread.Post(() =>
         {
             if (_closed) return;
-            UpdateHeaderClockAndStatus();
-            UpdateFriendsTileBadge();
-            if (_idleScreen.IsVisible) _idleScreen.UpdateStatusPill(BuildIdleStatusPillText());
-            if (ActiveSection == ConsoleSection.Home && _activeHomeSubPage is null && _homeRailBuilt && _homeRailIndex < _homeRailItems.Count
-                && _homeRailItems[_homeRailIndex].UtilityKind == HomeUtilityKind.Friends)
-            {
-                BuildHomeUtilityPreviewPanel(HomeUtilityKind.Friends);
-            }
-            else if (ActiveSection == ConsoleSection.Offers && _offersSubTab == 2)
-            {
-                RenderActiveSection();
-            }
+            _friendsChangeDebounce ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+            _friendsChangeDebounce.Stop();
+            _friendsChangeDebounce.Tick -= OnConsoleFriendsDebounceTick;
+            _friendsChangeDebounce.Tick += OnConsoleFriendsDebounceTick;
+            _friendsChangeDebounce.Start();
         });
+    }
+
+    private void OnConsoleFriendsDebounceTick(object? sender, EventArgs e)
+    {
+        _friendsChangeDebounce?.Stop();
+        if (_closed) return;
+        var friends = _coreServices?.Friends.Friends.ToArray() ?? [];
+        if (friends.Length == 0 && _coreServices?.Friends.IsRefreshing == true && _lastConsoleFriendsSignature is not null)
+            return;
+        var sb = new System.Text.StringBuilder(friends.Length * 40 + 16);
+        sb.Append(friends.Length);
+        foreach (var f in friends)
+        {
+            sb.Append(';').Append(f.PersonId).Append('|').Append(f.Name).Append('|')
+              .Append((int)f.Availability).Append('|').Append(f.GameTitle ?? "").Append('|')
+              .Append(f.AvatarPath ?? "");
+        }
+        var sig = sb.ToString();
+        if (string.Equals(sig, _lastConsoleFriendsSignature, StringComparison.Ordinal))
+            return;
+        _lastConsoleFriendsSignature = sig;
+
+        UpdateHeaderClockAndStatus();
+        UpdateFriendsTileBadge();
+        if (_idleScreen.IsVisible) _idleScreen.UpdateStatusPill(BuildIdleStatusPillText());
+        if (ActiveSection == ConsoleSection.Home && _activeHomeSubPage is null && _homeRailBuilt && _homeRailIndex < _homeRailEntries.Count
+            && _homeRailEntries[_homeRailIndex].UtilityKind == HomeUtilityKind.Friends)
+        {
+            BuildHomeUtilityPreviewPanel(HomeUtilityKind.Friends);
+        }
+        else if (ActiveSection == ConsoleSection.Offers && _offersSubTab == 2)
+        {
+            RenderActiveSection();
+        }
     }
 
     private void OnOffersCatalogUpdated(LaunchLess.Desktop.Services.Offers.OfferFeedSnapshot feed)
@@ -3011,7 +3306,18 @@ public sealed partial class ConsoleShellWindow : Window
         if (IsConsoleLoading) return;
         NoteUserActivity();
         if (_entryBanner.IsVisible) { DismissEntryAnimation(); e.Handled = true; return; }
-        if (_idleScreen.IsVisible) { _idleScreen.Dismiss(); e.Handled = true; return; }
+        if (_idleScreen.IsVisible)
+        {
+            var slideGame = _idleScreen.Current?.Source;
+            _idleScreen.Dismiss();
+            e.Handled = true;
+            if (slideGame is not null)
+            {
+                if (e.Key == Key.Enter) OpenGamePage(slideGame);
+                else if (e.Key == Key.Space) InvokePlayGame(slideGame);
+            }
+            return;
+        }
         if (_consoleQuickMenuOverlay is { IsVisible: true })
         {
             switch (e.Key)

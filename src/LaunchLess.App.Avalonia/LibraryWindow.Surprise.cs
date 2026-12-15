@@ -9,6 +9,30 @@ public sealed partial class LibraryWindow
 {
     private SurprisePickerWindow? _surpriseDialog;
 
+    private async void SurpriseFromProfile(SurpriseGameScope scope)
+    {
+        if (_session is not { } session || _closed) return;
+        await RunLibraryOperationAsync(async () =>
+        {
+            var activity = scope == SurpriseGameScope.NoLocalSession
+                ? await session.Store.GetLocalGameActivityAsync(_closing.Token) : null;
+            if (_closed || _activeDesktopSection != "profile") return;
+            var eligible = _entries.Where(entry => entry.Game?.IsHidden != true)
+                .Where(entry => scope switch
+                {
+                    SurpriseGameScope.Installed => entry.CanPlay,
+                    SurpriseGameScope.NoLocalSession => entry.GameId is not long id || !activity!.ContainsKey(id),
+                    _ => true
+                }).ToArray();
+            if (eligible.Length == 0)
+            {
+                ShowToast(Loc.T("SurpriseEmpty", "No games match this selection."));
+                return;
+            }
+            OpenGameDetailView(eligible[Random.Shared.Next(eligible.Length)]);
+        });
+    }
+
     private async void SurpriseClicked(object? sender, RoutedEventArgs e)
     {
         if (_session is not { } session || _entries.Length == 0) return;

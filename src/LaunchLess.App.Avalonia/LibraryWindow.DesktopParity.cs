@@ -331,12 +331,19 @@ public sealed partial class LibraryWindow
                     Cursor = new Cursor(StandardCursorType.Hand),
                     Child = new Grid
                     {
-                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                        ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
                         ColumnSpacing = 10,
                         Children =
                         {
                             new TextBlock { Text = captured.Title, TextTrimming = TextTrimming.CharacterEllipsis },
-                            WithColumn(new TextBlock { Text = captured.Source, FontSize = 12, Foreground = mutedBrush, VerticalAlignment = VerticalAlignment.Center }, 1)
+                            WithColumn(StorefrontIconView.CreateStoreStrip(captured.StoreIds, iconSize: 14, tint: mutedBrush), 1),
+                            WithColumn(new TextBlock
+                            {
+                                Text = captured.PlaytimeLabel,
+                                FontSize = 12,
+                                Foreground = mutedBrush,
+                                VerticalAlignment = VerticalAlignment.Center
+                            }, 2)
                         }
                     }
                 };
@@ -1560,6 +1567,12 @@ public sealed partial class LibraryWindow
     private void UpdateSyncStatusBadge(CoreSyncCoordinatorStatus status)
     {
         if (_closed || this.FindControl<TextBlock>("SyncStatusBadge") is not { } badge) return;
+        if (Control<StackPanel>("ManualSyncProgress").IsVisible)
+        {
+            var label = Loc.T("UiSyncRunning", "Syncing…");
+            Control<TextBlock>("ManualSyncLabel").Text = string.IsNullOrWhiteSpace(status.ActiveProvider)
+                ? label : $"{label} {status.ActiveProvider}";
+        }
         if (status.IsRunning)
             badge.Text = string.IsNullOrWhiteSpace(status.ActiveProvider)
                 ? $"↻ {Loc.T("UiSyncRunning", "Syncing…")}"

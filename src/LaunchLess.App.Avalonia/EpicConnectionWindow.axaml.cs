@@ -106,6 +106,8 @@ internal sealed partial class EpicConnectionWindow : Window
         }
     }
 
+    internal bool Connected { get; private set; }
+
     private async void ConnectClicked(object? sender, RoutedEventArgs e)
     {
         var input = Find<TextBox>("CodeBox");
@@ -117,7 +119,13 @@ internal sealed partial class EpicConnectionWindow : Window
             return;
         }
         input.Text = "";
-        await RunAsync(async (progress, ct) => Describe(await _connection.ConnectAsync(code, progress, ct)));
+        await RunAsync(async (progress, ct) =>
+        {
+            var report = await _connection.ConnectAsync(code, progress, ct);
+            Connected = true;
+            return Describe(report);
+        });
+        if (Connected && !_closeRequested) Close();
     }
 
     private async void SyncClicked(object? sender, RoutedEventArgs e) =>

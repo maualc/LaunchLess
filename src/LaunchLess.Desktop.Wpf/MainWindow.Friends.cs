@@ -359,6 +359,7 @@ public partial class MainWindow
 
     private void DesktopFriendsToggle_Click(object sender, RoutedEventArgs e)
     {
+        CloseFriendHoverPreview();
         SetDesktopFriendsExpanded(!_desktopFriendsExpanded);
         if (_desktopFriendsExpanded) DesktopFriendsSearchInput.Focus();
         else DesktopFriendsExpandButton.Focus();
@@ -408,6 +409,7 @@ public partial class MainWindow
 
     internal void DesktopFriendRow_Click(object sender, RoutedEventArgs e)
     {
+        CloseFriendHoverPreview();
         if (sender is not FrameworkElement { Tag: FriendEntry friend } row) return;
         if (FriendDetailPopup.IsOpen && ReferenceEquals(_friendDetail, friend)) { FriendDetailPopup.IsOpen = false; return; }
         ShowFriendDetail(friend, row);
@@ -559,6 +561,38 @@ public partial class MainWindow
         await RunFriendChangeAsync(() => _viewModel.Friends.SetNicknameAsync(friend.PersonId, nickname));
     }
 
+    private async void FriendDetailAvatar_Click(object sender, RoutedEventArgs e)
+    {
+        if (_friendDetail is not { } friend) return;
+        FriendDetailPopup.IsOpen = false;
+        await AppDiagnosticsLog.RunSafelyAsync(() => EditFriendAvatarAsync(friend), "Friends");
+    }
+
+    private async Task EditFriendAvatarAsync(FriendEntry friend)
+    {
+        var result = FriendAvatarPickerDialog.Show(this, _store, friend);
+        if (result is null) return;
+
+        if (result.ResetToPlatform)
+        {
+            await RunFriendChangeAsync(() => _viewModel.Friends.SetCustomAvatarAsync(friend.PersonId, null));
+            return;
+        }
+
+        if (result.SelectedBytes is { Length: > 0 } bytes)
+        {
+            var savedPath = await LaunchLess.Core.Services.Friends.FriendCustomAvatarStorage.SaveBytesAsync(
+                _store, friend.PersonId, bytes, result.Extension ?? ".png", friend.CustomAvatarPath, _exitCancellation.Token);
+            await RunFriendChangeAsync(() => _viewModel.Friends.SetCustomAvatarAsync(friend.PersonId, savedPath));
+        }
+        else if (!string.IsNullOrWhiteSpace(result.SourceFilePath) && File.Exists(result.SourceFilePath))
+        {
+            var savedPath = await LaunchLess.Core.Services.Friends.FriendCustomAvatarStorage.SaveFileAsync(
+                _store, friend.PersonId, result.SourceFilePath, friend.CustomAvatarPath, _exitCancellation.Token);
+            await RunFriendChangeAsync(() => _viewModel.Friends.SetCustomAvatarAsync(friend.PersonId, savedPath));
+        }
+    }
+
     private async void FriendDetailFavorite_Click(object sender, RoutedEventArgs e)
     {
         if (_friendDetail is not { } friend) return;
@@ -603,6 +637,9 @@ public partial class MainWindow
         menu.Items.Add(FriendMenuItem(friend.HasNickname ? "FriendsChangeNickname" : "FriendsSetNickname", "\uE70F", () => _ = EditFriendNicknameAsync(friend)));
         if (friend.HasNickname)
             menu.Items.Add(FriendMenuItem("FriendsRemoveNickname", "\uE711", () => _ = RunFriendChangeAsync(() => _viewModel.Friends.SetNicknameAsync(friend.PersonId, null))));
+        menu.Items.Add(FriendMenuItem("FriendsSetAvatar", "\uE8B9", () => _ = EditFriendAvatarAsync(friend)));
+        if (friend.HasCustomAvatar)
+            menu.Items.Add(FriendMenuItem("FriendsResetAvatar", "\uE7A7", () => _ = RunFriendChangeAsync(() => _viewModel.Friends.SetCustomAvatarAsync(friend.PersonId, null))));
         menu.Items.Add(FriendMenuItem(friend.IsFavorite ? "FriendsRemoveFavorite" : "FriendsAddFavorite",
             friend.IsFavorite ? "\uE735" : "\uE734",
             () => _ = RunFriendChangeAsync(() => _viewModel.Friends.SetFavoriteAsync(friend.PersonId, !friend.IsFavorite))));

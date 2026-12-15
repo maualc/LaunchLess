@@ -1,3 +1,6 @@
+using Avalonia.LogicalTree;
+using Avalonia.Interactivity;
+using LaunchLess.Platform.Linux.Cef;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -42,6 +45,10 @@ internal static class AvaloniaAppearanceChecks
                 await CheckLinuxMetadataAndEmulationParityAsync(root.FullName);
                 await CheckLinuxConnectionsParityAsync(root.FullName);
                 await CheckWizardQuickThemeAndBrowserUiAsync(root.FullName);
+                await CheckConsoleReopenPreservesCachedArtworkAsync(root.FullName);
+                await CheckConsolePerformanceAndVirtualizationAsync(root.FullName);
+                CheckSidebarCategoryReorder();
+                CheckGameHoverPreviewPlacement();
                 return true;
             }, CancellationToken.None);
 
@@ -528,7 +535,9 @@ internal static class AvaloniaAppearanceChecks
         var latte = AppearancePaletteCore.Resolve("theme:catppuccin-latte", "theme:catppuccin-latte", [], false);
         AvaloniaAppearanceService.ApplyToApplication(latte);
 
-        var window = new ConnectionsWindow(store, secrets, palette: latte, httpClientOverride: http, itchHomeOverride: itchHome);
+        TaskCompletionSource? holdRefresh = null;
+        var callbacks = new LinuxConnectionsCallbacks(OnLibraryChangedAsync: () => holdRefresh?.Task ?? Task.CompletedTask);
+        var window = new ConnectionsWindow(store, secrets, callbacks, palette: latte, httpClientOverride: http, itchHomeOverride: itchHome);
         try
         {
             window.Show();
@@ -543,6 +552,19 @@ internal static class AvaloniaAppearanceChecks
             var itchSummary = await store.GetAccountLibrarySummaryAsync("Itch");
             Check(itchSummary.IsActive && itchSummary.DisplayName == "LinuxIndieFan" && itchSummary.ImportedGameCount == 1,
                 "Persisted itch.io account summary reflects active Linux connection.");
+
+            Check(window.Icon is not null, "LaunchLess windows have an application icon.");
+            var sync = window.GetLogicalDescendants().OfType<Button>().Single(b => b.Name == "ConnectOrSyncItch");
+            var progress = window.GetLogicalDescendants().OfType<ProgressBar>().Single();
+            holdRefresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            sync.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(progress.IsEffectivelyVisible && progress.IsIndeterminate && !sync.IsEnabled,
+                "Clicking Sync shows activity and prevents duplicate requests during the library refresh.");
+            holdRefresh.SetResult();
+            for (var i = 0; i < 100 && progress.IsVisible; i++) await Task.Delay(10);
+            Check(!progress.IsVisible && window.GetLogicalDescendants().OfType<TextBlock>()
+                .Any(t => t.IsEffectivelyVisible && t.Text?.Contains("itch.io synced: 1 games") == true),
+                "Sync finishes with a visible result from the account service.");
 
             // Retire imported copies & disconnect cleanly
             var retired = await window.RetireProviderImportsAsync("Itch");
@@ -696,6 +718,14 @@ internal static class AvaloniaAppearanceChecks
         Check(epicCovers.Any(u => u.Contains("/793460/library_600x900", StringComparison.Ordinal))
             && epicHeroes.Any(u => u.Contains("/793460/library_hero", StringComparison.Ordinal)),
             "Epic games with MediaSteamAppId resolve Steam cover and hero banner candidates even when steamAppId arg is empty.");
+
+        Check(CefStorefrontWebCapture.CreateNavigationFilter("GOG")(new Uri("https://accounts.google.com/signin"))
+            && !CefStorefrontWebCapture.CreateNavigationFilter("GOG")(new Uri("https://accounts.google.com.example.org/signin"))
+            && !CefStorefrontWebCapture.CanCheckSignIn("EA", "https://accounts.google.com/signin")
+            && !CefStorefrontWebCapture.CanCheckSignIn("Steam", "https://store.steampowered.com/login/")
+            && CefStorefrontWebCapture.CanCheckSignIn("Steam", "https://store.steampowered.com/")
+            && CefStorefrontWebCapture.CanCheckSignIn("Ubisoft", "https://connect.ubisoft.com/ready"),
+            "Federated login stays separate from account verification on the official return page.");
 
         int libraryCoverDecodeWidth = AvaloniaArtworkCache.LibraryCoverDecodeWidth;
         Check(libraryCoverDecodeWidth is >= 200 and <= 320,
@@ -991,6 +1021,203 @@ internal static class AvaloniaAppearanceChecks
         }
         using var fs = File.Create(path);
         bmp.Save(fs, new PngBitmapEncoderOptions());
+    }
+
+    private static void CheckSidebarCategoryReorder()
+    {
+        var initial = new[] { "favorites", "all", "collection:1", "collection:2" };
+
+        var movedBefore = SidebarCategoryOrder.Reorder(initial, "collection:2", "favorites", after: false);
+        Check(movedBefore is not null && movedBefore.SequenceEqual(["collection:2", "favorites", "all", "collection:1"]),
+            "Dragging a category above the first category moves it before the target.");
+
+        var movedAfter = SidebarCategoryOrder.Reorder(initial, "favorites", "collection:1", after: true);
+        Check(movedAfter is not null && movedAfter.SequenceEqual(["all", "collection:1", "favorites", "collection:2"]),
+            "Dragging a category below another category moves it after the target.");
+
+        var noOpSame = SidebarCategoryOrder.Reorder(initial, "all", "all", after: false);
+        var noOpAdjacent = SidebarCategoryOrder.Reorder(initial, "favorites", "all", after: false);
+        Check(noOpSame is null && noOpAdjacent is null,
+            "Dropping a category onto itself or into its existing slot is a no-op.");
+
+        var missing = SidebarCategoryOrder.Reorder(initial, "collection:99", "all", after: true);
+        Check(missing is null,
+            "Reordering ignores unknown category keys.");
+    }
+
+    private static void CheckGameHoverPreviewPlacement()
+    {
+        var rightPos = GameHoverPreviewPlacement.ComputePosition(new Rect(300, 220, 170, 250), 314, 1440, 900, 52);
+        Check(Math.Abs(rightPos.X - (300 + 170 + GameHoverPreviewPlacement.Gap)) < 0.01,
+            "Hover preview opens to the right of the cover when room is available.");
+
+        var leftFlip = GameHoverPreviewPlacement.ComputePosition(new Rect(1120, 220, 170, 250), 314, 1440, 900, 52);
+        Check(Math.Abs(leftFlip.X - (1120 - GameHoverPreviewPlacement.Gap - GameHoverPreviewPlacement.CardWidth)) < 0.01,
+            "Hover preview flips to the left of the cover near the right edge.");
+
+        var topClamped = GameHoverPreviewPlacement.ComputePosition(new Rect(300, 20, 170, 120), 314, 1440, 900, 52);
+        Check(topClamped.Y >= 52 + GameHoverPreviewPlacement.Edge - 0.01,
+            "Hover preview clamps below the top header bar.");
+    }
+
+    private static async Task CheckConsoleReopenPreservesCachedArtworkAsync(string root)
+    {
+        var dir = Path.Combine(root, "console-reopen");
+        Directory.CreateDirectory(dir);
+        var store = new LibraryStore(Path.Combine(dir, "library.db"));
+        await store.InitializeAsync();
+
+        var coverA = Path.Combine(dir, "cover-a.png");
+        var coverB = Path.Combine(dir, "cover-b.png");
+        WriteSolidPng(coverA, 320, 180, 48, 92, 160);
+        WriteSolidPng(coverB, 320, 180, 140, 72, 96);
+
+        var exeExt = OperatingSystem.IsWindows() ? ".exe" : "";
+        var exeA = Path.Combine(dir, "game-a" + exeExt);
+        var exeB = Path.Combine(dir, "game-b" + exeExt);
+        File.WriteAllText(exeA, "#!/bin/sh\n");
+        File.WriteAllText(exeB, "#!/bin/sh\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(exeA, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(exeB, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        await store.SaveGameAsync(new GameDraft("Alpha", "PC", exeA, "", dir, coverA, "Action", ""));
+        await store.SaveGameAsync(new GameDraft("Beta", "PC", exeB, "", dir, coverB, "RPG", ""));
+        await store.SetPreferenceAsync("controller.reducedMotion", "true");
+        await store.SetPreferenceAsync("audio.ambient.enabled", "false");
+        await store.SetPreferenceAsync(NewsFeedCatalog.PreferenceKey, "");
+
+        var paths = XdgPlatformPaths.Resolve();
+#pragma warning disable CA1416
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            var shell = new LaunchLess.App.Avalonia.ConsoleMode.ConsoleShellWindow(store, paths);
+            shell.Show();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while (shell.IsConsoleLoading && !timeout.IsCancellationRequested)
+                await Task.Delay(25, timeout.Token);
+
+            Check(!shell.IsConsoleLoading && shell.WindowState == WindowState.FullScreen && shell.CanResize,
+                $"Console attempt {attempt} exits loading cleanly into fullscreen.");
+
+            // Let hero artwork load for both games so _heroBitmapA and _heroBitmapB are both populated from AvaloniaArtworkCache.
+            await Task.Delay(250);
+            shell.HandleGamepad(GamepadNavigationAction.Right);
+            await Task.Delay(250);
+            using var frame = shell.CaptureRenderedFrame();
+            Check(frame is not null, $"Console attempt {attempt} renders cleanly without disposed cached artwork.");
+
+            shell.HandleGamepad(GamepadNavigationAction.ToggleConsole);
+            await Task.Delay(50);
+            Check(shell.IsClosed, $"Console attempt {attempt} closes cleanly when returning to Desktop.");
+        }
+#pragma warning restore CA1416
+    }
+
+    private static async Task CheckConsolePerformanceAndVirtualizationAsync(string root)
+    {
+        var dir = Path.Combine(root, "console-perf");
+        Directory.CreateDirectory(dir);
+
+        // 1. AvaloniaConsoleBackdrop caches procedural motifs into a GPU/Skia surface and releases it on detach.
+        var backdrop = new AvaloniaConsoleBackdrop { Width = 640, Height = 360 };
+        backdrop.ConfigureSync(AvaloniaAppearanceService.Current, ConsoleBackgroundCatalogCore.MotifDots, null, "normal");
+        var backdropWin = new Window { Width = 640, Height = 360, Content = backdrop };
+        backdropWin.Show();
+        using (var frame = backdropWin.CaptureRenderedFrame())
+            Check(frame is not null, "Procedural MotifDots backdrop renders cleanly in Skia headless.");
+        Check(backdrop.HasCachedProceduralSurface, "AvaloniaConsoleBackdrop caches procedural motif into a reusable surface.");
+        backdropWin.Close();
+        Check(!backdrop.HasCachedProceduralSurface, "AvaloniaConsoleBackdrop releases cached procedural surface on visual detach.");
+
+        // 2. ConsoleViewportMediaLoader overscan & far-offscreen classification.
+        var probeControl = new Border { Width = 200, Height = 200 };
+        Check(LaunchLess.App.Avalonia.ConsoleMode.ConsoleViewportMediaLoader.IsWithinViewport(
+                probeControl, new Rect(0, 0, 800, 600), 360, out var farOnScreen) && !farOnScreen,
+            "ConsoleViewportMediaLoader marks visible controls as within viewport.");
+        Check(LaunchLess.App.Avalonia.ConsoleMode.ConsoleViewportMediaLoader.IsWithinViewport(
+                probeControl, new Rect(450, 0, 800, 600), 360, out var farOverscan) && !farOverscan,
+            "ConsoleViewportMediaLoader pre-triggers controls inside the overscan band.");
+        Check(!LaunchLess.App.Avalonia.ConsoleMode.ConsoleViewportMediaLoader.IsWithinViewport(
+                probeControl, new Rect(700, 0, 800, 600), 360, out var farNear) && !farNear,
+            "ConsoleViewportMediaLoader holds medium-distance offscreen controls without prematurely thrashing.");
+        Check(!LaunchLess.App.Avalonia.ConsoleMode.ConsoleViewportMediaLoader.IsWithinViewport(
+                probeControl, new Rect(3000, 0, 800, 600), 360, out var farDistant) && farDistant,
+            "ConsoleViewportMediaLoader flags far-offscreen controls for texture release.");
+
+        // 3. AvaloniaArtworkCache zero-I/O fast hit & off-thread pre-blurred variant.
+        var sampleImgPath = Path.Combine(dir, "sample-cover.png");
+        WriteSolidPng(sampleImgPath, 400, 600, 64, 128, 220);
+        var loadedBmp = await AvaloniaArtworkCache.LoadBitmapAsync([sampleImgPath], AvaloniaArtworkCache.ConsoleCoverDecodeWidth);
+        Check(loadedBmp is not null && loadedBmp.PixelSize.Width == AvaloniaArtworkCache.ConsoleCoverDecodeWidth,
+            "AvaloniaArtworkCache decodes cover to unified ConsoleCoverDecodeWidth.");
+        Check(AvaloniaArtworkCache.TryGetCachedBitmap([sampleImgPath], AvaloniaArtworkCache.ConsoleCoverDecodeWidth, out var fastHit)
+              && ReferenceEquals(fastHit, loadedBmp),
+            "AvaloniaArtworkCache serves warm bitmaps via zero-I/O TryGetCachedBitmap fast hit.");
+
+        var blurTarget = new Image();
+        var blurDone = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        AvaloniaArtworkCache.LoadBlurredIntoImage(blurTarget, [sampleImgPath], 96, blurSigma: 8f, ok => blurDone.TrySetResult(ok));
+        var blurLoaded = await blurDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(blurLoaded && blurTarget.Source is not null,
+            "AvaloniaArtworkCache decodes off-thread blurred image variants without live BlurEffect.");
+
+        // 4. ConsoleShellWindow virtualized Home rail bounds visual nodes even on large libraries (120 games).
+        var store = new LibraryStore(Path.Combine(dir, "large-library.db"));
+        await store.InitializeAsync();
+        var exeExt = OperatingSystem.IsWindows() ? ".exe" : "";
+        var exe = Path.Combine(dir, "game" + exeExt);
+        File.WriteAllText(exe, "#!/bin/sh\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        for (var i = 1; i <= 120; i++)
+            await store.SaveGameAsync(new GameDraft($"Large Library Game {i:D3}", "PC", exe, "", dir, sampleImgPath, "Action", ""));
+
+        await store.SetPreferenceAsync("controller.reducedMotion", "true");
+        await store.SetPreferenceAsync("audio.ambient.enabled", "false");
+        await store.SetPreferenceAsync(NewsFeedCatalog.PreferenceKey, "");
+
+        var paths = XdgPlatformPaths.Resolve();
+#pragma warning disable CA1416
+        var shell = new LaunchLess.App.Avalonia.ConsoleMode.ConsoleShellWindow(store, paths);
+        shell.Show();
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20)))
+            while (shell.IsConsoleLoading && !timeout.IsCancellationRequested)
+                await Task.Delay(25, timeout.Token);
+
+        Check(shell.HomeRailEntryCount == 124,
+            $"Virtualized Home rail tracks all 4 utility tiles + 120 games (actual: {shell.HomeRailEntryCount}).");
+        Check(shell.HomeRailMaterializedVisualCount > 0 && shell.HomeRailMaterializedVisualCount <= 36,
+            $"Virtualized Home rail caps materialized visual tiles to <= 36 (actual: {shell.HomeRailMaterializedVisualCount}).");
+
+        for (var step = 0; step < 40; step++)
+            shell.HandleGamepad(GamepadNavigationAction.Right);
+        await Task.Delay(120);
+
+        Check(shell.HomeRailMaterializedVisualCount <= 36,
+            $"Virtualized Home rail recycles slots while scrolling 40 titles ahead (actual: {shell.HomeRailMaterializedVisualCount}).");
+        using (var homeFrame = shell.CaptureRenderedFrame())
+            Check(homeFrame is not null, "Virtualized Home rail renders cleanly after scrolling deep into a 120-game library.");
+
+        // Verify navigation across Library (paginated + prefetch), Trophies, Offers, and Captures (async scan).
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Library
+        await Task.Delay(60);
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Trophies
+        await Task.Delay(60);
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Offers
+        await Task.Delay(60);
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Stores
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Downloads
+        shell.HandleGamepad(GamepadNavigationAction.NextTab); // Captures
+        await Task.Delay(120);
+        using (var capturesFrame = shell.CaptureRenderedFrame())
+            Check(capturesFrame is not null, "Captures section renders cleanly with async off-thread folder scan.");
+
+        shell.Close();
+#pragma warning restore CA1416
     }
 
     private static void Check(bool condition, string message)

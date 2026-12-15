@@ -314,17 +314,13 @@ public partial class MainWindow
                     _viewModel.CoverSizePreference = "large"; _viewModel.DensityPreference = "comfortable";
                     _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = false; _viewModel.ShowCardPlaytime = false;
                     _viewModel.ShowInstalledBadge = false; _viewModel.ShowFavoriteBadge = false; break;
-                case "collector":
-                    _viewModel.CoverSizePreference = "medium"; _viewModel.DensityPreference = "comfortable";
-                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = true;
-                    _viewModel.ShowInstalledBadge = true; _viewModel.ShowFavoriteBadge = true; break;
                 case "compact":
                     _viewModel.CoverSizePreference = "small"; _viewModel.DensityPreference = "compact";
                     _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = false;
                     _viewModel.ShowInstalledBadge = true; _viewModel.ShowFavoriteBadge = true; break;
                 default:
                     _viewModel.CoverSizePreference = "medium"; _viewModel.DensityPreference = "comfortable";
-                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = false;
+                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = true;
                     _viewModel.ShowInstalledBadge = true; _viewModel.ShowFavoriteBadge = true; break;
             }
             await _store.SetPreferenceAsync("library.presentation.active", preset);

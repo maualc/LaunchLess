@@ -1,12 +1,14 @@
 using System.Collections.Concurrent;
 using System.Xml.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using LaunchLess.Desktop.Models;
 
 namespace LaunchLess.App.Avalonia;
 
@@ -86,22 +88,24 @@ internal static class StorefrontIconView
         {
             Orientation = Orientation.Horizontal,
             Spacing = spacing,
+            ClipToBounds = true,
             VerticalAlignment = VerticalAlignment.Center
         };
 
         foreach (var store in distinct)
         {
+            var label = GameCopy.StoreLabel(store);
             if (HasIcon(store))
             {
                 var icon = Create(store, iconSize, tint);
-                ToolTip.SetTip(icon, store);
+                AutomationProperties.SetName(icon, label);
                 panel.Children.Add(icon);
             }
             else
             {
                 panel.Children.Add(new TextBlock
                 {
-                    Text = store,
+                    Text = label,
                     FontSize = Math.Max(11, iconSize - 2),
                     Foreground = tint ?? Brushes.Gray,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -284,11 +288,9 @@ public sealed class StoreBadgeIcon : ContentControl
         if (string.IsNullOrWhiteSpace(store))
         {
             Content = null;
-            ToolTip.SetTip(this, null);
             return;
         }
 
-        ToolTip.SetTip(this, store);
         var tint = Tint ?? AvaloniaAppearanceService.Brush(AvaloniaAppearanceService.Current, "TextBrush", "#E8ECF1");
         if (StorefrontIconView.HasIcon(store))
         {

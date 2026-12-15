@@ -107,7 +107,7 @@ components:
 
 **Creative North Star: "The Familiar PC Library"**
 
-LaunchLess is a native Windows library with the familiar organization of Steam: a compact persistent game rail, artwork-led shelves, a wide game header, grayscale navigation and a pale launch action. The visual character is practical, dense and calm. Segoe UI and WPF controls keep text and interaction at home on Windows.
+LaunchLess is a native Windows and Linux library with the familiar organization of Steam: a compact persistent game rail, artwork-led shelves, a wide game header, grayscale navigation and a pale launch action. The visual character is practical, dense and calm. Native desktop controls (WPF on Windows and Avalonia/Skia on Linux) keep text and interaction crisp and responsive.
 
 Charcoal layers separate navigation, content and controls without cast shadows. A single dark grayscale palette defines the interface chrome. Artwork supplies the expressive color while titles, copies and the next action remain legible.
 
@@ -118,7 +118,7 @@ Charcoal layers separate navigation, content and controls without cast shadows. 
 - Pale gray selection and focus; a white launch action.
 - Native Segoe UI and visible keyboard focus.
 
-This document records the implemented WPF system. Its UI sources are in `src/LaunchLess.Desktop.Wpf`. The game model and artwork resolver are `src/LaunchLess.Core/Models/Game.cs` and `src/LaunchLess.Core/Services/GameArtworkResolver.cs`.
+This document records the shared design system implemented across Windows (`src/LaunchLess.Desktop.Wpf`) and Linux (`src/LaunchLess.App.Avalonia`). The game model and artwork resolver live in `src/LaunchLess.Core/Models/Game.cs` and `src/LaunchLess.Core/Services/GameArtworkResolver.cs`.
 
 ## Colors
 

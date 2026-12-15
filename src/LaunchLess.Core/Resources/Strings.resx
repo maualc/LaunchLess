@@ -5143,6 +5143,14 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsRemoveNickname" xml:space="preserve"><value>Remove the nickname</value></data>
   <data name="FriendsNicknamePrompt" xml:space="preserve"><value>Nickname for {0}. It is only shown in LaunchLess; leave it empty to use the platform name.</value></data>
   <data name="FriendsNicknameCaption" xml:space="preserve"><value>Nickname</value></data>
+  <data name="FriendsSetAvatar" xml:space="preserve"><value>Change picture…</value></data>
+  <data name="FriendsResetAvatar" xml:space="preserve"><value>Use platform picture</value></data>
+  <data name="FriendsAvatarDialogTitle" xml:space="preserve"><value>Friend picture</value></data>
+  <data name="FriendsAvatarDialogSubtitle" xml:space="preserve"><value>Choose a custom picture for {0}. It is only shown in LaunchLess.</value></data>
+  <data name="FriendsAvatarUploadButton" xml:space="preserve"><value>Upload image…</value></data>
+  <data name="FriendsAvatarYourImagesSection" xml:space="preserve"><value>Your images</value></data>
+  <data name="FriendsAvatarBuiltInSection" xml:space="preserve"><value>Included avatars</value></data>
+  <data name="FriendsAvatarGamerpicsSection" xml:space="preserve"><value>Gamerpics</value></data>
   <data name="FriendsAddFavorite" xml:space="preserve"><value>Mark as favourite</value></data>
   <data name="FriendsRemoveFavorite" xml:space="preserve"><value>Remove from favourites</value></data>
   <data name="FriendsJoinWith" xml:space="preserve"><value>Join with…</value></data>

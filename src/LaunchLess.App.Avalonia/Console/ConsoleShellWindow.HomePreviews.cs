@@ -277,15 +277,16 @@ public sealed partial class ConsoleShellWindow
         }
         else if (spec.Friend.AvatarPath is { Length: > 0 } avatar)
         {
-            var blurredAvatar = new Image { Stretch = Stretch.UniformToFill, Opacity = 0.45, Effect = new BlurEffect { Radius = 28 } };
-            AvaloniaArtworkCache.LoadIntoImage(blurredAvatar, [avatar], 160, null, _lifetime.Token);
+            // Pre-blurred off the UI thread via Skia to avoid 4 live full-card BlurEffect GPU/CPU passes every frame.
+            var blurredAvatar = new Image { Stretch = Stretch.UniformToFill, Opacity = 0.45 };
+            AvaloniaArtworkCache.LoadBlurredIntoImage(blurredAvatar, [avatar], 96, blurSigma: 8f, null, _lifetime.Token);
             surface.Children.Add(blurredAvatar);
         }
 
         if (spec.Artwork.Count > 0)
         {
             var artwork = new Image { Stretch = Stretch.UniformToFill };
-            AvaloniaArtworkCache.LoadIntoImage(artwork, spec.Artwork, 540, null, _lifetime.Token);
+            AvaloniaArtworkCache.LoadIntoImage(artwork, spec.Artwork, AvaloniaArtworkCache.ConsoleThumbnailDecodeWidth, null, _lifetime.Token);
             surface.Children.Add(artwork);
         }
         surface.Children.Add(new Border

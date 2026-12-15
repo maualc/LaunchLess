@@ -229,10 +229,18 @@ public sealed partial class ConsoleShellWindow
             heroLowBadge.IsVisible = !string.IsNullOrWhiteSpace(offer.HistoricalLowContextLabel);
             heroDesc.Text = !string.IsNullOrWhiteSpace(offer.Description) ? offer.Description : $"Available on {offer.Store}.";
 
-            heroArtImg.Source = null;
             var artUrl = offer.HeroImageUrl ?? offer.ImageUrl ?? offer.CoverImageUrl;
             if (!string.IsNullOrWhiteSpace(artUrl))
-                AvaloniaArtworkCache.LoadIntoImage(heroArtImg, [artUrl], 1280, null, _lifetime.Token);
+            {
+                if (!AvaloniaArtworkCache.TryGetCachedBitmap([artUrl], AvaloniaArtworkCache.ConsoleHeroDecodeWidth, out _))
+                    heroArtImg.Source = null;
+                AvaloniaArtworkCache.LoadIntoImage(heroArtImg, [artUrl], AvaloniaArtworkCache.ConsoleHeroDecodeWidth, null, _lifetime.Token);
+            }
+            else
+            {
+                AvaloniaArtworkCache.CancelImageLoad(heroArtImg);
+                heroArtImg.Source = null;
+            }
         }
 
         ApplyHeroPreview(previewOffer);
@@ -308,13 +316,19 @@ public sealed partial class ConsoleShellWindow
         var shelvesStack = new StackPanel { Spacing = 22, Margin = new Thickness(0, 4, 8, 28) };
         shelvesStack.Children.Add(heroBanner);
 
+        // Pre-index owned titles & wishlisted keys once (O(1) per card instead of O(N) scan x 170+ cards).
+        var ownedTitles = new HashSet<string>(_games.Select(g => g.Title), StringComparer.OrdinalIgnoreCase);
+        var wishlistedKeys = new HashSet<string>(
+            _trackedOffers.Select(t => $"{t.Provider}|{t.ProductId}"),
+            StringComparer.OrdinalIgnoreCase);
+
         void AddOfferShelf(string title, IEnumerable<GameOffer> items)
         {
             var list = items.Take(16).ToArray();
             if (list.Length == 0) return;
             var strip = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
             foreach (var offer in list)
-                strip.Children.Add(BuildPanoramicOfferCard(offer, ApplyHeroPreview));
+                strip.Children.Add(BuildPanoramicOfferCard(offer, ApplyHeroPreview, ownedTitles, wishlistedKeys));
 
             shelvesStack.Children.Add(new StackPanel
             {
@@ -377,17 +391,23 @@ public sealed partial class ConsoleShellWindow
         return rootGrid;
     }
 
-    private Border BuildPanoramicOfferCard(GameOffer offer, Action<GameOffer>? onHoverPreview = null)
+    private Border BuildPanoramicOfferCard(
+        GameOffer offer,
+        Action<GameOffer>? onHoverPreview = null,
+        HashSet<string>? ownedTitles = null,
+        HashSet<string>? wishlistedKeys = null)
     {
-        var isWishlisted = _trackedOffers.Any(t =>
-            string.Equals(t.Provider, offer.Provider, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(t.ProductId, offer.OfferId, StringComparison.OrdinalIgnoreCase));
-        var isOwned = _games.Any(g => g.Title.Equals(offer.Title, StringComparison.OrdinalIgnoreCase));
+        var isWishlisted = wishlistedKeys is not null
+            ? wishlistedKeys.Contains($"{offer.Provider}|{offer.OfferId}")
+            : _trackedOffers.Any(t =>
+                string.Equals(t.Provider, offer.Provider, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(t.ProductId, offer.OfferId, StringComparison.OrdinalIgnoreCase));
+        var isOwned = ownedTitles is not null
+            ? ownedTitles.Contains(offer.Title)
+            : _games.Any(g => g.Title.Equals(offer.Title, StringComparison.OrdinalIgnoreCase));
 
         var img = new Image { Stretch = Stretch.UniformToFill };
         var imgUrl = offer.HeroImageUrl ?? offer.ImageUrl ?? offer.CoverImageUrl;
-        if (!string.IsNullOrWhiteSpace(imgUrl))
-            AvaloniaArtworkCache.LoadIntoImage(img, [imgUrl], 420, null, _lifetime.Token);
 
         var topBadges = new StackPanel
         {
@@ -469,6 +489,15 @@ public sealed partial class ConsoleShellWindow
         };
         Action openOffer = () => OpenOfferDetailInConsole(offer);
         card.Tag = openOffer;
+        if (!string.IsNullOrWhiteSpace(imgUrl))
+        {
+            ConsoleViewportMediaLoader.AttachLazyImage(
+                img,
+                card,
+                [imgUrl],
+                decodeWidth: AvaloniaArtworkCache.ConsoleThumbnailDecodeWidth,
+                lifetimeToken: _lifetime.Token);
+        }
         card.PointerEntered += (_, _) =>
         {
             ApplySpatialFocus(card);
@@ -494,7 +523,7 @@ public sealed partial class ConsoleShellWindow
         var heroImg = new Image { Stretch = Stretch.UniformToFill };
         var heroUrl = offer.HeroImageUrl ?? offer.ImageUrl ?? offer.CoverImageUrl;
         if (!string.IsNullOrWhiteSpace(heroUrl))
-            AvaloniaArtworkCache.LoadIntoImage(heroImg, [heroUrl], 1440, null, _lifetime.Token);
+            AvaloniaArtworkCache.LoadIntoImage(heroImg, [heroUrl], AvaloniaArtworkCache.ConsoleHeroDecodeWidth, null, _lifetime.Token);
 
         var priceRow = new WrapPanel { ItemSpacing = 12, LineSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
         if (!string.IsNullOrWhiteSpace(offer.ShortKindLabel))
@@ -683,15 +712,7 @@ public sealed partial class ConsoleShellWindow
                 var live = offersByKey[(saved.Provider, saved.ProductId, saved.CountryCode)].FirstOrDefault();
                 var artUrl = live?.HeroImageUrl ?? live?.ImageUrl ?? saved.Presentation?.HeroImageUrl ?? saved.Presentation?.ImageUrl;
                 var img = new Image { Stretch = Stretch.UniformToFill };
-                if (!string.IsNullOrWhiteSpace(artUrl))
-                    AvaloniaArtworkCache.LoadIntoImage(img, [artUrl], 260, null, _lifetime.Token);
-
-                var rowGrid = new Grid
-                {
-                    ColumnDefinitions = new ColumnDefinitions("184,*,Auto,Auto"),
-                    ColumnSpacing = 16
-                };
-                rowGrid.Children.Add(new Border
+                var imgFrame = new Border
                 {
                     Width = 184,
                     Height = 104,
@@ -699,7 +720,23 @@ public sealed partial class ConsoleShellWindow
                     ClipToBounds = true,
                     Background = ConsoleThemeHelper.RaisedBrush,
                     Child = img
-                });
+                };
+                if (!string.IsNullOrWhiteSpace(artUrl))
+                {
+                    ConsoleViewportMediaLoader.AttachLazyImage(
+                        img,
+                        imgFrame,
+                        [artUrl],
+                        decodeWidth: AvaloniaArtworkCache.ConsoleCoverDecodeWidth,
+                        lifetimeToken: _lifetime.Token);
+                }
+
+                var rowGrid = new Grid
+                {
+                    ColumnDefinitions = new ColumnDefinitions("184,*,Auto,Auto"),
+                    ColumnSpacing = 16
+                };
+                rowGrid.Children.Add(imgFrame);
 
                 var info = new StackPanel
                 {

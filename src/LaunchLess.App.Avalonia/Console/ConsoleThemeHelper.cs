@@ -82,6 +82,12 @@ internal static class ConsoleThemeHelper
     public const string IconSwitchProfile = "M3,7 H21 M17,3 L21,7 L17,11 M21,17 H3 M7,13 L3,17 L7,21";
     public const string IconSpeedtest = "M4,18 A10,10 0 1 1 20,18 M12,14 L17,9 M12,14 A1.5,1.5 0 1 1 12,17 A1.5,1.5 0 1 1 12,14";
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Geometry> ParsedIconGeometries =
+        new(StringComparer.Ordinal);
+
+    private static Geometry GetCachedGeometry(string data) =>
+        ParsedIconGeometries.GetOrAdd(data, Geometry.Parse);
+
     public static global::Avalonia.Controls.Shapes.Path MakeIcon(
         string data,
         double size = 20,
@@ -94,7 +100,7 @@ internal static class ConsoleThemeHelper
         var inner = Math.Max(4, size - pad * 2);
         return new global::Avalonia.Controls.Shapes.Path
         {
-            Data = Geometry.Parse(data),
+            Data = GetCachedGeometry(data),
             Width = inner,
             Height = inner,
             Margin = new Thickness(pad),
@@ -124,7 +130,7 @@ internal static class ConsoleThemeHelper
         var brush = stroke ?? TextBrush;
         var path = new global::Avalonia.Controls.Shapes.Path
         {
-            Data = Geometry.Parse(data),
+            Data = GetCachedGeometry(data),
             Margin = new Thickness(0),
             ClipToBounds = false,
             Stroke = filled ? null : brush,

@@ -12,13 +12,18 @@ public sealed partial class LibraryStore
     public async Task<IReadOnlyList<StoredFriendPerson>> GetFriendPeopleAsync(CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);
-        var people = new Dictionary<long, (string? Nickname, bool Favorite, bool Hidden, List<StoredFriendAccount> Accounts)>();
+        var people = new Dictionary<long, (string? Nickname, bool Favorite, bool Hidden, string? CustomAvatarPath, List<StoredFriendAccount> Accounts)>();
         await using (var read = connection.CreateCommand())
         {
-            read.CommandText = "SELECT Id,Nickname,IsFavorite,IsHidden FROM FriendPeople ORDER BY Id;";
+            read.CommandText = "SELECT Id,Nickname,IsFavorite,IsHidden,CustomAvatarPath FROM FriendPeople ORDER BY Id;";
             await using var reader = await read.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct))
-                people[reader.GetInt64(0)] = (reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetBoolean(2), reader.GetBoolean(3), []);
+                people[reader.GetInt64(0)] = (
+                    reader.IsDBNull(1) ? null : reader.GetString(1),
+                    reader.GetBoolean(2),
+                    reader.GetBoolean(3),
+                    reader.IsDBNull(4) ? null : reader.GetString(4),
+                    []);
         }
         await using (var read = connection.CreateCommand())
         {
@@ -34,7 +39,7 @@ public sealed partial class LibraryStore
             }
         }
         return people.Where(pair => pair.Value.Accounts.Count > 0)
-            .Select(pair => new StoredFriendPerson(pair.Key, pair.Value.Nickname, pair.Value.Favorite, pair.Value.Accounts, pair.Value.Hidden))
+            .Select(pair => new StoredFriendPerson(pair.Key, pair.Value.Nickname, pair.Value.Favorite, pair.Value.Accounts, pair.Value.Hidden, pair.Value.CustomAvatarPath))
             .ToArray();
     }
 
@@ -204,6 +209,16 @@ public sealed partial class LibraryStore
         await command.ExecuteNonQueryAsync(ct);
     }
 
+    public async Task SetFriendCustomAvatarPathAsync(long personId, string? customAvatarPath, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE FriendPeople SET CustomAvatarPath=$path WHERE Id=$id;";
+        command.Parameters.AddWithValue("$path", string.IsNullOrWhiteSpace(customAvatarPath) ? DBNull.Value : customAvatarPath.Trim());
+        command.Parameters.AddWithValue("$id", personId);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
     /// <summary>Joins the accounts of <paramref name="sourcePersonId"/> to <paramref name="targetPersonId"/>: one friend with several platforms.</summary>
     public async Task MergeFriendPeopleAsync(long targetPersonId, long sourcePersonId, CancellationToken ct = default)
     {
@@ -213,7 +228,8 @@ public sealed partial class LibraryStore
         await using (var merge = FriendCommand(connection, transaction, """
             UPDATE FriendPeople SET
                 Nickname=COALESCE(Nickname,(SELECT Nickname FROM FriendPeople WHERE Id=$source)),
-                IsFavorite=MAX(IsFavorite,COALESCE((SELECT IsFavorite FROM FriendPeople WHERE Id=$source),0))
+                IsFavorite=MAX(IsFavorite,COALESCE((SELECT IsFavorite FROM FriendPeople WHERE Id=$source),0)),
+                CustomAvatarPath=COALESCE(CustomAvatarPath,(SELECT CustomAvatarPath FROM FriendPeople WHERE Id=$source))
             WHERE Id=$target AND EXISTS(SELECT 1 FROM FriendPeople WHERE Id=$source);
             UPDATE FriendAccounts SET PersonId=$target WHERE PersonId=$source AND EXISTS(SELECT 1 FROM FriendPeople WHERE Id=$target);
             """))

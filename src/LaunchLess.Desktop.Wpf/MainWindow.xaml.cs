@@ -248,6 +248,7 @@ public partial class MainWindow : Window
         InitializeDesktopNews();
         InitializeDesktopEmulation();
         InitializeGameHoverPreview();
+        InitializeFriendHoverPreview();
         InitializeOfferPagePreloading();
         InitializeFeaturedPreviewTransitions();
         PreviewKeyDown += (_, e) =>
@@ -314,6 +315,7 @@ public partial class MainWindow : Window
                 _viewModel.PropertyChanged -= DesktopEmulationLibraryChanged;
                 _viewModel.PropertyChanged -= NewsFeedConfigurationChanged;
                 DisposeGameHoverPreview();
+                DisposeFriendHoverPreview();
                 DisposeLibraryTable();
                 DisposeDesktopNews();
                 DisposeMediaGallery();

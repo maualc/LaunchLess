@@ -495,6 +495,16 @@ public sealed class CoreFriendsService : INotifyPropertyChanged, IDisposable
         await ReloadAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task SetCustomAvatarAsync(long personId, string? customAvatarPath, CancellationToken ct = default)
+    {
+        var previous = _people.FirstOrDefault(p => p.Id == personId)?.CustomAvatarPath;
+        var normalized = string.IsNullOrWhiteSpace(customAvatarPath) ? null : customAvatarPath.Trim();
+        await _store.SetFriendCustomAvatarPathAsync(personId, normalized, ct).ConfigureAwait(false);
+        if (normalized is null && !string.IsNullOrWhiteSpace(previous))
+            FriendCustomAvatarStorage.DeleteIfOwned(_store, previous);
+        await ReloadAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task MergeAsync(long targetPersonId, long sourcePersonId, CancellationToken ct = default)
     {
         await _store.MergeFriendPeopleAsync(targetPersonId, sourcePersonId, ct).ConfigureAwait(false);
@@ -979,10 +989,15 @@ public sealed class CoreFriendsService : INotifyPropertyChanged, IDisposable
             entry.PrimaryName = accounts[0].DisplayName;
             var names = accounts.Select(account => account.DisplayName).Distinct(StringComparer.CurrentCultureIgnoreCase).ToArray();
             entry.OtherNames = entry.HasNickname ? string.Join(" · ", names) : string.Join(" · ", names.Skip(1));
-            entry.AvatarPath = accounts
-                .OrderByDescending(account => account.Availability >= FriendAvailability.Away && account.AvatarPath is not null)
-                .Select(account => account.AvatarPath)
-                .FirstOrDefault(path => path is not null && File.Exists(path));
+            var customAvatarPath = !string.IsNullOrWhiteSpace(person.CustomAvatarPath) && File.Exists(person.CustomAvatarPath)
+                ? person.CustomAvatarPath
+                : null;
+            entry.CustomAvatarPath = customAvatarPath;
+            entry.AvatarPath = customAvatarPath
+                ?? accounts
+                    .OrderByDescending(account => account.Availability >= FriendAvailability.Away && account.AvatarPath is not null)
+                    .Select(account => account.AvatarPath)
+                    .FirstOrDefault(path => path is not null && File.Exists(path));
             entry.Availability = best.Availability;
             entry.ActivityText = best.ActivityText;
             entry.GameTitle = best.GameTitle;

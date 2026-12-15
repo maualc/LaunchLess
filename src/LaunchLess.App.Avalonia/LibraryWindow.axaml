@@ -1,10 +1,22 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:app="using:LaunchLess.App.Avalonia"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="LaunchLess.App.Avalonia.LibraryWindow"
         Title="LaunchLess" Width="1440" Height="900" MinWidth="960" MinHeight="600"
+        Icon="avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png"
+        WindowDecorationsTheme="{StaticResource LibraryWindowDecorations}"
+        chrome:WindowDrawnDecorations.TitleBarDecorations="Title,MinimizeButton,MaximizeButton,CloseButton"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}">
   <Window.Styles>
+    <Style Selector="Path.sidebar-icon">
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="UseLayoutRounding" Value="False" />
+    </Style>
     <Style Selector="Button.table-header">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
@@ -88,7 +100,6 @@
       <DockPanel LastChildFill="False">
         <Button DockPanel.Dock="Left" Classes="nav" Height="38" Padding="6,0" Margin="0"
                 VerticalAlignment="Center" Click="OpenRepositoryClicked"
-                ToolTip.Tip="Open LaunchLess repository on GitHub"
                 AutomationProperties.Name="Open LaunchLess repository on GitHub">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Image Width="22" Height="22" Source="avares://LaunchLess.App.Avalonia/Assets/launchless-logo.png" Stretch="Uniform" />
@@ -166,11 +177,9 @@
           <!-- Primary Navigation Sections -->
           <StackPanel Grid.Row="0" Margin="0,8,0,0">
             <Button x:Name="DesktopLibraryButton" Classes="sidebar-section active" Click="DesktopLibraryHomeClicked"
-                    ToolTip.Tip="{app:Loc UiLibrary, Fallback='LIBRARY'}"
                     AutomationProperties.Name="{app:Loc UiLibrary, Fallback='LIBRARY'}">
               <Grid ColumnDefinitions="24,*">
-                <Path Data="M2,2 H10 V10 H2 Z M14,2 H22 V10 H14 Z M2,14 H10 V22 H2 Z M14,14 H22 V22 H14 Z"
-                      Width="18" Height="18" Stretch="Uniform"
+                <Path Classes="sidebar-icon" Data="M2,2 H10 V10 H2 Z M14,2 H22 V10 H14 Z M2,14 H10 V22 H2 Z M14,14 H22 V22 H14 Z"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" />
                 <TextBlock x:Name="DesktopLibraryLabel" Grid.Column="1" Text="LIBRARY"
                            VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -178,11 +187,9 @@
             </Button>
 
             <Button x:Name="EmulationManagerButton" Classes="sidebar-section" Click="EmulationManagerClicked"
-                    ToolTip.Tip="{app:Loc UiEmulation, Fallback='EMULATION'}"
                     AutomationProperties.Name="{app:Loc UiEmulation, Fallback='EMULATION'}">
               <Grid ColumnDefinitions="24,*">
-                <Path Data="M5,3 H19 L22,6 V21 H2 V6 Z M6,6 H18 V15 H6 Z M6,18 H18"
-                      Width="18" Height="18" Stretch="Uniform"
+                <Path Classes="sidebar-icon" Data="M5,3 H19 L22,6 V21 H2 V6 Z M6,6 H18 V15 H6 Z M6,18 H18"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
                 <TextBlock x:Name="DesktopEmulationLabel" Grid.Column="1" Text="EMULATION"
                            VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -190,11 +197,9 @@
             </Button>
 
             <Button x:Name="OffersButton" Classes="sidebar-section" Click="OffersClicked"
-                    ToolTip.Tip="{app:Loc UiOffers, Fallback='OFFERS'}"
                     AutomationProperties.Name="{app:Loc UiOffers, Fallback='OFFERS'}">
               <Grid ColumnDefinitions="24,*">
-                <Path Data="M2,3 H12 L22,13 L13,22 L2,11 Z M6,7 H6.1 M10,16 L16,10"
-                      Width="18" Height="18" Stretch="Uniform"
+                <Path Classes="sidebar-icon" Data="M2,3 H12 L22,13 L13,22 L2,11 Z M6,7 H6.1 M10,16 L16,10"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
                 <TextBlock x:Name="DesktopOffersLabel" Grid.Column="1" Text="OFFERS"
                            VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -202,11 +207,9 @@
             </Button>
 
             <Button x:Name="StorefrontsButton" Classes="sidebar-section" Click="StorefrontsClicked"
-                    ToolTip.Tip="{app:Loc UiStores, Fallback='STORES'}"
                     AutomationProperties.Name="{app:Loc UiStores, Fallback='STORES'}">
               <Grid ColumnDefinitions="24,*">
-                <Path Data="M3,9 V22 H21 V9 M1,9 L4,2 H20 L23,9 Z M8,22 V14 H16 V22"
-                      Width="18" Height="18" Stretch="Uniform"
+                <Path Classes="sidebar-icon" Data="M3,9 V22 H21 V9 M1,9 L4,2 H20 L23,9 Z M8,22 V14 H16 V22"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
                 <TextBlock x:Name="DesktopStoresLabel" Grid.Column="1" Text="STORES"
                            VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -214,11 +217,9 @@
             </Button>
 
             <Button x:Name="ConnectionsButton" Classes="sidebar-section" Click="ConnectionsClicked"
-                    ToolTip.Tip="{app:Loc UiConnections, Fallback='CONNECTIONS'}"
                     AutomationProperties.Name="{app:Loc UiConnections, Fallback='CONNECTIONS'}">
               <Grid ColumnDefinitions="24,*">
-                <Path Data="M5,3 A3,3 0 1 1 5,9 A3,3 0 1 1 5,3 Z M19,3 A3,3 0 1 1 19,9 A3,3 0 1 1 19,3 Z M12,15 A3,3 0 1 1 12,21 A3,3 0 1 1 12,15 Z M8,8 L10,15 M16,8 L14,15 M8,6 H16"
-                      Width="18" Height="18" Stretch="Uniform"
+                <Path Classes="sidebar-icon" Data="M5,3 A3,3 0 1 1 5,9 A3,3 0 1 1 5,3 Z M19,3 A3,3 0 1 1 19,9 A3,3 0 1 1 19,3 Z M12,15 A3,3 0 1 1 12,21 A3,3 0 1 1 12,15 Z M8,8 L10,15 M16,8 L14,15 M8,6 H16"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
                 <TextBlock x:Name="DesktopConnectionsLabel" Grid.Column="1" Text="CONNECTIONS"
                            VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -226,11 +227,9 @@
             </Button>
 
             <Button x:Name="ModeButton" Classes="sidebar-section" Click="ModeClicked"
-                    ToolTip.Tip="{app:Loc UiConsoleMode, Fallback='CONSOLE MODE'}"
                     AutomationProperties.Name="{app:Loc UiConsoleMode, Fallback='CONSOLE MODE'}">
               <Grid ColumnDefinitions="24,*">
-                <Path Data="M5,7 H19 C22,7 23,10 23,14 C23,19 20,20 17,16 H7 C4,20 1,19 1,14 C1,10 2,7 5,7 Z M7,10 V14 M5,12 H9 M16,11 H16.1 M19,14 H19.1"
-                      Width="18" Height="18" Stretch="Uniform"
+                <Path Classes="sidebar-icon" Data="M5,7 H19 C22,7 23,10 23,14 C23,19 20,20 17,16 H7 C4,20 1,19 1,14 C1,10 2,7 5,7 Z M7,10 V14 M5,12 H9 M16,11 H16.1 M19,14 H19.1"
                       Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.6" StrokeJoin="Round" />
                 <TextBlock x:Name="DesktopConsoleLabel" Grid.Column="1" Text="CONSOLE MODE"
                            VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -238,11 +237,9 @@
             </Button>
 
             <Button x:Name="DesktopMoreButton" Classes="sidebar-section" Click="DesktopMoreToggleClicked"
-                    ToolTip.Tip="MORE" AutomationProperties.Name="MORE">
+                    AutomationProperties.Name="MORE">
               <Grid ColumnDefinitions="24,*,Auto">
-                <Path Data="M3.5,12 A1.6,1.6 0 1 0 6.7,12 A1.6,1.6 0 1 0 3.5,12 M10.4,12 A1.6,1.6 0 1 0 13.6,12 A1.6,1.6 0 1 0 10.4,12 M17.3,12 A1.6,1.6 0 1 0 20.5,12 A1.6,1.6 0 1 0 17.3,12"
-                      Width="18" Height="4" Stretch="Uniform"
-                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                <Path Classes="sidebar-icon" Data="M3.5,12 A1.6,1.6 0 1 0 6.7,12 A1.6,1.6 0 1 0 3.5,12 M10.4,12 A1.6,1.6 0 1 0 13.6,12 A1.6,1.6 0 1 0 10.4,12 M17.3,12 A1.6,1.6 0 1 0 20.5,12 A1.6,1.6 0 1 0 17.3,12"
                       Fill="{Binding $parent[Button].Foreground}" />
                 <TextBlock x:Name="DesktopMoreLabel" Grid.Column="1" Text="MORE"
                            VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -282,7 +279,7 @@
                     BorderThickness="0,1,0,0" Margin="10,0,10,8" />
 
             <Button x:Name="SidebarToggleButton" Grid.Row="1" Grid.ColumnSpan="3" Classes="sidebar-section"
-                    Click="ToggleSidebarClicked" ToolTip.Tip="Collapse navigation"
+                    Click="ToggleSidebarClicked"
                     AutomationProperties.Name="Collapse navigation">
               <Grid ColumnDefinitions="24,*">
                 <Path x:Name="DesktopSidebarToggleIcon" Data="M15,4 L7,12 L15,20"
@@ -296,7 +293,7 @@
 
             <Button x:Name="DownloadsButton" Grid.Row="2" Grid.Column="0" Width="48" Padding="0"
                     HorizontalContentAlignment="Center" Classes="sidebar-section"
-                    Click="DownloadsClicked" ToolTip.Tip="{app:Loc UiDownloads, Fallback='Downloads'}"
+                    Click="DownloadsClicked"
                     AutomationProperties.Name="{app:Loc UiDownloads, Fallback='Downloads'}">
               <Path Data="M12,3 V15 M7,10 L12,15 L17,10 M4,19 H20"
                     Width="18" Height="18" Stretch="Uniform" HorizontalAlignment="Center"
@@ -308,7 +305,7 @@
                     Width="1" Height="26" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" />
 
             <Button x:Name="AddButton" Grid.Row="2" Grid.Column="2" Classes="sidebar-section"
-                    Click="AddGameDialogClicked" ToolTip.Tip="{app:Loc UiAddLocalGame, Fallback='Add game'}"
+                    Click="AddGameDialogClicked"
                     AutomationProperties.Name="{app:Loc UiAddLocalGame, Fallback='Add game'}">
               <Grid ColumnDefinitions="24,*">
                 <Path Data="M12,3 V21 M3,12 H21" Width="17" Height="17" Stretch="Uniform"
@@ -419,29 +416,26 @@
                 <!-- Section Header: All (N)  |  [Grid][List][Table]  [Select]  [Sort Combo] -->
                 <DockPanel Margin="0,0,0,16">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ToggleButton x:Name="ViewGridToggle" Classes="view-toggle" IsChecked="True" Margin="0,0,2,0"
+                    <ToggleButton x:Name="ViewGridToggle" Classes="view-toggle" Width="37" IsChecked="True" Margin="0,0,2,0"
                                   Click="ViewGridToggleClicked" ToolTip.Tip="Grid view" AutomationProperties.Name="Grid view">
                       <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z"
-                            Width="15" Height="15" Stretch="Uniform"
                             Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.3" />
                     </ToggleButton>
-                    <ToggleButton x:Name="ViewListToggle" Classes="view-toggle" IsChecked="False" Margin="0,0,2,0"
+                    <ToggleButton x:Name="ViewListToggle" Classes="view-toggle" Width="37" IsChecked="False" Margin="0,0,2,0"
                                   Click="ViewListToggleClicked" ToolTip.Tip="List view" AutomationProperties.Name="List view">
                       <Path Data="M1,3 H15 M1,8 H15 M1,13 H15"
-                            Width="15" Height="15" Stretch="Uniform"
                             Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.5" />
                     </ToggleButton>
-                    <ToggleButton x:Name="ViewTableToggle" Classes="view-toggle" IsChecked="False" Margin="0,0,8,0"
+                    <ToggleButton x:Name="ViewTableToggle" Classes="view-toggle" Width="37" IsChecked="False" Margin="0,0,8,0"
                                   Click="ViewTableToggleClicked" ToolTip.Tip="Table view" AutomationProperties.Name="Table view">
                       <Path Data="M1,2 H15 V14 H1 Z M1,6 H15 M1,10 H15 M6,6 V14 M11,6 V14"
-                            Width="15" Height="15" Stretch="Uniform"
                             Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.3" />
                     </ToggleButton>
                     <Button x:Name="TableColumnsButton" Height="34" Padding="12,0" Margin="0,0,8,0"
                             CornerRadius="0" FontSize="12" IsVisible="False" Click="TableColumnsButtonClicked"
                             Content="{app:Loc LibraryTableColumnsButton, Fallback='Columns'}" />
-                    <ToggleButton x:Name="BulkEditButton" Height="34" Padding="12,0" Margin="0,0,8,0"
-                                  CornerRadius="0" FontSize="12" Click="SelectionModeToggleClicked"
+                    <ToggleButton x:Name="BulkEditButton" Classes="view-toggle" Padding="12,0" Margin="0,0,8,0"
+                                  FontSize="12" Click="SelectionModeToggleClicked"
                                   Content="{app:Loc UiSelect, Fallback='Select'}" />
                     <ComboBox x:Name="SortByCombo" Width="200" Height="34" MinHeight="34"
                               SelectionChanged="SortOrGroupChanged" />
@@ -846,11 +840,19 @@
                                   Margin="0,0,8,0" Background="#99000000" Foreground="White" BorderThickness="0"
                                   HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                   IsVisible="False" Click="DesktopMediaNextClicked" />
-                          <Button x:Name="DesktopMediaMuteButton" Content="🔇" Width="34" Height="34" CornerRadius="17"
-                                  FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                          <Button x:Name="DesktopMediaMuteButton" Width="34" Height="34" MinWidth="34" MinHeight="34"
+                                  Padding="0" CornerRadius="17"
+                                  HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                   Margin="0,0,8,10" Background="#99000000" Foreground="White" BorderThickness="0"
                                   HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                  IsVisible="False" Click="DesktopMediaMuteClicked" />
+                                  IsVisible="False" Click="DesktopMediaMuteClicked"
+                                  AutomationProperties.Name="Toggle trailer audio">
+                            <Path x:Name="DesktopMediaMuteIcon"
+                                  Data="M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9 L21,15 M21,9 L16,15"
+                                  Width="16" Height="16" Margin="0" Stretch="Uniform"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Stroke="White" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" />
+                          </Button>
                         </Grid>
                       </Border>
                       <StackPanel x:Name="DesktopMediaDotsHost" Orientation="Horizontal" Spacing="5"
@@ -1020,8 +1022,8 @@
     <!-- Friend Detail Popup Overlay (1:1 WPF FriendDetailPopup: 340px card anchored left of Friends rail) -->
     <Grid x:Name="FriendDetailPopupOverlay" Grid.RowSpan="3" IsVisible="False" Background="#01000000"
           PointerPressed="FriendDetailBackdropPressed">
-      <Border x:Name="FriendDetailPopupCard" Width="340" HorizontalAlignment="Right" VerticalAlignment="Center"
-              Margin="0,0,308,0" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
+      <Border x:Name="FriendDetailPopupCard" Width="340" HorizontalAlignment="Right" VerticalAlignment="Top"
+              Margin="0,60,308,0" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
               BorderThickness="1" CornerRadius="8" Padding="16,16,16,12" BoxShadow="0 6 24 0 #66000000">
         <StackPanel x:Name="FriendDetailPopupHost" Spacing="12" />
       </Border>
@@ -1095,6 +1097,13 @@
     </Grid>
 
     <Grid x:Name="NotificationHostLayer" Grid.RowSpan="3" />
+
+    <StackPanel x:Name="ManualSyncProgress" Grid.Row="1" VerticalAlignment="Top"
+                HorizontalAlignment="Center" IsVisible="False" IsHitTestVisible="False" MinWidth="200"
+                Background="{DynamicResource SurfaceBrush}" Spacing="6">
+      <TextBlock x:Name="ManualSyncLabel" FontSize="13" Margin="14,8,14,0" HorizontalAlignment="Center" />
+      <ProgressBar Height="3" IsIndeterminate="{Binding IsVisible, ElementName=ManualSyncProgress}" />
+    </StackPanel>
 
     <Border x:Name="ToastBanner" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="28"
             Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"

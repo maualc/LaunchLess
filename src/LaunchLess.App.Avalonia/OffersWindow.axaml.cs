@@ -252,6 +252,7 @@ internal sealed partial class OffersWindow : Window
         _featuredAutoTimer.Tick += (_, _) => OnFeaturedAutoTick();
 
         AvaloniaXamlLoader.Load(this);
+        ((Control)Content!).AddHandler(KeyDownEvent, SectionKeyDown, RoutingStrategies.Tunnel);
         _contentScroller = Find<ScrollViewer>("OffersContentScroller");
         _list = Find<ListBox>("OffersList");
         _grid = Find<ItemsControl>("OffersGrid");
@@ -329,6 +330,7 @@ internal sealed partial class OffersWindow : Window
     internal int TotalFilteredCount => _filteredMatches.Length;
     internal int TotalPages => _filteredMatches.Length == 0 ? 1 : (int)Math.Ceiling(_filteredMatches.Length / (double)_pageSize);
     internal int CurrentPageItemCount => _currentPageRows.Length;
+    internal OfferRow? SelectedOfferRow => _selectedRow;
 
     internal void SetPageSize(int pageSize)
     {
@@ -656,9 +658,9 @@ internal sealed partial class OffersWindow : Window
         }
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private void SectionKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.Escape && (EmbeddedHostWindow is null || _filter.SelectedIndex == 4))
         {
             e.Handled = true;
             if (_filter.SelectedIndex == 4 && EmbeddedHostWindow is not null)
@@ -857,18 +859,37 @@ internal sealed partial class OffersWindow : Window
         reviewsText.IsVisible = false;
         LoadFeaturedScreenshotsForOffer(offer, heroImg, screenshotsGrid, reviewsText);
 
-        // Preload adjacent featured hero banners in the background so carousel stepping is instant.
+        // Populate left/right side peek previews and preload adjacent featured hero banners + Steam screenshots/reviews in the background.
+        var prevPeekCard = this.FindControl<Border>("FeaturedPrevPeekCard");
+        var nextPeekCard = this.FindControl<Border>("FeaturedNextPeekCard");
         if (_featuredOffers.Count > 1)
         {
             var nextHero = _featuredOffers[(_featuredIndex + 1) % _featuredOffers.Count];
             var prevHero = _featuredOffers[(_featuredIndex - 1 + _featuredOffers.Count) % _featuredOffers.Count];
-            var adjacentHeroBatch = new List<(IReadOnlyList<string>, int, bool)>(2);
+            if (prevPeekCard is not null) prevPeekCard.IsVisible = true;
+            if (nextPeekCard is not null) nextPeekCard.IsVisible = true;
+
             var nextCands = AvaloniaCoreServices.GetOfferHeroImageCandidates(nextHero);
-            if (nextCands.Count > 0) adjacentHeroBatch.Add((nextCands, HeroDecodeWidth, false));
             var prevCands = AvaloniaCoreServices.GetOfferHeroImageCandidates(prevHero);
+
+            if (this.FindControl<Image>("FeaturedPrevPeekImage") is { } prevPeekImg)
+                ShowFeaturedHeroCandidates(prevPeekImg, prevCands);
+            if (this.FindControl<Image>("FeaturedNextPeekImage") is { } nextPeekImg)
+                ShowFeaturedHeroCandidates(nextPeekImg, nextCands);
+
+            var adjacentHeroBatch = new List<(IReadOnlyList<string>, int, bool)>(2);
+            if (nextCands.Count > 0) adjacentHeroBatch.Add((nextCands, HeroDecodeWidth, false));
             if (prevCands.Count > 0) adjacentHeroBatch.Add((prevCands, HeroDecodeWidth, false));
             if (adjacentHeroBatch.Count > 0)
                 _ = AvaloniaArtworkCache.PreloadBatchAsync(adjacentHeroBatch, allowNetwork: true, _lifetime.Token);
+
+            PreloadFeaturedOfferMediaInBackground(nextHero);
+            PreloadFeaturedOfferMediaInBackground(prevHero);
+        }
+        else
+        {
+            if (prevPeekCard is not null) prevPeekCard.IsVisible = false;
+            if (nextPeekCard is not null) nextPeekCard.IsVisible = false;
         }
 
         // Pagination dots with 12-second active progress bar (matches Windows FeaturedOfferDot)
@@ -1040,6 +1061,67 @@ internal sealed partial class OffersWindow : Window
             heroImg.Source = cachedHero;
         else
             AvaloniaArtworkCache.LoadIntoImage(heroImg, candidates, HeroDecodeWidth, null, _lifetime.Token);
+    }
+
+    private void FeaturedPrevPeekClicked(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || _featuredOffers.Count <= 1) return;
+        _featuredIndex = (_featuredIndex - 1 + _featuredOffers.Count) % _featuredOffers.Count;
+        RenderFeaturedHero();
+        e.Handled = true;
+    }
+
+    private void FeaturedNextPeekClicked(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || _featuredOffers.Count <= 1) return;
+        _featuredIndex = (_featuredIndex + 1) % _featuredOffers.Count;
+        RenderFeaturedHero();
+        e.Handled = true;
+    }
+
+    private void PreloadFeaturedOfferMediaInBackground(GameOffer offer)
+    {
+        if (_closed) return;
+        var ct = _lifetime.Token;
+        var country = !string.IsNullOrWhiteSpace(offer.CountryCode) ? offer.CountryCode : "US";
+        var cacheKey = $"{offer.SteamAppId ?? offer.Title}|{country}";
+        if (_featuredMediaCache.ContainsKey(cacheKey)) return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                uint? appId = null;
+                if (uint.TryParse(offer.SteamAppId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+                    appId = parsed;
+                else if (!string.IsNullOrWhiteSpace(offer.Title))
+                    appId = await _featuredSteamSearch.FindAppIdByTitlesAsync([offer.Title], ct).ConfigureAwait(false);
+
+                SteamStoreSearchMatch? media = null;
+                if (appId is > 0 && !ct.IsCancellationRequested)
+                    media = await _featuredSteamSearch.GetFeaturedOfferMediaAsync(appId.Value, country, ct).ConfigureAwait(false);
+
+                if (ct.IsCancellationRequested) return;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!_closed && !_featuredMediaCache.ContainsKey(cacheKey))
+                        _featuredMediaCache[cacheKey] = media;
+                });
+
+                if (media is not null)
+                {
+                    var preloadBatch = new List<(IReadOnlyList<string>, int, bool)>();
+                    if (media.StoreCapsuleUrls is { Count: > 0 } capsules)
+                        preloadBatch.Add((capsules, HeroDecodeWidth, false));
+                    foreach (var shotUrl in (media.StoreScreenshotUrls ?? []).Take(4))
+                        preloadBatch.Add(([shotUrl], FeaturedScreenshotDecodeWidth, false));
+                    if (preloadBatch.Count > 0)
+                        await AvaloniaArtworkCache.PreloadBatchAsync(preloadBatch, allowNetwork: true, ct).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }, ct);
     }
 
     private void LoadFeaturedScreenshotsForOffer(
@@ -1347,7 +1429,6 @@ internal sealed partial class OffersWindow : Window
         shelfFallbackIcon.VerticalAlignment = VerticalAlignment.Center;
 
         var shelfStoreIcon = StorefrontIconView.Create(offer.Store, 15, Brushes.White);
-        ToolTip.SetTip(shelfStoreIcon, offer.Store);
 
         var thumb = new Border
         {
@@ -1915,12 +1996,19 @@ internal sealed partial class OffersWindow : Window
             await ToggleOfferWishlistAsync(row.Offer, row.Saved);
     }
 
+    internal Action<string>? OpenInIntegratedBrowser { get; set; }
+
     private void OpenOfferUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)
             || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
             || !OfferUrlPolicy.IsTrustedOfferUrl(uri))
             return;
+        if (OpenInIntegratedBrowser is { } openInternal)
+        {
+            openInternal(uri.AbsoluteUri);
+            return;
+        }
         _ = Launcher.LaunchUriAsync(uri);
     }
 

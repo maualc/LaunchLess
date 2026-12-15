@@ -1927,6 +1927,8 @@ public sealed class CefWebSession : ICefWebSession
         {
             var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
             if (session is null) return;
+            if (frame is not null && frame->is_main is not null && frame->is_main(frame) == 0)
+                return;
             session._currentUrl = CefNativeHelpers.ReadCefString(url);
             session.RaiseNavigationChanged();
         }
@@ -2244,7 +2246,12 @@ public sealed class CefWebSession : ICefWebSession
             var session = CefNativeHelpers.GetOwner<CefWebSession>(self);
             if (session?._navigationFilter is null || request is null || request->get_url is null)
                 return 0;
+            // Only enforce storefront navigation policy on top-level frames so embedded auth/captcha iframes (reCAPTCHA, hCaptcha, Turnstile) load normally.
+            if (frame is not null && frame->is_main is not null && frame->is_main(frame) == 0)
+                return 0;
             var raw = CefNativeHelpers.ReadAndFreeUserFreeString(session._lib, request->get_url(request));
+            if (string.Equals(raw, "about:blank", StringComparison.OrdinalIgnoreCase))
+                return 0;
             if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri))
                 return 1;
             return session._navigationFilter(uri) ? 0 : 1;

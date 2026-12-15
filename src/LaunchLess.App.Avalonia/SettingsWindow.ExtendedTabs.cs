@@ -711,7 +711,7 @@ public sealed partial class SettingsWindow
             : configuredRoot;
 
         if (!await ConfirmDialog.ShowAsync(
-                this,
+                HostWindow,
                 "Clear Media Cache",
                 $"Delete cached media files inside '{activeMediaDir}' and thumbnail caches? Your games, play sessions, and preferences will not be affected.",
                 "Clear cache",
@@ -745,7 +745,7 @@ public sealed partial class SettingsWindow
 
     private async Task BrowseMediaRootAsync()
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        var folders = await HostWindow.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = "Select media cache storage folder",
             AllowMultiple = false
@@ -949,7 +949,7 @@ public sealed partial class SettingsWindow
         var entryCount = CoreSettingsResetService.GetEntriesForCategory(category).Count;
 
         if (!await ConfirmDialog.ShowAsync(
-                this,
+                HostWindow,
                 $"Reset {label}",
                 $"Reset {entryCount} preference(s) in '{label}' back to their defaults? Your games, play sessions, saves, and accounts will not be touched.",
                 "Reset category",
@@ -971,7 +971,7 @@ public sealed partial class SettingsWindow
     {
         var totalKeys = CoreSettingsResetService.Catalog.Count;
         if (!await ConfirmDialog.ShowAsync(
-                this,
+                HostWindow,
                 "Complete settings reset",
                 $"Reset all {totalKeys} LaunchLess preferences (Appearance, Library, Console, Audio, Downloads, Sync, Offers, Media, News, Friends, Overlay/HUD, Notifications, Emulation, Plugins & Linux wrappers) to defaults?\n\nYour games, play sessions, saves, and signed-in accounts will NOT be deleted.",
                 "Reset all settings",
@@ -999,7 +999,7 @@ public sealed partial class SettingsWindow
 
     private async Task ExportPortableFolderAsync()
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        var folders = await HostWindow.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = "Select destination parent folder for LaunchLess Portable copy",
             AllowMultiple = false
@@ -1026,7 +1026,7 @@ public sealed partial class SettingsWindow
 
     private async Task ExportPortableZipAsync()
     {
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var file = await HostWindow.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export LaunchLess Portable ZIP archive",
             SuggestedFileName = $"LaunchLess-Portable-{DateTime.Now:yyyyMMdd}.zip",
