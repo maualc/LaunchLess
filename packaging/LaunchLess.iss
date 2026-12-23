@@ -1,16 +1,16 @@
 #define AppName "LaunchLess"
 #ifndef AppVersion
-#error "Run build-installer.ps1 to provide the current project version."
+#error "Run packaging/windows/build-installer.ps1 to provide the current project version."
 #endif
 #define AppExeName "LaunchLess.exe"
 #ifndef PublishDir
-#error "Run build-installer.ps1 to provide the isolated publish directory."
+#error "Run packaging/windows/build-installer.ps1 to provide the isolated publish directory."
 #endif
 #ifndef InstallerDir
-#error "Run build-installer.ps1 to provide the isolated installer directory."
+#error "Run packaging/windows/build-installer.ps1 to provide the isolated installer directory."
 #endif
 #ifndef AppVersionNumeric
-#error "Run build-installer.ps1 to provide the numeric file version."
+#error "Run packaging/windows/build-installer.ps1 to provide the numeric file version."
 #endif
 
 [Setup]

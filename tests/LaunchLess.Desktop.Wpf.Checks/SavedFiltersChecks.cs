@@ -174,8 +174,15 @@ internal static partial class Program
             }
             timings.Sort();
             var medianMs = timings[timings.Count / 2];
-            Check(lastEval is not null && lastEval.CountsByPresetId.Count == 8 && medianMs <= 12.0,
-                $"Evaluación en una pasada de 8 presets sobre 5.000 juegos en <= 12 ms (mediana={medianMs:F2} ms)");
+            Console.WriteLine($"Filtros guardados sobre 5.000 juegos: mediana={medianMs:F2} ms");
+            Check(medianMs <= 12.0, $"Evaluación de 8 presets sobre 5.000 juegos en <= 12 ms (mediana={medianMs:F2} ms)");
+            var visible = synthetic5k.Where(game => !game.IsHidden).ToArray();
+            Check(lastEval is not null && lastEval.CountsByPresetId.Count == 8
+                && lastEval.AllVisibleCount == visible.Length
+                && lastEval.FilteredGames.SequenceEqual(visible.Where(game => game.IsInstalled))
+                && lastEval.CountsByPresetId[eightPresets[0].Id] == lastEval.FilteredGames.Count
+                && lastEval.CountsByPresetId["p8"] == visible.Count(game => game.SourceCopies.Any(copy => copy.Store == "Epic" && copy.IsInstalled)),
+                "Se mantienen el orden de los instalados y los recuentos del filtro activo y de Epic");
 
             // 4. Console preset sorting & LB/RB fix from Perfil/Ajustes + LT/RT cycling
             var sortAsc = LibraryFilterEngine.SortGames(
@@ -184,6 +191,17 @@ internal static partial class Program
                 descending: false);
             Check(sortAsc[0].Id == synthetic5k[2].Id && sortAsc[2].Id == synthetic5k[10].Id,
                 "LibraryFilterEngine respeta orden alfabético del preset");
+            var first = synthetic5k[1] with { Title = "Alpha" };
+            var tied = synthetic5k[2] with { Title = "ALPHA" };
+            var last = synthetic5k[3] with { Title = "Beta" };
+            Game[] ordered = [first, tied, last];
+            var snapshot = LibraryFilterEngine.SortGames(ordered, "Title", descending: false);
+            ordered[0] = last;
+            Check(snapshot.SequenceEqual([first, tied, last]),
+                "El orden ascendente conserva los empates y es independiente de cambios posteriores en la lista");
+            Check(LibraryFilterEngine.SortGames([last, first, tied], "Title", descending: true).SequenceEqual([last, first, tied])
+                && LibraryFilterEngine.SortGames([first, last, tied], "Title", descending: true).SequenceEqual([last, first, tied]),
+                "El orden descendente conserva los empates tanto al filtrar como al reordenar");
 
             // Verify LB/RB navigation index math from Perfil/Ajustes (index == -1)
             var navSections = new[] { "Inicio", "Biblioteca", "Ofertas", "Logros", "Descargas", "Tiendas", "Navegador", "Capturas" };

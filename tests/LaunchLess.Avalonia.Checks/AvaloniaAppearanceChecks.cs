@@ -34,6 +34,7 @@ internal static class AvaloniaAppearanceChecks
         var root = Directory.CreateTempSubdirectory("launchless-avalonia-appearance-");
         try
         {
+            CheckEnvironment.UseTemporaryXdgPaths(root.FullName);
             await using var session = HeadlessUnitTestSession.StartNew(typeof(SkiaHeadlessAppBuilder));
             await session.Dispatch(async () =>
             {
@@ -242,8 +243,8 @@ internal static class AvaloniaAppearanceChecks
         // Steam follow sync (24h throttle + local avatarcache fallback) & frame preference
         await store.SetPreferenceAsync("steam.id", "76561198000000001");
         await SteamAvatarSyncCore.SetFollowSteamAvatarAsync(store, profile.Id, true);
-        await store.SetPreferenceAsync("media.images.networkMode", "off");
-        var offlinePolicy = await new MediaPolicyService(store).LoadAsync();
+        var offlinePolicy = await new MediaPolicyService(store).SetCategoryAsync(
+            MediaContentCategory.Images, MediaContentPolicy.Disabled);
         var fakeCache = Path.Combine(root, "steam-avatar.png");
         WriteSolidPng(fakeCache, 96, 96, 40, 200, 120);
 
@@ -265,7 +266,10 @@ internal static class AvaloniaAppearanceChecks
             _ => Task.CompletedTask,
             async bytes => { await SteamAvatarSyncCore.SaveStillAvatarFileAsync(store, profile, profile.Name, bytes); return true; },
             force: true);
-        Check(forced, "Forced Steam avatar sync updates profile avatar from local avatarcache.");
+        var cachedAvatar = await File.ReadAllBytesAsync(fakeCache);
+        var savedAvatar = await File.ReadAllBytesAsync(fullAvatar);
+        Check(forced && savedAvatar.SequenceEqual(cachedAvatar),
+            "Forced Steam avatar sync updates profile avatar from local avatarcache.");
 
         var frameFile = Path.Combine(dataRoot, "Cache", "frame.png");
         Directory.CreateDirectory(Path.GetDirectoryName(frameFile)!);
@@ -527,6 +531,9 @@ internal static class AvaloniaAppearanceChecks
         var localItch = LinuxItchInstalledScanner.Scan(itchHome, _ => null);
         Check(localItch.Count == 1 && localItch[0].Name == "Celeste Classic" && localItch[0].ExternalId == "501",
             "LinuxItchInstalledScanner reads butler.db read-only, finds verified games, and excludes non-game assets.");
+        var xdgItch = LinuxItchInstalledScanner.Scan(dataRoot,
+            name => name == "XDG_CONFIG_HOME" ? Path.Combine(itchHome, ".config") : null);
+        Check(xdgItch.SequenceEqual(localItch), "LinuxItchInstalledScanner honors a custom XDG configuration directory.");
 
         var store = new LibraryStore(Path.Combine(dataRoot, "library.db"));
         await store.InitializeAsync();
@@ -561,7 +568,7 @@ internal static class AvaloniaAppearanceChecks
             Check(progress.IsEffectivelyVisible && progress.IsIndeterminate && !sync.IsEnabled,
                 "Clicking Sync shows activity and prevents duplicate requests during the library refresh.");
             holdRefresh.SetResult();
-            for (var i = 0; i < 100 && progress.IsVisible; i++) await Task.Delay(10);
+            await CheckEnvironment.WaitUntilAsync(() => !progress.IsVisible, "the itch.io library sync to finish");
             Check(!progress.IsVisible && window.GetLogicalDescendants().OfType<TextBlock>()
                 .Any(t => t.IsEffectivelyVisible && t.Text?.Contains("itch.io synced: 1 games") == true),
                 "Sync finishes with a visible result from the account service.");
@@ -575,7 +582,8 @@ internal static class AvaloniaAppearanceChecks
 
             // Local itch.io butler.db scan & import
             var localReport = await window.ScanLocalItchAsync();
-            Check(localReport.AddedGames == 1, "Linux ConnectionsWindow imports local butler.db games.");
+            Check(localReport is { AddedGames: 1, TotalGames: 1 },
+                $"Linux ConnectionsWindow must import the game from the specified itch.io home. Got {localReport}.");
 
             // RetroAchievements connect, mode switch, hash index sync, disconnect
             var raAccount = await window.ConnectRetroAchievementsAsync("RetroLinuxUser", "ra-secret-key-987654");
@@ -789,8 +797,8 @@ internal static class AvaloniaAppearanceChecks
         Directory.CreateDirectory(dataRoot);
         var store = new LibraryStore(Path.Combine(dataRoot, "library.db"));
         await store.InitializeAsync();
-        await store.SetPreferenceAsync("media.images.networkMode", "full");
-        await store.SetPreferenceAsync("media.images.allowPersistentDownloads", "true");
+        await new MediaPolicyService(store).SetCategoryAsync(MediaContentCategory.Images,
+            new MediaContentPolicy(MediaNetworkMode.OnSelection, AllowStreaming: true, AllowPersistentDownloads: true));
         await store.UpsertSteamGamesAsync([new SteamOwnedGame(620, "Portal 2", 3600, null)], "76561198000000001");
 
         var pngBytes = CreatePngBytes(64, 64, 50, 160, 220);
@@ -812,9 +820,8 @@ internal static class AvaloniaAppearanceChecks
         {
             wizard.Show();
             wizard.SelectBackgroundCategory("steam");
-            await wizard.LoadSteamBackgroundsAsync();
-            await Task.Delay(50);
-            Check(wizard.SteamBackgroundTileCount >= 1,
+            await CheckEnvironment.WaitUntilAsync(() => wizard.SteamBackgroundTileCount > 0, "the Steam library background to load");
+            Check(wizard.SteamBackgroundTileCount == 1,
                 $"Linux wizard populates 'De tus juegos de Steam' backgrounds from library games (found {wizard.SteamBackgroundTileCount}).");
         }
         finally { wizard.Close(); }
@@ -1110,7 +1117,7 @@ internal static class AvaloniaAppearanceChecks
             Check(frame is not null, $"Console attempt {attempt} renders cleanly without disposed cached artwork.");
 
             shell.HandleGamepad(GamepadNavigationAction.ToggleConsole);
-            await Task.Delay(50);
+            await CheckEnvironment.WaitUntilAsync(() => shell.IsClosed, $"Console attempt {attempt} to return to Desktop");
             Check(shell.IsClosed, $"Console attempt {attempt} closes cleanly when returning to Desktop.");
         }
 #pragma warning restore CA1416

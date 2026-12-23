@@ -766,10 +766,17 @@ public sealed partial class LibraryWindow : Window
         }
         else if (Classes.Contains("console"))
         {
-            var toolbar = new[] { Control<Button>("ProfilesButton"), Control<Button>("FiltersButton"), Control<Button>("SurpriseButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"), Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
-                Control<Button>("ActivityButton"), Control<Button>("NewsButton"), Control<Button>("OffersButton"), Control<Button>("PluginsButton"),
-                Control<Button>("CapturesButton"), Control<Button>("ModeButton") }
-                .Where(button => button.IsEnabled).ToArray();
+            var profileAvatar = Control<Button>("ActiveProfileButton");
+            var profilesButton = Control<Button>("ProfilesButton");
+            var toolbar = new[]
+                {
+                    profileAvatar, profilesButton, Control<Button>("QuickFiltersToggleButton"), Control<Button>("FiltersButton"),
+                    Control<Button>("SurpriseButton"), Control<Button>("DownloadsButton"), Control<Button>("GogButton"),
+                    Control<Button>("AmazonButton"), Control<Button>("QuickMenuButton"), Control<Button>("UpdatesButton"),
+                    Control<Button>("ActivityButton"), Control<Button>("NewsButton"), Control<Button>("OffersButton"),
+                    Control<Button>("PluginsButton"), Control<Button>("CapturesButton"), Control<Button>("ModeButton")
+                }
+                .Where(button => button.IsEffectivelyEnabled && button.IsEffectivelyVisible).ToArray();
             var toolbarFocus = Array.FindIndex(toolbar, button => button.IsFocused);
             if (toolbarFocus >= 0)
             {
@@ -777,8 +784,15 @@ public sealed partial class LibraryWindow : Window
                 {
                     case GamepadNavigationAction.Left: toolbar[Math.Max(0, toolbarFocus - 1)].Focus(); return;
                     case GamepadNavigationAction.Right: toolbar[Math.Min(toolbar.Length - 1, toolbarFocus + 1)].Focus(); return;
-                    case GamepadNavigationAction.Down or GamepadNavigationAction.Back: _gamesView.Focus(); return;
-                    case GamepadNavigationAction.Play: toolbar[toolbarFocus].RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); return;
+                    case GamepadNavigationAction.Down or GamepadNavigationAction.Back:
+                        // The library tracks selection in a hidden list, so leave toolbar focus.
+                        FocusManager?.Focus(null);
+                        return;
+                    case GamepadNavigationAction.Play:
+                        // The avatar replaces the profile icon, but the controller still opens local profiles.
+                        var command = toolbar[toolbarFocus] == profileAvatar ? profilesButton : toolbar[toolbarFocus];
+                        if (command.IsEnabled) command.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        return;
                 }
             }
             var detailActions = new[]

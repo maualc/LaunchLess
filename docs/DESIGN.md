@@ -131,7 +131,7 @@ Neutral charcoal layers carry the shell; pale gray marks orientation and focus, 
 
 ### Secondary
 
-- **Play Gray** (`dark-play`): the prominent Jugar action.
+- **Play Gray** (`dark-play`): the prominent Play action.
 - **Play Charcoal** (`dark-play-text`): the play label and triangle.
 
 ### Tertiary
@@ -203,7 +203,7 @@ Library geometry is mostly square with small softened corners: list items and po
 
 Compact, direct controls use semibold text, a small radius and shared templates. Secondary buttons use raised surfaces and divider borders with padding (13,8). Primary setup actions use pale gray with charcoal text. Hover and press lower the button surface opacity to (0.8); disabled buttons use (0.42). Keyboard focus changes the border to the pale gray accent brush.
 
-Jugar is the signature action: pale gray, charcoal text and a vector play triangle, padding (24,13), minimum width (168), with an (18) label inside a button whose default font size is (19). It sits beside real playtime and copy selection.
+Play is the signature action: pale gray, charcoal text and a vector play triangle, padding (24,13), minimum width (168), with an (18) label inside a button whose default font size is (19). It sits beside real playtime and copy selection.
 
 ### Inputs / Fields
 
@@ -231,13 +231,13 @@ Portraits identify games in shelves; wide heroes anchor game details; small icon
 
 No new raster artwork is distributed with this redesign. Portraits prefer the user's `CoverPath`, Epic's cached portrait when present, then Steam's `library_600x900.jpg`. Heroes prefer a manual cover, then the selected Epic copy's cached landscape and compatible-copy alternatives, then Steam's `library_hero.jpg`. Steam images resolve from local `appcache/librarycache/<appid>/` first and otherwise from the public CDN. Rail icons prefer imported icon URLs, then the user's cover and Epic cached cover. Failed or absent imagery leaves readable titles/fallback content.
 
-The Epic connection card reuses the settings panels, pale gray primary action, secondary buttons and muted status text. Sign-in is a separate local dialog with two ordered browser actions and a protected code input. Progress names the current stage without an invented percentage. Game detail uses pale gray **Jugar** for a usable selected copy and the same palette for **Abrir Epic** when an Epic copy is uninstalled. Unknown hours read **Sin datos**, with a supporting explanation; stale counters retain their value and freshness label. These states preserve the established palette, typography and spacing.
+The Epic connection card reuses the settings panels, pale gray primary action, secondary buttons and muted status text. Sign-in is a separate local dialog with two ordered browser actions and a protected code input. Progress names the current stage without an invented percentage. Game detail uses pale gray **Play** for a usable selected copy and the same palette for **Open Epic** when an Epic copy is uninstalled. Unknown hours read **No data**, with a supporting explanation; stale counters retain their value and freshness label. These states preserve the established palette, typography and spacing.
 
-Image decoding follows display classes (48 for rail icons, 320 for covers, 1400 for heroes) with weak-reference memory caching. Review images under `artifacts/review/` are development evidence from real WPF renders against a disposable 70-game library copy, not shipping assets or captures of Steam. They precede the final explicit window text-brush correction; the final source and targeted closeout are recorded in `artifacts/review/finish-verdict.md`. Steam's observed accessibility structure informed the reference; live Steam screenshot capture failed.
+Image decoding follows display classes (48 for rail icons, 320 for covers, 1400 for heroes) with weak-reference memory caching.
 
 ## Console mode
 
-The fullscreen presentation is labeled **Modo consola** / **Console mode**. The library materializes one adaptive page: seven columns and two rows at 1920×1080, fewer columns on narrower viewports and one row below 700 logical pixels high. Page arrows and the counter stay at the lower right, above the controller-only footer. Home selection enlarges the focused cover by 25% over 100 ms, keeping its top edge fixed. Neighboring covers slide outward over the same interval to preserve every gap, then return when selection leaves the row. The shelf reserves room below for the enlarged artwork. The first cover grows rightward, the last leftward, and middle covers in both directions; library rows use the same anchors. Reduced motion applies the same size immediately.
+The fullscreen presentation is labeled **Console mode**. The library materializes one adaptive page: seven columns and two rows at 1920×1080, fewer columns on narrower viewports and one row below 700 logical pixels high. Page arrows and the counter stay at the lower right, above the controller-only footer. Home selection enlarges the focused cover by 25% over 100 ms, keeping its top edge fixed. Neighboring covers slide outward over the same interval to preserve every gap, then return when selection leaves the row. The shelf reserves room below for the enlarged artwork. The first cover grows rightward, the last leftward, and middle covers in both directions; library rows use the same anchors. Reduced motion applies the same size immediately.
 
 The first extensible console settings surface follows the PS4 settings list structure while keeping LaunchLess's grayscale palette and ambient backgrounds. Categories open as successive pages. Options use broad rectangular rows, thin dividers, left-aligned vector icons, descriptions under labels and right-aligned values or square checks. The focused row uses a shared indicator configured as either a square-corner frame or a translucent background, in white or gray. Only one style is active at a time; reinforced focus increases the frame thickness. The fixed controller footer continues to explain confirm and back.
 
@@ -253,14 +253,14 @@ Game actions use a three-dot button next to the primary action and a compact men
 
 Console navigation uses the browser's back, forward and reload symbols, retaining accessible names and vector home/external controls. Selecting a cached but empty storefront finishes its shared initialization and navigates to the store home; failed hosts recover at the home page. The address bar shows the official home URL while initialization is pending, and existing web pages and payment popups remain intact when changing presentation.
 
-The Tiendas surface extends the grayscale WPF chrome with store selectors, browsing controls and a visible address above the original store website. Desktop uses the inherited body size; controller presentation uses larger native controls with the existing virtual pointer and keyboard conventions. The same surface is reparented between shells so changing presentation does not reconstruct a cart or payment popup. Website styling remains owned by each provider. Account connection and library synchronization stay in Conexiones, with dedicated authentication dialogs. Tiendas preserves shopping sessions independently; browsing and cookie changes do not suspend library synchronization. Google access for Epic uses the system browser with a manual authorization-code return. Runtime recovery returns to the store home without replaying a purchase.
+The Stores surface extends the grayscale WPF chrome with store selectors, browsing controls and a visible address above the original store website. Desktop uses the inherited body size; controller presentation uses larger native controls with the existing virtual pointer and keyboard conventions. The same surface is reparented between shells so changing presentation does not reconstruct a cart or payment popup. Website styling remains owned by each provider. Account connection and library synchronization stay in Connections, with dedicated authentication dialogs. Stores preserves shopping sessions independently; browsing and cookie changes do not suspend library synchronization. Google access for Epic uses the system browser with a manual authorization-code return. Runtime recovery returns to the store home without replaying a purchase.
 
 ## Do's and Don'ts
 
 ### Do:
 
 - **Do** reuse the shared dynamic brushes.
-- **Do** use grayscale contrast for Jugar, selection and focus actions.
+- **Do** use grayscale contrast for Play, selection and focus actions.
 - **Do** preserve the portrait, hero and icon artwork roles and readable missing-art fallbacks.
 - **Do** retain visible keyboard focus and the existing Windows shortcuts.
 - **Do** let collection tiles wrap while keeping the game rail available.

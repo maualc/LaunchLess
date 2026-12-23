@@ -88,9 +88,7 @@ internal static class LinuxPluginHostCheck
     [SupportedOSPlatform("linux")]
     private static async Task CheckManagedPluginAsync(string application, string assembly, string root, CancellationToken ct)
     {
-        Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(root, "data"));
-        Environment.SetEnvironmentVariable("XDG_STATE_HOME", Path.Combine(root, "state"));
-        Environment.SetEnvironmentVariable("XDG_RUNTIME_DIR", Path.Combine(root, "runtime"));
+        CheckEnvironment.UseTemporaryXdgPaths(root);
         Environment.SetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS", null);
         var paths = XdgPlatformPaths.Resolve();
         using var session = await LinuxLibrarySession.OpenAsync(paths, ct);

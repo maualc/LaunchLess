@@ -1949,8 +1949,6 @@ internal sealed class AppearanceWizardWindow : Window
         });
     }
 
-    internal async Task LoadSteamBackgroundsAsync() => await PopulateSteamBackgroundsAsync();
-
     internal void SelectBackgroundCategory(string category)
     {
         _activeBackgroundCategory = category;

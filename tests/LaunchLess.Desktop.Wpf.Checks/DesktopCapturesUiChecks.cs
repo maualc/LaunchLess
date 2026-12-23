@@ -56,9 +56,9 @@ internal static partial class Program
 
         // 2. Friendly folder names in Spanish and English
         LocalizationService.SetLanguage("es-ES");
-        Check(PersonalCapturesView.FriendlyFolderName(@"C:\Program Files (x86)\Steam\userdata\1060712501\760\remote") == "Capturas de Steam (1060712501)",
+        Check(PersonalCapturesView.FriendlyFolderName(@"C:\Program Files (x86)\Steam\userdata\123456789\760\remote") == "Capturas de Steam (123456789)",
             "Las carpetas de Steam muestran un nombre limpio en español");
-        Check(PersonalCapturesView.FriendlyFolderName(@"C:\Users\alcar\Videos") == "Videos",
+        Check(PersonalCapturesView.FriendlyFolderName(@"C:\Users\ExampleUser\Videos") == "Videos",
             "Las carpetas normales muestran su nombre corto");
 
         // 3. Full live Desktop Captures view test + Cinema video & lightbox opening
@@ -67,7 +67,7 @@ internal static partial class Program
         await library.Store.SetPreferenceAsync("media.personal.defaultsInitialized", "true");
 
         var videosDir = Path.Combine(library.Root, "Videos");
-        var steamDir = Path.Combine(library.Root, "Steam", "userdata", "1060712501", "760", "remote");
+        var steamDir = Path.Combine(library.Root, "Steam", "userdata", "123456789", "760", "remote");
         var screensDir = Path.Combine(steamDir, "1091500", "screenshots");
         Directory.CreateDirectory(videosDir);
         Directory.CreateDirectory(screensDir);

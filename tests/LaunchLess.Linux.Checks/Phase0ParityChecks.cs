@@ -242,27 +242,30 @@ internal static class Phase0ParityChecks
         await File.WriteAllTextAsync(legendaryScript, $$$"""
             #!/bin/sh
             set -eu
-            printf '%s\n' "$*" >> "{{{installLog}}}"
             if [ "$1" = "-y" ]; then shift; fi
-            if [ "$1" = "install" ]; then
-              app="$2"; shift 2
-              base=""; folder=""
-              while [ "$#" -gt 0 ]; do
-                case "$1" in
-                  --base-path) base="$2"; shift ;;
-                  --game-folder) folder="$2"; shift ;;
-                esac
-                shift
-              done
-              if [ -n "$base" ] && [ -n "$folder" ]; then
-                dest="$base/$folder"
+            test "$1" = install
+            app="$2"; shift 2
+            printf '%s\n' "$app" >> "{{{installLog}}}"
+            while [ "$#" -gt 0 ]; do
+              case "$1" in
+                --base-path) base="$2"; shift ;;
+                --game-folder) folder="$2"; shift ;;
+              esac
+              shift
+            done
+            dest="$base/$folder"
+            case "$app" in
+              AppA)
                 mkdir -p "$dest"
                 printf 'bin' > "$dest/game.exe"
                 printf '{"%s":{"install_path":"%s","executable":"game.exe"}}' "$app" "$dest" > "$LEGENDARY_CONFIG_PATH/installed.json"
-              fi
-              exit 0
-            fi
-            exit 0
+                ;;
+              DlcOne)
+                # The DLC shares the base installation and must preserve its manifest entry.
+                test -f "$dest/game.exe"
+                ;;
+              *) exit 2 ;;
+            esac
             """.ReplaceLineEndings("\n"), ct).ConfigureAwait(false);
         File.SetUnixFileMode(legendaryScript, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
@@ -309,10 +312,10 @@ internal static class Phase0ParityChecks
             finalA = (await queue.GetJobsAsync(ct).ConfigureAwait(false)).Single(j => j.Id == jobA.Id);
         } while (finalA.State is "Queued" or "Downloading");
 
-        check(finalA.State == "Completed", $"Selective DLC Epic job must complete (actual: {finalA.State}).");
-        var logText = await File.ReadAllTextAsync(installLog, ct).ConfigureAwait(false);
-        check(logText.Contains("install AppA", StringComparison.Ordinal) && logText.Contains("install DlcOne", StringComparison.Ordinal),
-            "LinuxDownloadQueue must invoke Legendary for the base app and each selected DLC.");
+        check(finalA.State == "Completed", $"Selective DLC Epic job must complete (actual: {finalA.State}, code: {finalA.FailureCode}).");
+        var installedApps = await File.ReadAllLinesAsync(installLog, ct).ConfigureAwait(false);
+        check(installedApps.SequenceEqual(["AppA", "DlcOne"]),
+            "LinuxDownloadQueue must install the base app followed by only the selected DLC.");
     }
 
     [SupportedOSPlatform("linux")]

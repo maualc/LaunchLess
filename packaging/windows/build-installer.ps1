@@ -7,7 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$repositoryRoot = $PSScriptRoot
+$repositoryRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $projectPath = Join-Path $repositoryRoot 'src\LaunchLess.Desktop.Wpf\LaunchLess.Desktop.Wpf.csproj'
 $pluginHostProjectPath = Join-Path $repositoryRoot 'src\LaunchLess.PluginHost\LaunchLess.PluginHost.csproj'
 $installerScript = Join-Path $repositoryRoot 'packaging\LaunchLess.iss'

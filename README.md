@@ -12,28 +12,34 @@
 </p>
 
 <p align="center">
-  <b>A native, local-first Windows and Linux game library with both Desktop and fullscreen Console modes.</b><br>
-  Bring together Steam, Epic Games, GOG, Amazon Games, Battle.net, EA, Ubisoft, Rockstar, local installs, and emulators — with integrated downloads, deals, friends, saves, captures, plugins, and an in-game overlay.
+  <b>One local game library for Windows and Linux. Switch between Desktop and fullscreen Console.</b><br>
+  Connect Steam, Epic Games, GOG, Amazon Games, Battle.net, Xbox, EA, Ubisoft Connect, Rockstar Games, and itch.io to bring your PC games together.<br>
+  Add local games and emulators, or link PlayStation Network to see your friends.
 </p>
 
 <p align="center">
-  <a href="#desktop-vs-console">Desktop vs Console</a> ·
-  <a href="#in-motion">In motion</a> ·
-  <a href="#more-screenshots">Screenshots</a> ·
   <a href="#install">Install</a> ·
+  <a href="docs/PRODUCT.md">Feature guide</a> ·
+  <a href="#in-motion">In motion</a> ·
+  <a href="#desktop-vs-console">Screenshots</a> ·
+  <a href="#themes-wallpapers--avatars">Wallpapers &amp; avatars</a> ·
   <a href="#desktop--console-modes">Modes</a> ·
-  <a href="#support">Support</a> ·
-  <a href="#themes-wallpapers--avatars">Themes &amp; Wallpapers</a> ·
+  <a href="#storefronts--libraries">Supported stores</a> ·
   <a href="#building-from-source">Building</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="docs/releases/">Release notes</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
+<p align="center">
+  <a href="docs/screenshots/console-home.jpg"><img src="docs/screenshots/console-home.jpg" width="49%" alt="Console Home with ARC Raiders selected, achievement progress and a screenshot strip"></a>
+  <a href="docs/screenshots/desktop-library.jpg"><img src="docs/screenshots/desktop-library.jpg" width="49%" alt="Desktop library with a favorites sidebar and a grid of game covers sorted by playtime"></a>
+</p>
+
 ## Install
 
 - **Windows 10 (22H2+) / Windows 11 (x64):** Download the per-user installer from the [latest GitHub release](https://github.com/maualc/LaunchLess/releases/latest) (no administrator privileges required). Upgrades back up your local database automatically and keep your library in `%LocalAppData%\LaunchLess`.
-- **Linux x64 (Ubuntu 24.04+, Fedora 41/42 & Atomic/Bazzite, CachyOS/Arch):** Download the universal **Flatpak**, **AppImage**, or portable **`.tar.gz`** (plus optional `.deb`, `.rpm`, and AUR `PKGBUILD` builders under `packaging/linux/distro-packages/`). See [Linux (Ubuntu, Fedora, and CachyOS)](#linux-ubuntu-fedora-and-cachyos) below.
+- **Linux x64 (still in testing — Ubuntu 24.04+, Fedora 41/42 & Atomic/Bazzite, CachyOS/Arch):** Download the universal **Flatpak**, **AppImage**, or portable **`.tar.gz`** (plus optional `.deb`, `.rpm`, and AUR `PKGBUILD` builders under `packaging/linux/distro-packages/`). Linux support is still under active testing, so expect rough edges and feel free to report any issues. See [Linux (Ubuntu, Fedora, and CachyOS)](#linux-ubuntu-fedora-and-cachyos) below.
 - Open **Connections** to link your storefronts, or open **Emulation** to configure local emulators and scan ROM folders.
 
 **Requirements:** Windows 10/11 x64 (with Microsoft Edge WebView2 Runtime) or Linux x64 (Wayland or X11, PipeWire/PulseAudio, optional `libmpv`, `umu-launcher`, `gamemode`, `mangohud`, and `gamescope`), plus an optional controller for Console mode and the in-game overlay.
@@ -44,51 +50,61 @@
 
 > **Heads up:** The installer is not code-signed yet, so Windows SmartScreen may show an unknown-publisher notice when downloading or running it.
 
-## Desktop vs Console
-
-Both modes use the same local library. Select any screenshot to open it at full size.
-
-| Feature | Desktop | Console |
-| --- | --- | --- |
-| **Library** | [![Recently played games, favorites, and cover shelves](docs/screenshots/desktop-library.jpg)](docs/screenshots/desktop-library.jpg) | [![Fullscreen grid of game covers with controller prompts](docs/screenshots/console-library.jpg)](docs/screenshots/console-library.jpg) |
-| **Game details** | [![ARC Raiders game page with launch controls and media](docs/screenshots/desktop-details.jpg)](docs/screenshots/desktop-details.jpg) | [![ARC Raiders game page with a fullscreen backdrop and screenshot rail](docs/screenshots/console-details.jpg)](docs/screenshots/console-details.jpg) |
-| **Game achievements** | [![ARC Raiders achievement list with status filters](docs/screenshots/desktop-achievements.jpg)](docs/screenshots/desktop-achievements.jpg) | [![ARC Raiders trophy list with medal tiers and rarity](docs/screenshots/console-game-achievements.jpg)](docs/screenshots/console-game-achievements.jpg) |
-| **Screenshot viewer** | [![ARC Raiders screenshot in the Desktop viewer](docs/screenshots/desktop-gallery.jpg)](docs/screenshots/desktop-gallery.jpg) | [![The same ARC Raiders screenshot in the Console viewer](docs/screenshots/console-gallery.jpg)](docs/screenshots/console-gallery.jpg) |
-| **Offers** | [![Featured deals and price cards in Desktop](docs/screenshots/desktop-offers.jpg)](docs/screenshots/desktop-offers.jpg) | [![Store filters, a featured giveaway, and upcoming offers in Console](docs/screenshots/console-offers.jpg)](docs/screenshots/console-offers.jpg) |
-| **Built-in stores** | [![Steam loaded in Desktop with store shortcuts](docs/screenshots/desktop-stores.jpg)](docs/screenshots/desktop-stores.jpg) | [![Steam loaded in Console with controller navigation](docs/screenshots/console-stores.jpg)](docs/screenshots/console-stores.jpg) |
-| **Download queue** | [![Desktop queue controls, scheduling, and history](docs/screenshots/desktop-downloads.jpg)](docs/screenshots/desktop-downloads.jpg) | [![Console queue controls, speed limit, and history](docs/screenshots/console-downloads.jpg)](docs/screenshots/console-downloads.jpg) |
-
 ## In motion
 
-| Console entry | Surprise Me |
-| --- | --- |
-| [![The controller outline draws itself as Console opens](docs/readme/console-entry.gif)](docs/readme/console-entry.gif) | [![The cover wheel spins and lands on Figment](docs/readme/console-surprise.gif)](docs/readme/console-surprise.gif) |
-| The controller animation plays when switching to Console. | Spin through your library and let LaunchLess pick a game. |
+| Browse on Console | Preview on Desktop |
+| :---: | :---: |
+| [![Moving along the Home row changes the artwork and controls for each game](docs/readme/console-browse.gif)](docs/readme/console-browse.gif) | [![Hovering over ARC Raiders plays a trailer over the library grid](docs/readme/desktop-preview.gif)](docs/readme/desktop-preview.gif) |
 
-### Game trailers
+| Search with a controller | Surprise me |
+| :---: | :---: |
+| [![Typing “cyb” on the on-screen keyboard finds Cyberpunk 2077 and related offers](docs/readme/console-search.gif)](docs/readme/console-search.gif) | [![The wheel spins through game covers and picks Stranded Deep](docs/readme/console-surprise.gif)](docs/readme/console-surprise.gif) |
 
-| Desktop | Console |
-| --- | --- |
-| [![ARC Raiders trailer playing in Desktop's media panel](docs/readme/desktop-trailer.gif)](docs/readme/desktop-trailer.gif) | [![ARC Raiders trailer playing inside its Console game page](docs/readme/console-trailer.gif)](docs/readme/console-trailer.gif) |
+| Open the gallery | Launch a game |
+| :---: | :---: |
+| [![Opening the ARC Raiders screenshot viewer and paging through four scenes](docs/readme/console-gallery.gif)](docs/readme/console-gallery.gif) | [![The Console controls fade into the R.E.P.O. launch screen](docs/readme/console-launch.gif)](docs/readme/console-launch.gif) |
 
-| Console home preview | Desktop offers carousel |
-| --- | --- |
-| [![ARC Raiders trailer playing behind the Console home row](docs/readme/console-home-trailer.gif)](docs/readme/console-home-trailer.gif) | [![The Desktop offers carousel cycles through featured storefront deals](docs/readme/offers.gif)](docs/readme/offers.gif) |
-| Leave a game selected on Home to see its trailer behind the interface. | Browse featured deals with artwork, screenshots, and current prices. |
+## Desktop vs Console
 
-## More screenshots
+Select a screenshot to open it at full size.
 
-### Console home
+| Desktop hover preview | Console library |
+| :---: | :---: |
+| [![ARC Raiders trailer and media controls over the Desktop library grid](docs/screenshots/desktop-hover.jpg)](docs/screenshots/desktop-hover.jpg) | [![Console shelves for recently played games, most played games and genres](docs/screenshots/console-library.jpg)](docs/screenshots/console-library.jpg) |
 
-[![Console home with a row of recent games and promotional screenshots](docs/screenshots/console-home.jpg)](docs/screenshots/console-home.jpg)
+| Game details on Desktop | Game details on Console |
+| :---: | :---: |
+| [![ARC Raiders with achievements, completion times and media alongside the description](docs/screenshots/desktop-details.jpg)](docs/screenshots/desktop-details.jpg) | [![ARC Raiders with a trailer, Steam install button, game options and screenshots](docs/screenshots/console-details.jpg)](docs/screenshots/console-details.jpg) |
 
-| Search and virtual keyboard | Trophy overview |
-| --- | --- |
-| [![Console search results show games and offers beside the on-screen keyboard](docs/screenshots/console-search.jpg)](docs/screenshots/console-search.jpg) | [![Console trophy overview shows game completion and rare achievements](docs/screenshots/console-achievements.jpg)](docs/screenshots/console-achievements.jpg) |
+| Add a game on Desktop | Discover similar games on Console |
+| :---: | :---: |
+| [![Steam matches for Cyberpunk in the Add Game window](docs/screenshots/desktop-add-game.jpg)](docs/screenshots/desktop-add-game.jpg) | [![Patch notes, similar games in the library and offers on related titles](docs/screenshots/console-related.jpg)](docs/screenshots/console-related.jpg) |
 
-| Quick Menu | Surprise Me result |
-| --- | --- |
-| [![Console Quick Menu with settings, audio, music, and Desktop shortcuts](docs/screenshots/console-menu.jpg)](docs/screenshots/console-menu.jpg) | [![The Surprise Me wheel lands on Figment and offers game details or another spin](docs/screenshots/console-surprise.jpg)](docs/screenshots/console-surprise.jpg) |
+| Weekly activity on Console | Gaming news on Console |
+| :---: | :---: |
+| [![Activity on Home shows weekly play, total hours and recent games](docs/screenshots/console-activity.jpg)](docs/screenshots/console-activity.jpg) | [![Latest stories and separate rows for gaming news feeds](docs/screenshots/console-news.jpg)](docs/screenshots/console-news.jpg) |
+
+## Themes, wallpapers & avatars
+
+Choose from **22 themes** across Desktop and Console, including 18 dark and 4 light themes. On Desktop, you can also start with one of nine palettes or create your own.
+
+### Console wallpapers
+
+Pick one of **76 built-in wallpapers**, follow your theme, or use one of five animated backgrounds. The names below match the Console background picker.
+
+[![Seventeen Console wallpapers including Kanagawa, Glowing city, Liftoff, Eyes wide and Sunset palms](docs/readme/console-wallpapers.jpg)](docs/readme/console-wallpapers.jpg)
+
+| Preview your profile | Browse included wallpapers |
+| :---: | :---: |
+| [![Profile look with background options, color palettes and a live Home preview](docs/screenshots/console-customization.jpg)](docs/screenshots/console-customization.jpg) | [![The included wallpaper gallery with Last Horizon’s Eyes wide selected](docs/screenshots/console-backgrounds.jpg)](docs/screenshots/console-backgrounds.jpg) |
+
+### Profile pictures
+
+Choose a built-in avatar, browse **415 Xbox gamer pictures** across 20 packs, or use a Steam Community avatar and frame. You can also crop a local image or use an animated GIF.
+
+[![Two rows of circular profile pictures from Minecraft, Tomb Raider, DOOM, Halo, Call of Duty and Gears of War](docs/readme/profile-pictures.png)](docs/readme/profile-pictures.png)
+
+The four DOOM portraits in the center show how you can crop your own images. The other pictures come from the Xbox catalog.
 
 ## Desktop & Console modes
 
@@ -120,16 +136,19 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 | Platform / Source | Account library | Local scan | Playtime | Achievements | Install and update | Storefront browser | Friends |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Steam** | Yes | Yes | Remote & local | Yes | Steam client | Yes | Yes |
-| **Epic Games** | Yes | Yes | Remote & local | Yes | LaunchLess (`legendary`) | Yes | Experimental |
-| **GOG** | Yes | Yes | Remote & local | Yes | LaunchLess (`gogdl`) | Yes | Experimental |
+| **Epic Games** | Yes | Yes | Remote & local | Yes | LaunchLess (`legendary`) | Yes | Yes |
+| **GOG** | Yes | Yes | Remote & local | Yes | LaunchLess (`gogdl`) | Yes | Yes |
 | **Amazon Games** | Yes | — | Local | — | LaunchLess (`nile`) | Yes | — |
 | **Battle.net** | Yes | Yes | Local | — | Battle.net client | Yes | — |
-| **EA app** | Yes | Yes | Remote & local | Yes | EA app | Yes | Experimental |
-| **Ubisoft Connect** | Yes | Yes | Remote & local | Yes | Ubisoft Connect client | Yes | Experimental |
-| **Rockstar Games** | Yes | Yes | Local | — | Rockstar Games Launcher | Yes | Experimental |
+| **EA app** | Yes | Yes | Remote & local | Yes | EA app | Yes | Yes |
+| **Ubisoft Connect** | Yes | Yes | Remote & local | Yes | Ubisoft Connect client | Yes | Yes |
+| **Rockstar Games** | Yes | Yes | Local | — | Rockstar Games Launcher | Yes | Yes |
+| **itch.io** | Purchases and claimed keys | Yes | Local | — | itch app | — | — |
 | **Local `.exe` & emulators** | — | Auto-scan & manual | Local | RetroAchievements (`rcheevos`) | Official manager (`winget` / Flathub) & manual | — | — |
-| **PlayStation** | — | — | — | — | — | Yes | Experimental |
-| **Xbox** | — | — | — | — | — | Yes | Experimental |
+| **PlayStation** | — | — | — | — | — | Yes | Yes |
+| **Xbox** | PC title history | Windows | Remote & local | Yes | Xbox app / Microsoft Store on Windows | Yes | Yes |
+
+Xbox history can include games you played through a subscription. Check current access in the Xbox app. For social features, see [Compare Steam libraries](docs/PRODUCT.md#compare-steam-libraries) and [Steam Chat](docs/PRODUCT.md#steam-chat).
 
 **Game details** can supplement any Desktop library entry with PCGamingWiki data when a matching article is available, including locally added games and emulator titles.
 
@@ -144,17 +163,6 @@ LaunchLess ships two complete interfaces backed by the same local library, servi
 - **Controllers & input:** Powered by **SDL3** (`SDL3.dll` on Windows / `libSDL3.so.0` on Linux) with Xbox, PlayStation (DualSense / DualShock), Nintendo, and Steam Deck automatic button glyphs, alongside full keyboard and mouse navigation.
 - **News feeds:** Curated English and Spanish gaming media, esports, and official platform RSS feeds (PC Gamer, IGN, Rock Paper Shotgun, HobbyConsolas, Vandal, Sheep Esports, Dexerto, Movistar eSports, PlayStation Blog, Xbox Wire, Nintendo, Steam).
 - **Languages:** English (default) and Spanish (`en-US`, `es-ES`). Store country and currency formatting remain independent of the UI language.
-
-## Themes, wallpapers & avatars
-
-- **18 named color themes** (available in both Desktop and Console, each with WCAG-checked contrast, accent color, and paired wallpaper): *Catppuccin*, *Nord*, *Gruvbox*, *Tokyo Night*, *Rosé Pine*, *Kanagawa*, *Everforest*, *Ethereal*, *Hackerman*, *Matte Black*, *Osaka Jade*, *Retro 82*, *Ristretto*, *Vantablack*, *Glaciar*, *Miasma*, *Solitude*, and *Last Horizon*.
-- **Desktop palettes:** 9 built-in palettes (*Charcoal*, *Black*, *Dark Gray*, *Midnight Blue*, *Warm Charcoal*, *Violet*, *Green*, *Red*, and *Windows Accent*), dark / light / system modes, plus custom user-created palettes.
-- **Console backgrounds:** 5 native, resolution-independent 48-second looping backgrounds (*Black Stars*, *Black Waves*, *Blue Waves*, *Pink Waves*, *Red Waves*), **76 built-in curated wallpapers**, and automatic theme-linked backdrops.
-- **Avatars:** Local profiles supporting 6 bundled Pixel Art presets, 435 on-demand Xbox gamer pictures across 20 packs, Steam Community animated avatars & avatar frames, or any local image and animated GIF (with cropping and live playback across Desktop, profile picker, and Console).
-
-| Console customization | Ambient background picker |
-| --- | --- |
-| [![Console customization with live preview and background controls](docs/screenshots/console-customization.jpg)](docs/screenshots/console-customization.jpg) | [![The ambient background picker lists wallpaper choices by theme](docs/screenshots/console-backgrounds.jpg)](docs/screenshots/console-backgrounds.jpg) |
 
 ## Building from source
 
@@ -171,15 +179,17 @@ dotnet run --project src/LaunchLess.Desktop.Wpf/LaunchLess.Desktop.Wpf.csproj
 dotnet run --project tests/LaunchLess.Desktop.Wpf.Checks --configuration Release
 
 # Build the self-contained Windows x64 installer (requires Inno Setup 6)
-.\build-installer.ps1
+.\packaging\windows\build-installer.ps1
 
 # Build the self-contained portable ZIP and its manifest
-.\build-installer.ps1 -Portable
+.\packaging\windows\build-installer.ps1 -Portable
 ```
 
 Additional check suites are available via flags on `tests/LaunchLess.Desktop.Wpf.Checks` (such as `--offers`, `--controller`, `--notifications`, and `--storefronts`). All checks run offline using synthetic data and disposable databases.
 
 ### Linux (Ubuntu, Fedora, and CachyOS)
+
+> **Note:** Linux support is still in testing. Core Desktop, Console, and Overlay features are implemented, but distro, Wayland/X11, and driver edge cases are still being ironed out — bug reports and feedback are welcome.
 
 LaunchLess ships a single Linux x64 build (`LaunchLess.App.Avalonia`) packaged as a **Flatpak**, **AppImage**, and **portable `.tar.gz`** tested across Ubuntu 24.04+, Fedora, and CachyOS.
 
@@ -215,7 +225,7 @@ The portable archive includes `launchless-gamescope-session`. Run it to start Co
 
 - [Architecture](docs/ARCHITECTURE.md) — application layers, SQLite schema, service boundaries, and build pipeline
 - [Design system](docs/DESIGN.md) — visual tokens, typography, spacing, and component rules
-- [Product overview](docs/PRODUCT.md) — product purpose, capabilities, and constraints
+- [Feature guide](docs/PRODUCT.md) — compare Steam libraries, chat with friends, manage games and saves, and explore every mode
 - [Release notes](docs/releases/) — release notes by version (0.18.0+)
 - [Contributing](CONTRIBUTING.md) — how to report issues, suggest ideas, and contribute
 
@@ -225,7 +235,7 @@ LaunchLess is a personal project developed primarily on the `development` branch
 
 ## Credits
 
-Built on .NET 10, WPF (Windows), [Avalonia UI](https://avaloniaui.net/) (Linux), [SkiaSharp](https://github.com/mono/SkiaSharp) (MIT), SQLite (`Microsoft.Data.Sqlite`), [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) (MIT), [SharpCompress](https://github.com/adamhathcock/sharpcompress) (MIT), [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), [libmpv](https://mpv.io/) (LGPL-2.1+), [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) (GPL-3.0), [SDL3](https://libsdl.org/) (zlib), [HtmlAgilityPack](https://html-agility-pack.net/) (MIT), and [dash.js](https://github.com/Dash-Industry-Forum/dash.js) (BSD-3-Clause). Integrated game downloads are powered by [Legendary](https://github.com/legendary-gl/legendary) (GPL-3.0-or-later), [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) (GPL-3.0-or-later), and [Nile](https://github.com/imLinguin/nile) (GPL-3.0) with corresponding source archives included. Color themes and Console wallpapers draw from [Omarchy](https://github.com/omacom/omarchy) (MIT) and open-source palettes (Catppuccin, Nord, Gruvbox, Tokyo Night, Rosé Pine, Kanagawa, Everforest). Bundled Pixel Art avatars come from [DiceBear](https://www.dicebear.com/) (CC0 1.0); ambient music tracks are by The Cynic Project and Joth via OpenGameArt (CC0 1.0); storefront marks come from [Simple Icons](https://simpleicons.org/) (CC0 1.0) and Wikimedia Commons. On-demand Xbox gamer pictures and Steam Community items belong to Microsoft, Valve, and their respective publishers. Full attributions, hashes, and licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Game artwork shown in the screenshots and GIFs belongs to its respective rights holders. LaunchLess is not affiliated with any storefront or console maker.
+Built on .NET 10, WPF (Windows), [Avalonia UI](https://avaloniaui.net/) (Linux), [SkiaSharp](https://github.com/mono/SkiaSharp) (MIT), SQLite (`Microsoft.Data.Sqlite`), [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) (MIT), [SharpCompress](https://github.com/adamhathcock/sharpcompress) (MIT), [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), [libmpv](https://mpv.io/) (LGPL-2.1+), [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) (GPL-3.0), [SDL3](https://libsdl.org/) (zlib), [HtmlAgilityPack](https://html-agility-pack.net/) (MIT), and [dash.js](https://github.com/Dash-Industry-Forum/dash.js) (BSD-3-Clause). Integrated game downloads are powered by [Legendary](https://github.com/legendary-gl/legendary) (GPL-3.0-or-later), [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) (GPL-3.0-or-later), and [Nile](https://github.com/imLinguin/nile) (GPL-3.0) with corresponding source archives included. Color themes and Console wallpapers draw from [Omarchy](https://github.com/omacom/omarchy) (MIT) and open-source palettes (Catppuccin, Nord, Gruvbox, Tokyo Night, Rosé Pine, Kanagawa, Everforest). Bundled Pixel Art avatars come from [DiceBear](https://www.dicebear.com/) (CC0 1.0); ambient music tracks are by The Cynic Project and Joth via OpenGameArt (CC0 1.0); storefront marks come from [Simple Icons](https://simpleicons.org/) (CC0 1.0) and Wikimedia Commons. On-demand Xbox gamer pictures and Steam Community items belong to Microsoft, Valve, and their respective publishers. Full attributions, hashes, and licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Game artwork in the screenshots, GIFs, and profile pictures belongs to its respective rights holders. LaunchLess is not affiliated with any storefront or console maker.
 
 ## License
 

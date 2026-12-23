@@ -18,7 +18,7 @@ This document describes the application's architecture and primary service bound
 | Linux platform integration | `src/LaunchLess.Platform.Linux/` | XDG storage, Secret Service (`org.freedesktop.secrets`) + `0600` AES-256-GCM fallback, instance activation, store engines, native & Proton (`umu-run`/GE-Proton) launches, `systemd-run --user --scope` + `cgroup.freeze`/SIGSTOP Quick Resume, PipeWire mixer, Discord Unix IPC, XDG Portals (`Inhibit`, `OpenURI`, `Background`, `GlobalShortcuts`), `StatusNotifierItem` tray, and D-Bus device controls (`login1`, `UPower`, `PPD`/`tuned-ppd`, `NetworkManager`, `BlueZ`). |
 | Shared plugin host | `src/LaunchLess.PluginHost/` | Out-of-process plugin worker, named-pipe RPC, permission enforcement, secret storage, quarantine, and safe mode shared across Windows and Linux. |
 | Application services | `Services/` | Store clients, authentication, synchronization, launch/install policy, image storage, activity, and backups. |
-| Installer | `build-installer.ps1`, `packaging/LaunchLess.iss` | Windows x64 publish, isolated staging, installer, and payload hash manifest. |
+| Installer | `packaging/windows/build-installer.ps1`, `packaging/LaunchLess.iss` | Windows x64 publish, isolated staging, installer, and payload hash manifest. |
 
 `LibraryStore` is the persistence authority for the local library. `LibraryOperationGate` coordinates library replacement and other multi-step operations with active work. UI event handlers should call view-model or service methods instead of embedding SQL or provider protocol rules.
 
