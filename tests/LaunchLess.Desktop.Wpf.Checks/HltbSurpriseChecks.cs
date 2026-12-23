@@ -18,8 +18,9 @@ internal static partial class Program
             var store = new LibraryStore(dbPath);
             await store.InitializeAsync();
             var fakeExe = Path.Combine(AppContext.BaseDirectory, "LaunchLess.Desktop.Wpf.Checks.exe");
+            var observed = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(2));
 
-            // 1. Seed 5,000 games + HLTB rows directly in 1 transaction and measure HowLongToBeatLibraryIndex.LoadAsync (<= 15 ms target)
+            // 1. Seed 5,000 games and HLTB rows in one transaction, then measure index reloads.
             await using (var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Pooling = false }.ToString()))
             {
                 await conn.OpenAsync();
@@ -45,7 +46,8 @@ internal static partial class Program
                 var phNf = insHltb.Parameters.Add("$nf", SqliteType.Text);
                 insHltb.Prepare();
 
-                var obsText = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+                var obsText = observed.ToString("O", CultureInfo.InvariantCulture);
+                var legacyText = observed.UtcDateTime.ToString("u", CultureInfo.InvariantCulture);
                 for (var i = 1; i <= 5000; i++)
                 {
                     pgId.Value = i;
@@ -63,7 +65,7 @@ internal static partial class Program
                         phMain.Value = DBNull.Value;
                         phExtra.Value = DBNull.Value;
                         phComp.Value = DBNull.Value;
-                        phNf.Value = obsText;
+                        phNf.Value = i == 10 ? legacyText : obsText;
                     }
                     else
                     {
@@ -95,8 +97,33 @@ internal static partial class Program
                 loadTimes.Add(sw.Elapsed.TotalMilliseconds);
             }
             loadTimes.Sort();
-            var medianLoadMs = loadTimes[2];
+            var medianLoadMs = loadTimes[loadTimes.Count / 2];
+            Console.WriteLine($"HLTB (5,000 rows): median={medianLoadMs:F2} ms, range={loadTimes[0]:F2}–{loadTimes[^1]:F2} ms");
             Check(medianLoadMs <= 35.0, $"Carga de 5.000 filas en HowLongToBeatLibraryIndex rápida (mediana={medianLoadMs:F2} ms)");
+
+            var selected = await store.GetHowLongToBeatMapAsync([1, 10]);
+            Check(index.TryGet(1, out var reloaded) && reloaded == selected[1]
+                && reloaded.ObservedAtUtc.EqualsExact(observed)
+                && index.TryGetRaw(10, out var missing) && missing == selected[10]
+                && index.IsNegativeCacheFresh(10) && !index.IsNegativeCacheFresh(10, observed.AddDays(15)),
+                "Full and filtered HLTB reads preserve offsets and expire legacy negative cache entries");
+
+            index.Remove(1);
+            index.Set(firstEntry with { GameId = 5001 });
+            try
+            {
+                await index.LoadAsync(new CancellationToken(canceled: true));
+                throw new Exception("HLTB reload ignored cancellation");
+            }
+            catch (OperationCanceledException)
+            {
+                Check(!index.TryGet(1, out _) && index.TryGet(5001, out _),
+                    "A cancelled reload preserves the current index");
+            }
+            await index.LoadAsync();
+            Check(index.TotalIndexedRows == 5000 && index.TryGet(1, out var restored)
+                && restored == firstEntry && !index.TryGetRaw(5001, out _),
+                "Reload restores persisted entries and drops stale in-memory entries");
 
             // 2. Test SurpriseSelectionService with/without HLTB, metrics, explanation, non-repeat & parity
             var installedCopy = new GameCopy(1, 1, "Equipo", "", fakeExe, "", tempRoot, 0, null, InstallState: "Installed").WithCachedInstallState();

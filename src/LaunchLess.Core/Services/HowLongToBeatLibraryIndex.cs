@@ -14,7 +14,7 @@ public sealed class HowLongToBeatLibraryIndex(LibraryStore store)
     public static readonly TimeSpan NegativeCacheTtl = TimeSpan.FromDays(14);
     public static readonly TimeSpan DefaultRequestDelay = TimeSpan.FromMilliseconds(350);
 
-    private readonly ConcurrentDictionary<long, GameHowLongToBeat> _entries = new();
+    private volatile ConcurrentDictionary<long, GameHowLongToBeat> _entries = new();
     private readonly SemaphoreSlim _hydrationGate = new(1, 1);
 
     public int CachedEstimateCount => _entries.Values.Count(e => e.HasAnyEstimate);
@@ -26,10 +26,11 @@ public sealed class HowLongToBeatLibraryIndex(LibraryStore store)
     public async Task<int> LoadAsync(CancellationToken cancellationToken = default)
     {
         var sw = Stopwatch.StartNew();
-        var map = await Task.Run(() => store.GetAllHowLongToBeatAsync(cancellationToken), cancellationToken);
-        _entries.Clear();
-        foreach (var (id, entry) in map)
-            _entries[id] = entry;
+        // Fill a new index off the UI thread. Readers keep the previous one until the load succeeds.
+        var map = new ConcurrentDictionary<long, GameHowLongToBeat>(Environment.ProcessorCount, _entries.Count);
+        await Task.Run(() => store.ReadAllHowLongToBeatAsync(map, cancellationToken), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        _entries = map;
         sw.Stop();
         LastLoadElapsedMs = sw.ElapsedMilliseconds;
         Updated?.Invoke(this, EventArgs.Empty);

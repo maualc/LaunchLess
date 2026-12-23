@@ -110,6 +110,13 @@ public sealed partial class LibraryStore
         CancellationToken cancellationToken = default)
     {
         var result = new Dictionary<long, GameHowLongToBeat>();
+        await ReadAllHowLongToBeatAsync(result, cancellationToken);
+        return result;
+    }
+
+    internal async Task ReadAllHowLongToBeatAsync(
+        IDictionary<long, GameHowLongToBeat> result, CancellationToken cancellationToken)
+    {
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -117,27 +124,7 @@ public sealed partial class LibraryStore
             FROM GameHowLongToBeat;
             """;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            var observed = DateTimeOffset.TryParse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
-                ? parsed
-                : DateTimeOffset.UtcNow;
-            DateTimeOffset? notFoundAt = !reader.IsDBNull(7) && DateTimeOffset.TryParse(reader.GetString(7), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var nf)
-                ? nf
-                : null;
-            result[reader.GetInt64(0)] = new GameHowLongToBeat(
-                reader.GetInt64(0),
-                reader.IsDBNull(1) ? null : reader.GetString(1),
-                reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetInt32(3),
-                reader.IsDBNull(4) ? null : reader.GetInt32(4),
-                reader.IsDBNull(5) ? null : reader.GetInt32(5),
-                observed)
-            {
-                NotFoundObservedAtUtc = notFoundAt
-            };
-        }
-        return result;
+        ReadHowLongToBeatRows(reader, result, cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<long, GameHowLongToBeat>> GetHowLongToBeatMapAsync(
@@ -164,28 +151,37 @@ public sealed partial class LibraryStore
                 WHERE GameId IN ({string.Join(",", placeholders)});
                 """;
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                var observed = DateTimeOffset.TryParse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
-                    ? parsed
-                    : DateTimeOffset.UtcNow;
-                DateTimeOffset? notFoundAt = !reader.IsDBNull(7) && DateTimeOffset.TryParse(reader.GetString(7), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var nf)
-                    ? nf
-                    : null;
-                result[reader.GetInt64(0)] = new GameHowLongToBeat(
-                    reader.GetInt64(0),
-                    reader.IsDBNull(1) ? null : reader.GetString(1),
-                    reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
-                    reader.IsDBNull(3) ? null : reader.GetInt32(3),
-                    reader.IsDBNull(4) ? null : reader.GetInt32(4),
-                    reader.IsDBNull(5) ? null : reader.GetInt32(5),
-                    observed)
-                {
-                    NotFoundObservedAtUtc = notFoundAt
-                };
-            }
+            ReadHowLongToBeatRows(reader, result, cancellationToken);
         }
         return result;
+    }
+
+    private static void ReadHowLongToBeatRows(SqliteDataReader reader,
+        IDictionary<long, GameHowLongToBeat> result, CancellationToken cancellationToken)
+    {
+        // SQLite steps synchronously. Check cancellation between rows without a task per row.
+        while (reader.Read())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var id = reader.GetInt64(0);
+            result[id] = new GameHowLongToBeat(
+                id,
+                reader.IsDBNull(1) ? null : reader.GetString(1),
+                reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetInt32(3),
+                reader.IsDBNull(4) ? null : reader.GetInt32(4),
+                reader.IsDBNull(5) ? null : reader.GetInt32(5),
+                ParseTimestamp(reader.GetString(6)) ?? DateTimeOffset.UtcNow)
+            {
+                NotFoundObservedAtUtc = reader.IsDBNull(7) ? null : ParseTimestamp(reader.GetString(7))
+            };
+        }
+
+        // SaveHowLongToBeatAsync writes round-trip timestamps. Keep accepting older formats.
+        static DateTimeOffset? ParseTimestamp(string value) =>
+            DateTimeOffset.TryParseExact(value, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            || DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out parsed)
+                ? parsed : null;
     }
 
     public async Task SaveHowLongToBeatAsync(GameHowLongToBeat entry, CancellationToken cancellationToken = default)
