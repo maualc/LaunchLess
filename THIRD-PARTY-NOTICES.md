@@ -36,7 +36,7 @@ The Flatpak also includes [umu-launcher 1.4.4](https://github.com/Open-Wine-Comp
 - **System libmpv** — GPL-2.0-or-later or LGPL-2.1-or-later depending on the library build. Used by non-Flatpak Linux installations for embedded video. https://mpv.io/
 - **Gamescope**, **GameMode**, and **MangoHud** — optional Linux session, launch, and monitoring tools. https://github.com/ValveSoftware/gamescope · https://github.com/FeralInteractive/gamemode · https://github.com/flightlessmango/MangoHud
 - **Ludusavi** — MIT License, Copyright (c) 2020 Matthew T. Kennerly. https://github.com/mtkennerly/ludusavi — downloaded on demand from a verified release for save-game discovery and local backups.
-- **Inno Setup 6** — used only at build time (`build-installer.ps1`) to package the Windows installer. https://jrsoftware.org/isinfo.php
+- **Inno Setup 6** — used only at build time (`packaging/windows/build-installer.ps1`) to package the Windows installer. https://jrsoftware.org/isinfo.php
 
 - **Optional external tools (invoked only if present on the user's system):** `yt-dlp` (Unlicense), `ffmpeg` (LGPL/GPL), `ddcutil` (GPL-2.0), `grim`/`scrot`, `gamemode`, `mangohud`, `gamescope`, `ludusavi` (MIT), `appimagetool` (MIT).
 
@@ -78,7 +78,8 @@ Interface sound effects (`UiSoundSynth.cs`) are synthesized procedurally by Laun
 ## Avatars
 
 - **Bundled presets & test fixtures** (`src/LaunchLess.Core/Assets/Avatars/`): Six bundled `Pixel Art` avatars (plus `Lorelei` by Lisa Wischofsky and `Notionists` test fixtures) generated with [DiceBear](https://www.dicebear.com/) under CC0 1.0 (see [`src/LaunchLess.Core/Assets/Avatars/THIRD_PARTY.md`](src/LaunchLess.Core/Assets/Avatars/THIRD_PARTY.md)).
-- **Xbox gamer pictures** (`XboxGamerpicCatalog.cs`): Not bundled in the repository or installer. Downloaded on demand from Microsoft's public gamerpic server (`dlassets-ssl.xboxlive.com`) when browsed by the user. They remain the property of Microsoft and the respective game publishers.
+- **Xbox gamer pictures** (`XboxGamerpicCatalog.cs`) are downloaded on demand from Microsoft's public gamerpic server (`dlassets-ssl.xboxlive.com`). They remain the property of Microsoft and the respective game publishers.
+- The [README profile picture preview](docs/readme/profile-pictures.png) shows 16 Xbox gamer pictures and four custom crops of Steam Community artwork from [DOOM](https://store.steampowered.com/points/shop/app/379720) and [DOOM Eternal](https://store.steampowered.com/points/shop/app/782330) by id Software and Bethesda Softworks. These examples appear only in the documentation. The installer does not include them.
 - **Steam Community avatars and frames** (`SteamCommunityItemCatalog.cs`): Not bundled. Loaded on demand from Steam's public community asset CDN; they remain the property of Valve and the respective game publishers.
 
 ## Storefront, platform, and brand marks

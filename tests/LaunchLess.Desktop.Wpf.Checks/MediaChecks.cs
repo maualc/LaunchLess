@@ -224,37 +224,35 @@ internal static partial class Program
         var gameRunning = 0;
         await using (var jobs = new MediaWorkQueue(policy, () => Volatile.Read(ref gameRunning) != 0))
         {
-            var twoStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var twoImagesReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var releaseImages = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var activeImages = 0; var maximumImages = 0;
+            var startedImages = 0;
             async Task<int> BlockImage(IProgress<MediaWorkProgress> progress, CancellationToken token)
             {
-                var active = Interlocked.Increment(ref activeImages);
-                while (true)
-                {
-                    var observed = Volatile.Read(ref maximumImages);
-                    if (observed >= active || Interlocked.CompareExchange(ref maximumImages, active, observed) == observed) break;
-                }
-                if (active == 2) twoStarted.TrySetResult();
                 progress.Report(new MediaWorkProgress(50, 100, "Descargando"));
-                try { await releaseImages.Task.WaitAsync(token); return 1; }
-                finally { Interlocked.Decrement(ref activeImages); }
+                if (Interlocked.Increment(ref startedImages) == 2) twoImagesReady.TrySetResult();
+                await releaseImages.Task.WaitAsync(token);
+                return 1;
             }
             var firstJob = await jobs.EnqueueAsync("Imagen 1", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.PersistentDownload,
                 MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, BlockImage);
             var secondJob = await jobs.EnqueueAsync("Imagen 2", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.PersistentDownload,
                 MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, BlockImage);
+            // Task.Run does not guarantee FIFO order. Occupy both slots before submitting the job to cancel.
+            await twoImagesReady.Task.WaitAsync(TimeSpan.FromSeconds(15));
             var queuedJob = await jobs.EnqueueAsync("Imagen 3", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.PersistentDownload,
                 MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, BlockImage);
-            await twoStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
-            await WaitUntilAsync(() => Task.FromResult(jobs.GetJobs().Single(job => job.Id == firstJob.Id).BytesCompleted == 50), TimeSpan.FromSeconds(10));
-            var progressItem = jobs.GetJobs().Single(job => job.Id == firstJob.Id);
-            Check(maximumImages == 2 && progressItem.BytesCompleted == 50 && progressItem.TotalBytes == 100,
+            var images = jobs.GetJobs();
+            Check(images.Count(job => job is { State: MediaJobState.Running, BytesCompleted: 50, TotalBytes: 100 }) == 2
+                && images.Single(job => job.Id == queuedJob.Id).State == MediaJobState.Queued,
                 "La cola informa progreso y limita las transferencias de imágenes a dos");
             Check(await jobs.CancelAsync(queuedJob.Id), "La cola permite cancelar una tarea pendiente");
-            try { await queuedJob.Completion; throw new Exception("La tarea cancelada terminó con éxito"); }
-            catch (OperationCanceledException) { Check(jobs.GetJobs().Single(job => job.Id == queuedJob.Id).State == MediaJobState.Cancelled,
-                "La cancelación retira una tarea pendiente sin iniciarla"); }
+            try { await queuedJob.Completion.WaitAsync(TimeSpan.FromSeconds(15)); throw new Exception("La tarea cancelada terminó con éxito"); }
+            catch (OperationCanceledException)
+            {
+                Check(jobs.GetJobs().Single(job => job.Id == queuedJob.Id).State == MediaJobState.Cancelled
+                    && Volatile.Read(ref startedImages) == 2, "La cancelación retira una tarea pendiente sin iniciarla");
+            }
             releaseImages.TrySetResult();
             await Task.WhenAll(firstJob.Completion, secondJob.Completion);
 

@@ -447,7 +447,10 @@ internal sealed class ConnectionsWindow : Window
 
     internal async Task<InstalledImportReport> ScanLocalItchAsync()
     {
-        var found = LinuxItchInstalledScanner.Scan(_itchHomeOverride);
+        // An explicit home must not pick up the current user's XDG configuration.
+        var found = _itchHomeOverride is null
+            ? LinuxItchInstalledScanner.Scan()
+            : LinuxItchInstalledScanner.Scan(_itchHomeOverride, static _ => null);
         if (found.Count == 0)
         {
             _statusText.Text = "No local itch.io games found in butler.db.";

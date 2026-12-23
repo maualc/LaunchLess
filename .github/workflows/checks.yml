@@ -19,26 +19,32 @@ jobs:
         with:
           global-json-file: global.json
       - name: Build Windows desktop
+        id: desktop
         run: dotnet build LaunchLess.slnx --configuration Release
       - name: Run Windows checks
         run: dotnet run --project tests/LaunchLess.Desktop.Wpf.Checks --configuration Release
       - name: Run core checks
+        if: ${{ !cancelled() && steps.desktop.outcome == 'success' }}
         run: dotnet run --project tests/LaunchLess.Core.Checks --configuration Release --no-build
 
   linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        id: checkout
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
+        id: sdk
         with:
           global-json-file: global.json
       - name: Build plugin SDK, standalone host, and sample
+        id: plugins
         run: |
           dotnet build src/LaunchLess.PluginHost --configuration Release
           dotnet build tests/LaunchLess.SamplePlugin --configuration Release
       - name: Verify Nile hardening patch tests
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: |
           nile_tmp=$(mktemp -d)
           trap 'rm -rf "$nile_tmp"' EXIT
@@ -49,21 +55,29 @@ jobs:
           "$nile_tmp/venv/bin/python" packaging/nile/harden_nile.py "$nile_src"
           PYTHONPATH="$nile_src" "$nile_tmp/venv/bin/python" packaging/nile/test_hardening.py
       - name: Run core checks
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: dotnet run --project tests/LaunchLess.Core.Checks --configuration Release
       - name: Run Linux checks
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
         run: dotnet run --project tests/LaunchLess.Linux.Checks --configuration Release
+      - name: Build Avalonia checks
+        id: avalonia
+        if: ${{ !cancelled() && steps.sdk.outcome == 'success' }}
+        run: dotnet build tests/LaunchLess.Avalonia.Checks --configuration Release
       - name: Run Avalonia checks
-        run: dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release
+        if: ${{ !cancelled() && steps.avalonia.outcome == 'success' }}
+        run: dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release --no-build
       - name: Run Avalonia appearance and dialog checks
+        if: ${{ !cancelled() && steps.avalonia.outcome == 'success' }}
         run: dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release --no-build -- --appearance-checks
       - name: Run the standalone Linux plugin host and load the sample plugin
+        if: ${{ !cancelled() && steps.avalonia.outcome == 'success' && steps.plugins.outcome == 'success' }}
         run: |
           dotnet run --project tests/LaunchLess.Avalonia.Checks --configuration Release --no-build -- --plugin-host-check \
             src/LaunchLess.PluginHost/bin/Release/net10.0/LaunchLess.PluginHost \
             tests/LaunchLess.SamplePlugin/bin/Release/net10.0/LaunchLess.SamplePlugin.dll
 
   linux-distros:
-    needs: linux
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -71,10 +85,10 @@ jobs:
         include:
           - name: Fedora 42
             image: registry.fedoraproject.org/fedora:42
-            install: dnf install -y fontconfig util-linux
+            install: dnf install -y fontconfig util-linux libicu
           - name: CachyOS
             image: docker.io/cachyos/cachyos:latest
-            install: pacman -Syu --noconfirm --needed icu openssl krb5 zlib util-linux fontconfig
+            install: pacman -Syu --noconfirm --needed icu openssl krb5 util-linux fontconfig
     name: ${{ matrix.name }} platform checks
     steps:
       - uses: actions/checkout@v5
@@ -97,6 +111,8 @@ jobs:
             --mount "type=bind,source=$RUNNER_TEMP/linux-checks,target=/linux-checks,readonly" \
             "$IMAGE" bash -ec '
               bash -ec "$1"
-              /core-checks/LaunchLess.Core.Checks
-              /linux-checks/LaunchLess.Linux.Checks
+              status=0
+              /core-checks/LaunchLess.Core.Checks || status=$?
+              /linux-checks/LaunchLess.Linux.Checks || status=$?
+              exit "$status"
             ' check "$INSTALL_CMD"

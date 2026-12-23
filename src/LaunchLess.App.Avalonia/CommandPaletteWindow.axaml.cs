@@ -92,7 +92,8 @@ internal sealed partial class CommandPaletteWindow : Window
 
     private void QueryChanged(object? sender, TextChangedEventArgs e)
     {
-        if (_results is not null) UpdateResults();
+        // Avalonia can deliver TextChanged after Enter has already closed the palette.
+        if (_results is not null && !_lifetime.IsCancellationRequested) UpdateResults();
     }
 
     private void UpdateResults()

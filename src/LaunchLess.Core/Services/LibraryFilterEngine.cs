@@ -132,10 +132,23 @@ public static class LibraryFilterEngine
             "Hltb" or "hltb" => descending
                 ? games.OrderByDescending(g => g.HltbMainMinutes ?? -1).ThenBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToArray()
                 : games.OrderBy(g => g.HltbMainMinutes ?? int.MaxValue).ThenBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToArray(),
-            _ => descending
-                ? games.OrderByDescending(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToArray()
-                : games.OrderBy(g => g.Title, StringComparer.CurrentCultureIgnoreCase).ToArray()
+            _ => SortByTitle(games, descending)
         };
+    }
+
+    private static Game[] SortByTitle(IReadOnlyList<Game> games, bool descending)
+    {
+        // Filtering a library already ordered by title preserves that order, including ties.
+        var comparer = StringComparer.CurrentCultureIgnoreCase;
+        for (var i = 1; i < games.Count; i++)
+        {
+            var order = comparer.Compare(games[i - 1].Title, games[i].Title);
+            if (descending ? order < 0 : order > 0)
+                return descending
+                    ? games.OrderByDescending(g => g.Title, comparer).ToArray()
+                    : games.OrderBy(g => g.Title, comparer).ToArray();
+        }
+        return games.ToArray();
     }
 
     private static bool NeedsControllerCheck(LibraryFilterPreset preset, bool isConsole, bool consoleCompatibleOnly) =>
@@ -188,8 +201,10 @@ public static class LibraryFilterEngine
         if (compiled.Providers is not null)
         {
             var matchedProvider = false;
-            foreach (var copy in game.SourceCopies)
+            var copies = game.SourceCopies;
+            for (var i = 0; i < copies.Count; i++)
             {
+                var copy = copies[i];
                 if (copy.IsRetired) continue;
                 if (preset.Installed && !(installedOnPlatform?.Invoke(game, copy) ?? copy.IsInstalled)) continue;
                 if (compiled.Providers.Contains(copy.Store)) { matchedProvider = true; break; }
